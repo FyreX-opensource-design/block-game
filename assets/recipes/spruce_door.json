@@ -1,6 +1,6 @@
 {
   "id": "spruce_door",
-  "type": "crafting_shaped",
+  "type": "carpenters_table",
   "pattern": [
     "##",
     "##",

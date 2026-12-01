@@ -1,6 +1,6 @@
 {
   "id": "cut_sapphire_wall",
-  "type": "crafting_shaped",
+  "type": "stonework_table",
   "pattern": [
     "###",
     "###"

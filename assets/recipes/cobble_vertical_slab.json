@@ -1,6 +1,6 @@
 {
   "id": "cobble_vertical_slab",
-  "type": "crafting_shaped",
+  "type": "stonework_table",
   "pattern": [
     "#",
     "#",

@@ -294,6 +294,9 @@ Defines inventory items, hand models, and tool behaviors.
 - `tool_type` (string, optional): `"pickaxe"`, `"axe"`, `"shovel"`.
 - `mining_level` (int, optional): Tool material tier.
 - `mining_speed` (float, optional): Breaking speed multiplier.
+- `attack_speed` (float, optional): Attacks per second while holding the item (default `1.0`). Both the client and the server drop clicks that come faster than this.
+- `reach` (float, optional): Block targeting distance in blocks for the aim ray (default `6.0`).
+- `attack_reach` (float, optional): Entity attack distance in blocks (default `3.5`). The server enforces this for melee attacks on mobs and players.
 - `durability` (int, optional): Uses before breaking.
 - `food` (int, optional): Health points restored by the item when eaten (e.g. `4` for an apple). Defaults to `0` for inedible items. Items set their right-click action to `eat` to be edible.
 

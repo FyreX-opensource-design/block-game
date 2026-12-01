@@ -1,6 +1,6 @@
 {
   "id": "brick_from_smelting_clay_ball",
-  "type": "smelting",
+  "type": "kilning",
   "ingredient": "clay_ball",
   "result": {
     "item": "brick",

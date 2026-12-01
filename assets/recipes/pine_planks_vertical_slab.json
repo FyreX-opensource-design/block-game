@@ -1,6 +1,6 @@
 {
   "id": "pine_planks_vertical_slab",
-  "type": "crafting_shaped",
+  "type": "carpenters_table",
   "pattern": [
     "#",
     "#",

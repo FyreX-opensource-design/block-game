@@ -530,6 +530,9 @@ class World:
         from server.pit_kiln import PitKilnSystem
 
         self.pit_kilns = PitKilnSystem(self)
+        from server.mortar import MortarSystem
+
+        self.mortars = MortarSystem(self)
         from server.snow import SnowSystem
 
         self.snow = SnowSystem(self)
@@ -1288,6 +1291,16 @@ class World:
                             self.spawn_item(sid, count=scnt, pos=(x + 0.5, y + 0.5, z + 0.5))
         if old_block is not None and old_block.id == "pit_kiln" and getattr(self, "pit_kilns", None) is not None:
             self.pit_kilns.break_at(x, y, z, spawn=bool(simulate))
+        if (
+            old_block is not None
+            and (
+                old_block.id == "mortar_and_pestle"
+                or getattr(old_block, "base_id", "") == "mortar_and_pestle"
+                or getattr(old_block, "station", None) == "mortar"
+            )
+            and getattr(self, "mortars", None) is not None
+        ):
+            self.mortars.break_at(x, y, z, spawn=bool(simulate))
         if simulate and old_block and getattr(old_block, "fluid_breakable", False):
             from server.fluid import is_fluid, is_water
 
@@ -1874,6 +1887,8 @@ class World:
             self.crops.save()
         if getattr(self, "pit_kilns", None) is not None:
             self.pit_kilns.save()
+        if getattr(self, "mortars", None) is not None:
+            self.mortars.save()
 
     def commit_chunk(self, chunk):
         if chunk is None:

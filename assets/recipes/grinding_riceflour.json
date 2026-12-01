@@ -1,0 +1,9 @@
+{
+  "id": "grinding_riceflour",
+  "type": "grinding",
+  "ingredient": "rice",
+  "result": {
+    "item": "rice_flour",
+    "count": 1
+  }
+}

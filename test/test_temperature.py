@@ -197,3 +197,30 @@ class TemperatureSystemTests(unittest.TestCase):
         self.assertEqual(world.get_block(dx, surface_y, dz), SAND)
         self.assertEqual(world.get_block(dx, surface_y - 1, dz), "sand")
         self.assertEqual(world.get_block(dx, surface_y - 4, dz), "sandstone")
+
+    def test_warm_and_wooded_biomes_form_broad_regions(self):
+        def longest(biome_ids):
+            targets = {biome_ids} if isinstance(biome_ids, str) else set(biome_ids)
+            best = 0
+            for z in range(-800, 801, 80):
+                run = 0
+                for x in range(-800, 801, 4):
+                    if biome_at(x, z, 1, BIOMES).id in targets:
+                        run += 4
+                        best = max(best, run)
+                    else:
+                        run = 0
+            for x in range(-800, 801, 80):
+                run = 0
+                for z in range(-800, 801, 4):
+                    if biome_at(x, z, 1, BIOMES).id in targets:
+                        run += 4
+                        best = max(best, run)
+                    else:
+                        run = 0
+            return best
+
+        for biome_id in ("savanna", "desert", "savanna_hills", "desert_hills", "forest", "pine_forest", "spruce_forest"):
+            self.assertGreaterEqual(longest(biome_id), 64, biome_id)
+        self.assertGreaterEqual(longest(("savanna", "savanna_hills")), 128, "savanna region")
+        self.assertGreaterEqual(longest(("desert", "desert_hills")), 128, "desert region")

@@ -241,6 +241,7 @@ class Game(pyglet.window.Window):
         self._mouse_held_left = False
         self._bow_drawing = False
         self._bow_draw = 0.0
+        self._attack_cooldown = 0.0
         self._breaking_block = None
         self._breaking_target_block = None
         self._break_time = 0.0
@@ -270,6 +271,8 @@ class Game(pyglet.window.Window):
             if self.player is not None and self.player.hurt_time > 0:
                 self.player.hurt_time = max(0.0, self.player.hurt_time - min(dt, 0.05))
         self._play_time += min(dt, 0.05)
+        if self._attack_cooldown > 0.0:
+            self._attack_cooldown = max(0.0, self._attack_cooldown - min(dt, 0.05))
         now = time.monotonic()
         for other in self.other_players.values():
             if hasattr(other, "_move_speed"):
@@ -1152,7 +1155,10 @@ class Game(pyglet.window.Window):
         self.forward = look_direction(self.player.yaw, self.player.pitch)
         self.camera = self._camera_from_view()
         if self.mode == "play":
-            self.target = self.world.raycast(*self.eye, *self.forward, 6)
+            held_id = stack_id(self.hotbar[self.selected]) if self.selected < len(self.hotbar) else ""
+            held_item = ITEMS.get(held_id)
+            reach = float(getattr(held_item, "reach", 6.0) or 6.0)
+            self.target = self.world.raycast(*self.eye, *self.forward, reach)
         else:
             self.target = None
 
@@ -3804,6 +3810,7 @@ class Game(pyglet.window.Window):
         label = getattr(self, "pit_label", None)
         if label is None or self.target is None or self.world is None:
             return
+        from server.mortar import mortar_status
         from server.pit_kiln import pit_status
 
         text = pit_status(
@@ -3815,6 +3822,13 @@ class Game(pyglet.window.Window):
             self.target.get("ny", 0),
             self.target.get("nz", 0),
         )
+        if not text:
+            text = mortar_status(
+                self.world,
+                self.target["x"],
+                self.target["y"],
+                self.target["z"],
+            )
         label.text = text
         if not text:
             return
@@ -4474,9 +4488,18 @@ class Game(pyglet.window.Window):
                         catalyst_count=catalysts,
                     )
                     return
+                if station == "stonecutter" or base == "stonecutter":
+                    self._set_inventory(True, container_type="stonecutter", container_block=target_block)
+                    return
+                if station == "mortar" or base == "mortar_and_pestle":
+                    if self._handle_mortar(hit, modifiers):
+                        return
                 if station == "furnace" or base == "furnace":
                     self._set_inventory(True, container_type="furnace", furnace_pos=furnace_pos, container_block=target_block)
                     return
+
+        if self._handle_mortar(hit, modifiers):
+            return
 
         if self._handle_bucket_interaction():
             return
@@ -4642,6 +4665,58 @@ class Game(pyglet.window.Window):
                         self.hotbar[self.selected] = empty_stack()
                     else:
                         self.hotbar[self.selected] = make_stack(held_id, cnt - 1)
+        return True
+
+    def _handle_mortar(self, hit, modifiers=0):
+        """Place ingredients into a mortar bowl, grind by right-clicking, or collect finished output."""
+        if hit is None or self.world is None or getattr(self.world, "mortars", None) is None:
+            return False
+        hx, hy, hz = int(hit["x"]), int(hit["y"]), int(hit["z"])
+        mortars = self.world.mortars
+        if not mortars.is_mortar(hx, hy, hz):
+            return False
+        is_shift = bool(modifiers & key.MOD_SHIFT) if hasattr(key, "MOD_SHIFT") else False
+        held_slot = self.hotbar[self.selected] if self.selected < len(self.hotbar) else empty_stack()
+        held_id = stack_id(held_slot)
+        creative = self.gamemode == "creative"
+
+        # 1. If finished output is sitting in the bowl, take it
+        if mortars.has_output(hx, hy, hz):
+            stacks = mortars.take_output(hx, hy, hz)
+            self._give_pit_stacks(stacks, hx, hy, hz)
+            self._upload_block_change(hx, hy, hz)
+            return True
+
+        # 2. Shift-right-click pulls the last added ingredient back out of the bowl
+        if is_shift:
+            mortar = mortars.mortar_at(hx, hy, hz)
+            if mortar is not None and not mortar.is_empty():
+                popped = mortars.pop_item(hx, hy, hz)
+                if stack_id(popped):
+                    self._give_pit_stacks([popped], hx, hy, hz)
+                    self._upload_block_change(hx, hy, hz)
+                return True
+            return False
+
+        # 3. Try adding one item from the player's hand into the bowl
+        if held_id and stack_count(held_slot) > 0:
+            if mortars.add_item(hx, hy, hz, held_id, damage=stack_damage(held_slot)):
+                if not creative:
+                    left = stack_count(held_slot) - 1
+                    if left > 0:
+                        self.hotbar[self.selected] = make_stack(held_id, left, damage=stack_damage(held_slot))
+                    else:
+                        self.hotbar[self.selected] = empty_stack()
+                self._upload_block_change(hx, hy, hz)
+                return True
+
+        # 4. Otherwise right-clicking grinds the contents in the bowl
+        if mortars.can_grind(hx, hy, hz):
+            status = mortars.grind(hx, hy, hz)
+            if status:
+                self._upload_block_change(hx, hy, hz)
+                return True
+
         return True
 
     def _handle_pit_kiln(self, hit, modifiers=0):
@@ -5172,13 +5247,22 @@ class Game(pyglet.window.Window):
         if self.mode == "play":
             # Check if hitting a living mob or another player first
             if self.player is not None and self.world is not None:
+                held_id = stack_id(self.hotbar[self.selected]) if self.selected < len(self.hotbar) else ""
+                held_item = ITEMS.get(held_id)
+                attack_reach = float(getattr(held_item, "attack_reach", 3.5) or 3.5)
                 ex, ey, ez = self.player.pos
                 ey += self.player.eye
                 fx, fy, fz = look_direction(self.player.yaw, self.player.pitch)
-                target = Game._raycast_attack_target(self, ex, ey, ez, fx, fy, fz, max_dist=3.5)
+                target = Game._raycast_attack_target(self, ex, ey, ez, fx, fy, fz, max_dist=attack_reach)
                 if target is not None:
-                    held_id = stack_id(self.hotbar[self.selected]) if self.selected < len(self.hotbar) else ""
-                    held_item = ITEMS.get(held_id)
+                    # An attackable target is in range: while the attack
+                    # cooldown is still active, ignore this whole click
+                    # (no block break). The cooldown is consumed only when
+                    # an attack actually goes through.
+                    if self._attack_cooldown > 0.0:
+                        return
+                    attack_speed = float(getattr(held_item, "attack_speed", 1.0) or 1.0)
+                    self._attack_cooldown = 1.0 / max(attack_speed, 0.01)
                     attack_dmg = float(getattr(held_item, "attack", 1.0) or 1.0) if held_item else 1.0
 
                     if target[0] == "mob":

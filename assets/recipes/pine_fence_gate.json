@@ -1,6 +1,6 @@
 {
   "id": "pine_fence_gate",
-  "type": "crafting_shaped",
+  "type": "carpenters_table",
   "pattern": [
     "S#S",
     "S#S"
@@ -14,4 +14,3 @@
     "count": 1
   }
 }
-

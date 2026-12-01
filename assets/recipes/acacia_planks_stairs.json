@@ -1,6 +1,6 @@
 {
   "id": "acacia_planks_stairs",
-  "type": "crafting_shaped",
+  "type": "carpenters_table",
   "pattern": [
     "#  ",
     "## ",

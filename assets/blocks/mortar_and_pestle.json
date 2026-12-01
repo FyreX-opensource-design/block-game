@@ -1,0 +1,20 @@
+{
+  "id": "mortar_and_pestle",
+  "lang": "block.mortar_and_pestle",
+  "station": "mortar",
+  "recipe_types": ["grinding"],
+  "tab": "building",
+  "model": "mortar_and_pestle",
+  "render": "cutout",
+  "hardness": 2.0,
+  "tool": "pickaxe",
+  "mining_level": 1,
+  "sound": "stone",
+  "loot_table": "blocks/mortar_and_pestle",
+  "textures": {
+    "top": "smooth_stone",
+    "side": "stone",
+    "bottom": "cobble",
+    "pestle": "smooth_stone"
+  }
+}

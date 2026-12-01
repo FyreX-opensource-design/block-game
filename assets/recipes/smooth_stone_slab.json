@@ -1,6 +1,6 @@
 {
   "id": "smooth_stone_slab",
-  "type": "crafting_shaped",
+  "type": "stonework_table",
   "pattern": [
     "###"
   ],

@@ -1,6 +1,6 @@
 {
   "id": "birch_trapdoor",
-  "type": "crafting_shaped",
+  "type": "carpenters_table",
   "pattern": [
     "###",
     "###"

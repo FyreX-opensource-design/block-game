@@ -1,6 +1,6 @@
 {
   "id": "iron_block_from_smelting_raw_iron_block",
-  "type": "smelting",
+  "type": "blasting",
   "ingredient": "raw_iron_block",
   "result": {
     "item": "iron_block",

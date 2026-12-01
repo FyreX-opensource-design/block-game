@@ -1,0 +1,9 @@
+{
+  "id": "grinding_pepperpowder",
+  "type": "grinding",
+  "ingredient": "pepper",
+  "result": {
+    "item": "ground_pepper",
+    "count": 1
+  }
+}

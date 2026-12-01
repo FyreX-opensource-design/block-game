@@ -1,6 +1,6 @@
 {
   "id": "iron_nugget_from_smelting_raw_iron_bit",
-  "type": "smelting",
+  "type": "blasting",
   "ingredient": "raw_iron_bit",
   "result": {
     "item": "iron_nugget",
@@ -9,4 +9,3 @@
   "cookingtime": 10.0,
   "experience": 0.1
 }
-

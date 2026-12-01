@@ -12,6 +12,9 @@
   "mining_level": 5,
   "mining_speed": 9.5,
   "attack": 6.5,
+  "attack_speed": 1.2,
+  "reach": 6.0,
+  "attack_reach": 3.5,
   "food": 0,
   "repair": "emerald"
 }

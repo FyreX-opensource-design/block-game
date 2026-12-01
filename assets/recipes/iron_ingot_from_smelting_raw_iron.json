@@ -1,6 +1,6 @@
 {
   "id": "iron_ingot_from_smelting_raw_iron",
-  "type": "smelting",
+  "type": "blasting",
   "ingredient": "raw_iron",
   "result": {
     "item": "iron_ingot",
@@ -9,4 +9,3 @@
   "cookingtime": 10.0,
   "experience": 0.7
 }
-

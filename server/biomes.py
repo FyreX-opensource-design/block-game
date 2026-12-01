@@ -238,7 +238,7 @@ class Biome:
             return value >= threshold
         return value <= threshold
 
-    def variant_mask_grid(self, x, z, seed, temp_grid=None):
+    def variant_mask_grid(self, x, z, seed, temp_grid=None, climate_grid=None):
         shape = np.broadcast(x, z).shape
         if self.temperature is not None:
             if temp_grid is None:
@@ -259,14 +259,28 @@ class Biome:
             noise_mask = value >= threshold
         else:
             noise_mask = value <= threshold
-        return temp_mask & noise_mask
 
-    def variant_at(self, x, z, seed):
+        result = temp_mask & noise_mask
+        # Island variants must be surrounded by the parent biome, not at a boundary.
+        if self.island and climate_grid is not None:
+            margin = 0.01
+            result &= climate_grid < (self.parent_ceiling - margin)
+        return result
+
+    def variant_at(self, x, z, seed, climate=None):
         # Snow covers the whole cold region, including cells another variant would claim.
         # A higher priority then claims its mask before the remaining variants.
         for variant in _variant_order(self.variants):
-            if variant.matches(x, z, seed):
-                return variant
+            if not variant.matches(x, z, seed):
+                continue
+            # Island variants must be surrounded by the parent biome, not a boundary.
+            if variant.island:
+                if climate is None:
+                    climate = climate_at(x, z, seed, biomes=[self])
+                margin = 0.01
+                if climate >= (self.ceiling - margin):
+                    continue
+            return variant
         return self
 
 
@@ -326,6 +340,7 @@ def load_biomes(folder=None, trees=None, decorations=None):
             raise ValueError(f"{variant.source}: variant biomes need variant_noise or temperature")
         if variant.ceiling != parent.ceiling:
             raise ValueError(f"{variant.source}: variant ceiling must match {parent.id}")
+        variant.parent_ceiling = parent.ceiling
         if (variant.scale, variant.octaves, variant.seed_offset) != (parent.scale, parent.octaves, parent.seed_offset):
             raise ValueError(f"{variant.source}: variants must share their parent's climate noise")
         if variant.temperature is None and parent.temperature is not None:
@@ -798,35 +813,118 @@ def _warm_variant(biome):
 
 
 def _bridge_targets(biomes):
-    """Cold plains, arctic forest, and redwood, plus the climate line where the first two meet."""
-    cold = arctic = redwood = None
+    """Cross-band targets and the climate line where plains and forest meet."""
+    cold = arctic = redwood = spruce = birch = None
+    savanna = desert = savanna_hills = desert_hills = None
+    forest_base = pine_base = None
     plains_ceiling = highland_ceiling = None
     for biome in biomes:
         if biome.id == "plains":
             plains_ceiling = biome.ceiling
-            cold = next((variant for variant in biome.variants if variant.id == "cold_plains"), None)
+            for variant in biome.variants:
+                if variant.id == "cold_plains":
+                    cold = variant
+                elif variant.id == "savanna":
+                    savanna = variant
+                elif variant.id == "desert":
+                    desert = variant
         elif biome.id == "highland_plains":
             highland_ceiling = biome.ceiling
+            for variant in biome.variants:
+                if variant.id == "savanna_hills":
+                    savanna_hills = variant
+                elif variant.id == "desert_hills":
+                    desert_hills = variant
         elif biome.id == "forest":
-            arctic = next((variant for variant in biome.variants if variant.id == "arctic_forest"), None)
-            redwood = next((variant for variant in biome.variants if variant.id == "redwood_forest"), None)
+            forest_base = biome
+            for variant in biome.variants:
+                if variant.id == "arctic_forest":
+                    arctic = variant
+                elif variant.id == "redwood_forest":
+                    redwood = variant
+                elif variant.id == "spruce_forest":
+                    spruce = variant
+                elif variant.id == "birch_forest":
+                    birch = variant
+        elif biome.id == "pine_forest":
+            pine_base = biome
     midpoint = None
     if plains_ceiling is not None and highland_ceiling is not None:
         midpoint = (plains_ceiling + highland_ceiling) * 0.5
-    return cold, arctic, redwood, midpoint
+    return (
+        cold,
+        arctic,
+        redwood,
+        spruce,
+        birch,
+        savanna,
+        desert,
+        savanna_hills,
+        desert_hills,
+        forest_base,
+        pine_base,
+        midpoint,
+    )
 
 
 def _bridge_point(x, z, seed, biomes, chosen, sample):
-    """Join a snow region across the highland strip, and let redwood cover the pine band."""
-    cold, arctic, redwood, midpoint = _bridge_targets(biomes)
+    """Join warm, snow, and wooded regions across adjacent climate bands."""
+    (
+        cold,
+        arctic,
+        redwood,
+        spruce,
+        birch,
+        savanna,
+        desert,
+        savanna_hills,
+        desert_hills,
+        forest_base,
+        pine_base,
+        midpoint,
+    ) = _bridge_targets(biomes)
     parent = _parent_id(chosen)
+    broad_region = (
+        cold is not None
+        and bool(cold.variant_noise)
+        and cold._variant_value(x, z, seed) >= float(cold.variant_noise.get("threshold", 0.5))
+    )
+
+    if parent == "lowland_plains" or (
+        parent == "highland_plains" and broad_region and midpoint is not None and sample <= midpoint
+    ):
+        if desert is not None and desert.matches(x, z, seed):
+            return desert
+        if savanna is not None and savanna.matches(x, z, seed):
+            return savanna
+
+    if parent in ("forest", "pine_forest"):
+        if broad_region:
+            if desert_hills is not None and desert_hills.matches(x, z, seed):
+                return desert_hills
+            if savanna_hills is not None and savanna_hills.matches(x, z, seed):
+                return savanna_hills
+        elif chosen.id == "forest" and pine_base is not None and spruce is not None and spruce.variant_noise:
+            if spruce._variant_value(x, z, seed) <= float(spruce.variant_noise.get("threshold", 0.48)):
+                return pine_base
+        elif chosen.id == "pine_forest" and forest_base is not None and birch is not None and birch.variant_noise:
+            if birch._variant_value(x, z, seed) >= float(birch.variant_noise.get("threshold", 0.48)):
+                return forest_base
+
     if cold is not None and arctic is not None and midpoint is not None and not _warm_variant(chosen):
         if parent in ("lowland_plains", "highland_plains") and cold.matches(x, z, seed):
             if parent == "lowland_plains" or sample <= midpoint:
                 return cold
             return arctic
-    if redwood is not None and parent == "pine_forest" and redwood.matches(x, z, seed):
-        return redwood
+
+    if parent == "pine_forest":
+        if redwood is not None and redwood.matches(x, z, seed):
+            return redwood
+        if arctic is not None and arctic.matches(x, z, seed):
+            return arctic
+        if spruce is not None and spruce.matches(x, z, seed):
+            return spruce
+
     return chosen
 
 
@@ -834,7 +932,7 @@ def placed_biome(x, z, seed, biomes, sample=None):
     """Surface biome, including snow and redwood regions that cross a climate band."""
     if sample is None:
         sample = climate_at(x, z, seed, biomes)
-    chosen = pick_biome(sample, biomes).variant_at(x, z, seed)
+    chosen = pick_biome(sample, biomes).variant_at(x, z, seed, climate=sample)
     return _bridge_point(x, z, seed, biomes, chosen, sample)
 
 
@@ -863,7 +961,7 @@ def biome_index_grid(x, z, seed, biomes):
         ]
         snowed = [variant for variant in base.variants if getattr(variant, "precipitation", "rain") == "snow"]
         for variant in ordinary:
-            mask = (grid == base_index) & variant.variant_mask_grid(x, z, seed, temp_grid)
+            mask = (grid == base_index) & variant.variant_mask_grid(x, z, seed, temp_grid, climate_grid=climate)
             grid[mask] = index_by_id[variant.id]
         if not snowed:
             continue
@@ -871,7 +969,7 @@ def biome_index_grid(x, z, seed, biomes):
         for variant in base.variants:
             owned |= grid == index_by_id[variant.id]
         for variant in snowed:
-            mask = owned & variant.variant_mask_grid(x, z, seed, temp_grid)
+            mask = owned & variant.variant_mask_grid(x, z, seed, temp_grid, climate_grid=climate)
             grid[mask] = index_by_id[variant.id]
             owned &= ~mask
     _bridge_grid(grid, catalog, index_by_id, x, z, seed, biomes, climate, temp_grid)
@@ -880,9 +978,60 @@ def biome_index_grid(x, z, seed, biomes):
 
 def _bridge_grid(grid, catalog, index_by_id, x, z, seed, biomes, climate, temp_grid=None):
     """Same cross-band join as ``placed_biome``, for a whole chunk."""
-    cold, arctic, redwood, midpoint = _bridge_targets(biomes)
+    (
+        cold,
+        arctic,
+        redwood,
+        spruce,
+        birch,
+        savanna,
+        desert,
+        savanna_hills,
+        desert_hills,
+        forest_base,
+        pine_base,
+        midpoint,
+    ) = _bridge_targets(biomes)
+
+    broad_mask = (
+        cold.variant_noise_grid(x, z, seed) >= float(cold.variant_noise.get("threshold", 0.5))
+        if (cold is not None and cold.variant_noise)
+        else np.zeros(climate.shape, dtype=bool)
+    )
+    lowland_all = [index_by_id[biome.id] for biome in catalog if _parent_id(biome) == "lowland_plains"]
+    highland_all = [index_by_id[biome.id] for biome in catalog if _parent_id(biome) == "highland_plains"]
+    forest_all = [index_by_id[biome.id] for biome in catalog if _parent_id(biome) == "forest"]
+    pine_all = [index_by_id[biome.id] for biome in catalog if _parent_id(biome) == "pine_forest"]
+
+    warm_low = np.isin(grid, lowland_all) if lowland_all else np.zeros(climate.shape, dtype=bool)
+    if highland_all and midpoint is not None:
+        warm_low = warm_low | (np.isin(grid, highland_all) & broad_mask & (climate <= midpoint))
+    if np.any(warm_low):
+        if desert is not None:
+            grid[warm_low & desert.variant_mask_grid(x, z, seed, temp_grid, climate_grid=climate)] = index_by_id[desert.id]
+        if savanna is not None:
+            grid[warm_low & savanna.variant_mask_grid(x, z, seed, temp_grid, climate_grid=climate)] = index_by_id[savanna.id]
+
+    if forest_all or pine_all:
+        warm_high = np.isin(grid, forest_all + pine_all) & broad_mask
+        if np.any(warm_high):
+            if desert_hills is not None:
+                grid[warm_high & desert_hills.variant_mask_grid(x, z, seed, temp_grid, climate_grid=climate)] = index_by_id[desert_hills.id]
+            if savanna_hills is not None:
+                grid[warm_high & savanna_hills.variant_mask_grid(x, z, seed, temp_grid, climate_grid=climate)] = index_by_id[savanna_hills.id]
+        if pine_base is not None and spruce is not None and spruce.variant_noise and "forest" in index_by_id:
+            rem_forest = (grid == index_by_id["forest"]) & ~broad_mask
+            if np.any(rem_forest):
+                sp_mask = spruce.variant_noise_grid(x, z, seed) <= float(spruce.variant_noise.get("threshold", 0.48))
+                grid[rem_forest & sp_mask] = index_by_id[pine_base.id]
+        if forest_base is not None and birch is not None and birch.variant_noise and "pine_forest" in index_by_id:
+            rem_pine = (grid == index_by_id["pine_forest"]) & ~broad_mask
+            if np.any(rem_pine):
+                bi_mask = birch.variant_noise_grid(x, z, seed) >= float(birch.variant_noise.get("threshold", 0.48))
+                grid[rem_pine & bi_mask] = index_by_id[forest_base.id]
+
     if cold is not None and arctic is not None and midpoint is not None:
-        snow = cold.variant_mask_grid(x, z, seed, temp_grid)
+        snow = cold.variant_mask_grid(x, z, seed, temp_grid, climate_grid=climate)
         lowland = []
         highland = []
         for biome in catalog:
@@ -899,10 +1048,15 @@ def _bridge_grid(grid, catalog, index_by_id, x, z, seed, biomes, climate, temp_g
             host = np.isin(grid, highland) & snow
             grid[host & (climate <= midpoint)] = index_by_id[cold.id]
             grid[host & (climate > midpoint)] = index_by_id[arctic.id]
-    if redwood is not None:
-        pine = [index_by_id[biome.id] for biome in catalog if _parent_id(biome) == "pine_forest"]
-        if pine:
-            grid[np.isin(grid, pine) & redwood.variant_mask_grid(x, z, seed, temp_grid)] = index_by_id[redwood.id]
+
+    if pine_all:
+        in_pine = np.isin(grid, pine_all)
+        if spruce is not None:
+            grid[in_pine & spruce.variant_mask_grid(x, z, seed, temp_grid, climate_grid=climate)] = index_by_id[spruce.id]
+        if arctic is not None:
+            grid[in_pine & arctic.variant_mask_grid(x, z, seed, temp_grid, climate_grid=climate)] = index_by_id[arctic.id]
+        if redwood is not None:
+            grid[in_pine & redwood.variant_mask_grid(x, z, seed, temp_grid, climate_grid=climate)] = index_by_id[redwood.id]
 
 
 def _island(raw, source):

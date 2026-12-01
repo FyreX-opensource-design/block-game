@@ -1,6 +1,6 @@
 {
   "id": "iron_ingot_from_smelting_granite_iron_ore",
-  "type": "smelting",
+  "type": "blasting",
   "ingredient": "granite_iron_ore",
   "result": {
     "item": "iron_ingot",

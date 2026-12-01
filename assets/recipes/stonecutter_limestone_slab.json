@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_limestone_slab",
+  "type": "stonecutter",
+  "ingredient": "limestone",
+  "result": {
+    "item": "limestone_slab",
+    "count": 2
+  }
+}

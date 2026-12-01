@@ -1,6 +1,6 @@
 {
   "id": "glass_from_smelting_sand",
-  "type": "smelting",
+  "type": "kilning",
   "ingredient": "sand",
   "result": {
     "item": "glass",
@@ -9,4 +9,3 @@
   "cookingtime": 10.0,
   "experience": 0.1
 }
-

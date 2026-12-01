@@ -2,17 +2,16 @@
   "id": "flint_sword",
   "type": "crafting_shaped",
   "pattern": [
-    "F",
-    "F",
-    "S"
+    " F",
+    " F",
+    " S"
   ],
   "key": {
     "F": "knapped_flint",
-    "S": "#sticks"
+    "S": "stick"
   },
   "result": {
     "item": "flint_sword",
     "count": 1
   }
 }
-

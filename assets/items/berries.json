@@ -1,0 +1,6 @@
+{
+  "id": "berries",
+  "name": "Berries",
+  "texture": "apple",
+  "tab": ["materials"]
+}

@@ -1,6 +1,6 @@
 {
   "id": "terracotta_from_smelting_clay",
-  "type": "smelting",
+  "type": "kilning",
   "ingredient": "clay",
   "result": {
     "item": "terracotta",

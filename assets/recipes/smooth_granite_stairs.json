@@ -1,6 +1,6 @@
 {
   "id": "smooth_granite_stairs",
-  "type": "crafting_shaped",
+  "type": "stonework_table",
   "pattern": [
     "#  ",
     "## ",

@@ -1,9 +1,9 @@
 import math
 
-from client.menu import DIM, Frame, MUTED, TITLE
+from client.menu import DIM, FIELD, Frame, MUTED, TITLE
 from server.blocks import BLOCKS, HOTBAR_SLOTS, TABS
 from server.items import ITEMS, creative_items, stack_limit
-from server.recipes import craft_match, fuel_burn_time, smelt_match
+from server.recipes import craft_match, fuel_burn_time, smelt_match, stonecutter_recipes, RECIPES
 from server.stacks import (
     CRAFT_SLOTS,
     INVENTORY_SLOTS,
@@ -12,6 +12,7 @@ from server.stacks import (
     empty_stack,
     make_stack,
     normalize_stack,
+    spend_ingredient,
     stack_count,
     stack_damage,
     stack_id,
@@ -51,6 +52,10 @@ class CreativeInventory:
         self.catalyst_count = 0
         self.furnace = None
         self.table_preview = empty_stack()
+        self.stonecutter_selected = -1
+        self.stonecutter_scroll = 0
+        self._stonecutter_last_input = ""
+        self.mortar_grinds = 0
         self.drag_button = None
         self.drag_slots = set()
         self._applied_gamemode = "creative"
@@ -84,6 +89,10 @@ class CreativeInventory:
             return self._layout_crafting_table(frame, width, height, hotbar, selected, mouse, storage)
         if self.container_type == "furnace":
             return self._layout_furnace(frame, width, height, hotbar, selected, mouse, storage, self.furnace)
+        if self.container_type == "stonecutter":
+            return self._layout_stonecutter(frame, width, height, hotbar, selected, mouse, storage)
+        if self.container_type == "mortar":
+            return self._layout_mortar(frame, width, height, hotbar, selected, mouse, storage)
 
         mode_changed = gamemode != self._applied_gamemode
         self._applied_gamemode = gamemode
@@ -137,7 +146,6 @@ class CreativeInventory:
                 True,
             )
         frame.label(current.name, x + panel_w / 2, y + panel_h - 36, 28, "center", "center", TITLE)
-        frame.label(self._detail(hotbar, storage, craft, current), x + panel_w / 2, y + panel_h - 68, 16, "center", "center", MUTED)
         frame.label("E or Esc to close", x + panel_w / 2, y + 26, 14, "center", "center", MUTED)
 
         origin_x = x + (panel_w - grid_w) / 2
@@ -158,6 +166,7 @@ class CreativeInventory:
                 self._slot(frame, cell_x, cell_y, f"item:{items[index]}", make_stack(items[index], 1))
 
         self._draw_hotbar(frame, x, y, panel_w, hotbar, selected)
+        self._draw_floating_tooltip(frame, width, hotbar, storage, craft, mouse)
         if self.held:
             self._icon(frame, mouse[0] - 18, mouse[1] - 18, 40, self.held)
             if self.held_count > 1:
@@ -176,7 +185,6 @@ class CreativeInventory:
         if self.container_block and self.container_block in BLOCKS:
             title = BLOCKS[self.container_block].name
         frame.label(title, x + panel_w / 2, y + panel_h - 26, 24, "center", "center", TITLE)
-        frame.label(self._detail_container(hotbar, storage), x + panel_w / 2, y + panel_h - 52, 16, "center", "center", MUTED)
         frame.label("E or Esc to close", x + panel_w / 2, y + 26, 14, "center", "center", MUTED)
 
         origin_x = x + (panel_w - grid_w) / 2
@@ -237,6 +245,7 @@ class CreativeInventory:
                 )
 
         self._draw_hotbar(frame, x, y, panel_w, hotbar, selected)
+        self._draw_floating_tooltip(frame, width, hotbar, storage, self.container_craft, mouse)
 
         if self.held:
             self._icon(frame, mouse[0] - 18, mouse[1] - 18, 40, self.held)
@@ -256,7 +265,6 @@ class CreativeInventory:
         if furnace_block and furnace_block in BLOCKS:
             title = BLOCKS[furnace_block].name
         frame.label(title, x + panel_w / 2, y + panel_h - 26, 24, "center", "center", TITLE)
-        frame.label(self._detail_container(hotbar, storage), x + panel_w / 2, y + panel_h - 52, 16, "center", "center", MUTED)
         frame.label("E or Esc to close", x + panel_w / 2, y + 26, 14, "center", "center", MUTED)
 
         origin_x = x + (panel_w - grid_w) / 2
@@ -305,6 +313,206 @@ class CreativeInventory:
                 )
 
         self._draw_hotbar(frame, x, y, panel_w, hotbar, selected)
+        self._draw_floating_tooltip(frame, width, hotbar, storage, [], mouse)
+
+        if self.held:
+            self._icon(frame, mouse[0] - 18, mouse[1] - 18, 40, self.held)
+            if self.held_count > 1:
+                frame.label(str(self.held_count), mouse[0] + 16, mouse[1] - 4, 13, "right", "bottom", TITLE)
+        return frame
+
+    def _stonecutter_matches(self):
+        input_stack = self.container_craft[0] if self.container_craft else empty_stack()
+        input_item = stack_id(input_stack) if stack_count(input_stack) > 0 else ""
+        if not input_item:
+            return ()
+        recipe_types = self._get_table_recipe_types() or ("stonecutter",)
+        return stonecutter_recipes(input_item, recipe_types=recipe_types)
+
+    def _sync_stonecutter_state(self):
+        input_stack = self.container_craft[0] if self.container_craft else empty_stack()
+        input_item = stack_id(input_stack) if stack_count(input_stack) > 0 else ""
+        if input_item != self._stonecutter_last_input:
+            self._stonecutter_last_input = input_item
+            self.stonecutter_selected = -1
+            self.stonecutter_scroll = 0
+        matching = self._stonecutter_matches()
+        if 0 <= self.stonecutter_selected < len(matching):
+            recipe = matching[self.stonecutter_selected]
+            self.table_preview = make_stack(recipe.result, recipe.count or 1)
+        else:
+            self.stonecutter_selected = -1
+            self.table_preview = empty_stack()
+        return matching
+
+    def _layout_stonecutter(self, frame, width, height, hotbar, selected, mouse, storage):
+        """Minecraft-style stonecutter with input slot, recipe selector grid, and output slot."""
+        matching = self._sync_stonecutter_state()
+        grid_w = COLUMNS * CELL + (COLUMNS - 1) * GAP
+        panel_w = grid_w + 48
+        panel_h = 560
+        x = max(16, (width - panel_w) / 2)
+        y = max(16, (height - panel_h) / 2)
+        frame.rect(x, y, panel_w, panel_h, PANEL)
+
+        title = "Stonecutter"
+        if self.container_block and self.container_block in BLOCKS:
+            title = BLOCKS[self.container_block].name
+        frame.label(title, x + panel_w / 2, y + panel_h - 26, 24, "center", "center", TITLE)
+        frame.label("E or Esc to close", x + panel_w / 2, y + 26, 14, "center", "center", MUTED)
+
+        origin_x = x + (panel_w - grid_w) / 2
+        top_storage = 58 + CELL + STORE_GAP + 2 * (CELL + GAP)
+        craft_top = top_storage + CELL + CRAFT_GAP + 2 * (CELL + GAP)
+
+        # Input slot - left side, vertically centered with the 3-row selector grid
+        input_x = origin_x + 24
+        input_y = y + craft_top - (CELL + GAP)
+        frame.label("Input", input_x + CELL / 2, input_y + CELL + 14, 14, "center", "center", MUTED)
+        self._slot(frame, input_x, input_y, "stonecutter:input", self.container_craft[0])
+
+        # Recipe selector grid - center (4 columns x 3 visible rows)
+        sel_cols = 4
+        sel_rows = 3
+        recipe_x = origin_x + 128
+        recipe_y = y + craft_top
+        total_rows = max(1, math.ceil(len(matching) / sel_cols))
+        max_scroll = max(0, total_rows - sel_rows)
+        self.stonecutter_scroll = max(0, min(self.stonecutter_scroll, max_scroll))
+
+        grid_box_w = sel_cols * CELL + (sel_cols - 1) * GAP + 12
+        grid_box_h = sel_rows * CELL + (sel_rows - 1) * GAP + 12
+        frame.rect(
+            recipe_x - 6,
+            recipe_y - (sel_rows - 1) * (CELL + GAP) - 6,
+            grid_box_w,
+            grid_box_h,
+            (0.06, 0.07, 0.05, 1.0),
+        )
+
+        for slot in range(sel_rows * sel_cols):
+            idx = self.stonecutter_scroll * sel_cols + slot
+            col = slot % sel_cols
+            row = slot // sel_cols
+            slot_x = recipe_x + col * (CELL + GAP)
+            slot_y = recipe_y - row * (CELL + GAP)
+            if idx < len(matching):
+                recipe = matching[idx]
+                self._slot(
+                    frame,
+                    slot_x,
+                    slot_y,
+                    f"stonecutter_select:{idx}",
+                    make_stack(recipe.result, recipe.count or 1),
+                    selected=(idx == self.stonecutter_selected),
+                )
+            else:
+                frame.rect(slot_x, slot_y, CELL, CELL, SLOT)
+
+        # Output slot - right side
+        out_x = recipe_x + sel_cols * (CELL + GAP) + 48
+        out_y = y + craft_top - (CELL + GAP)
+        frame.label(">", out_x - 24, out_y + CELL / 2, 22, "center", "center", MUTED)
+        frame.label("Output", out_x + CELL / 2, out_y + CELL + 14, 14, "center", "center", MUTED)
+        self._slot(frame, out_x, out_y, "stonecutter:output", self.table_preview)
+
+        # Player inventory
+        for row in range(3):
+            for col in range(COLUMNS):
+                index = row * COLUMNS + col
+                self._slot(
+                    frame,
+                    origin_x + col * (CELL + GAP),
+                    y + top_storage - row * (CELL + GAP),
+                    f"store:{index}",
+                    storage[index],
+                )
+
+        self._draw_hotbar(frame, x, y, panel_w, hotbar, selected)
+        self._draw_floating_tooltip(frame, width, hotbar, storage, self.container_craft, mouse)
+
+        if self.held:
+            self._icon(frame, mouse[0] - 18, mouse[1] - 18, 40, self.held)
+            if self.held_count > 1:
+                frame.label(str(self.held_count), mouse[0] + 16, mouse[1] - 4, 13, "right", "bottom", TITLE)
+        return frame
+
+    def _mortar_bowl_items(self):
+        items = []
+        for slot in self.container_craft[:4]:
+            sid = stack_id(slot)
+            cnt = stack_count(slot)
+            if sid and cnt > 0:
+                items.append(sid)
+        return items
+
+    def _layout_mortar(self, frame, width, height, hotbar, selected, mouse, storage):
+        """Bowl-style mortar UI fallback: place up to 4 items, right-click to grind, get output."""
+        from server.mortar import find_mortar_recipe, mortar_required_grinds
+
+        grid_w = COLUMNS * CELL + (COLUMNS - 1) * GAP
+        panel_w = grid_w + 48
+        panel_h = 560
+        x = max(16, (width - panel_w) / 2)
+        y = max(16, (height - panel_h) / 2)
+        frame.rect(x, y, panel_w, panel_h, PANEL)
+
+        title = "Mortar and Pestle"
+        if self.container_block and self.container_block in BLOCKS:
+            title = BLOCKS[self.container_block].name
+        frame.label(title, x + panel_w / 2, y + panel_h - 26, 24, "center", "center", TITLE)
+        frame.label("E or Esc to close", x + panel_w / 2, y + 26, 14, "center", "center", MUTED)
+
+        origin_x = x + (panel_w - grid_w) / 2
+        top_storage = 58 + CELL + STORE_GAP + 2 * (CELL + GAP)
+        craft_top = top_storage + CELL + CRAFT_GAP + 2 * (CELL + GAP)
+
+        # 2x2 Bowl input slots
+        bowl_x = origin_x + 48
+        bowl_y = y + craft_top - (CELL + GAP) / 2
+        frame.label("Bowl", bowl_x + CELL + GAP / 2, bowl_y + CELL + 14, 14, "center", "center", MUTED)
+        for row in range(2):
+            for col in range(2):
+                idx = row * 2 + col
+                self._slot(
+                    frame,
+                    bowl_x + col * (CELL + GAP),
+                    bowl_y - row * (CELL + GAP),
+                    f"mortar:input:{idx}",
+                    self.container_craft[idx],
+                )
+
+        # Grind area - right-click a few times to grind
+        recipe_types = self._get_table_recipe_types() or ("grinding",)
+        matched = find_mortar_recipe(self._mortar_bowl_items(), recipe_types=recipe_types)
+        req = mortar_required_grinds(matched, self.container_block)
+        grind_x = bowl_x + 2 * (CELL + GAP) + 28
+        grind_y = bowl_y - (CELL + GAP) / 2
+        grind_label = f"Grind ({self.mortar_grinds}/{req})" if matched is not None else "Right-click to grind"
+        frame.label(grind_label, grind_x + CELL / 2, grind_y + CELL + 14, 13, "center", "center", MUTED)
+        self._slot(frame, grind_x, grind_y, "mortar:grind", make_stack("mortar_and_pestle", 1))
+
+        # Output slot
+        out_x = grind_x + CELL + 48
+        out_y = grind_y
+        frame.label(">", out_x - 24, out_y + CELL / 2, 22, "center", "center", MUTED)
+        frame.label("Output", out_x + CELL / 2, out_y + CELL + 14, 14, "center", "center", MUTED)
+        self._slot(frame, out_x, out_y, "mortar:output", self.table_preview)
+
+        # Player inventory
+        for row in range(3):
+            for col in range(COLUMNS):
+                index = row * COLUMNS + col
+                self._slot(
+                    frame,
+                    origin_x + col * (CELL + GAP),
+                    y + top_storage - row * (CELL + GAP),
+                    f"store:{index}",
+                    storage[index],
+                )
+
+        self._draw_hotbar(frame, x, y, panel_w, hotbar, selected)
+        self._draw_floating_tooltip(frame, width, hotbar, storage, self.container_craft, mouse)
 
         if self.held:
             self._icon(frame, mouse[0] - 18, mouse[1] - 18, 40, self.held)
@@ -313,6 +521,11 @@ class CreativeInventory:
         return frame
 
     def scroll_by(self, delta):
+        if self.container_type == "stonecutter":
+            matching = self._stonecutter_matches()
+            rows = max(1, math.ceil(len(matching) / 4))
+            self.stonecutter_scroll = max(0, min(max(0, rows - 3), self.stonecutter_scroll + delta))
+            return
         if self._current().screen != "blocks":
             return
         rows = max(1, math.ceil(len(creative_items(self.tab)) / COLUMNS))
@@ -386,6 +599,8 @@ class CreativeInventory:
             if shift:
                 if furnace is not None:
                     self._shift_click_into_furnace_or_storage(hotbar, index, furnace, storage)
+                elif self.container_type == "stonecutter":
+                    self._shift_click_into_stonecutter_or_storage(hotbar, index, storage)
                 else:
                     self._shift_click_slot(hotbar, index, [storage])
                 return index
@@ -396,6 +611,8 @@ class CreativeInventory:
             if shift:
                 if furnace is not None:
                     self._shift_click_into_furnace_or_storage(storage, index, furnace, hotbar)
+                elif self.container_type == "stonecutter":
+                    self._shift_click_into_stonecutter_or_storage(storage, index, hotbar)
                 else:
                     self._shift_click_slot(storage, index, [hotbar])
                 return None
@@ -462,6 +679,90 @@ class CreativeInventory:
                         return None
                     self._take_furnace_output(furnace)
             return None
+        if kind == "stonecutter":
+            if value == "input":
+                slots = [self.container_craft[0]]
+                if shift:
+                    self._shift_click_slot(slots, 0, [hotbar, storage])
+                    self.container_craft[0] = slots[0]
+                    self._sync_stonecutter_state()
+                    return None
+                self._click_slot(slots, 0, button)
+                self.container_craft[0] = slots[0]
+                self._sync_stonecutter_state()
+            elif value == "output":
+                if shift:
+                    self._shift_take_stonecutter_output([hotbar, storage])
+                else:
+                    self._take_stonecutter_output()
+            return None
+        if kind == "stonecutter_select":
+            try:
+                idx = int(value)
+            except (TypeError, ValueError):
+                return None
+            matching = self._stonecutter_matches()
+            if 0 <= idx < len(matching):
+                self.stonecutter_selected = idx
+                self._sync_stonecutter_state()
+            return None
+        if kind == "stonecutter_recipe":
+            matching = self._stonecutter_matches()
+            for idx, recipe in enumerate(matching):
+                if recipe.result == value or recipe.id == value:
+                    self.stonecutter_selected = idx
+                    self._sync_stonecutter_state()
+                    if shift:
+                        self._shift_take_stonecutter_output([hotbar, storage])
+                    else:
+                        self._take_stonecutter_output()
+                    break
+            return None
+        if kind == "mortar":
+            from server.mortar import find_mortar_recipe, mortar_required_grinds
+
+            if value == "input" or value.startswith("input:"):
+                idx = int(value.split(":", 1)[1]) if ":" in value else 0
+                if 0 <= idx < 4:
+                    if shift:
+                        self._shift_click_slot(self.container_craft, idx, [hotbar, storage])
+                    else:
+                        self._click_slot(self.container_craft, idx, button)
+                    self.mortar_grinds = 0
+            elif value == "grind":
+                recipe_types = self._get_table_recipe_types() or ("grinding",)
+                matched = find_mortar_recipe(self._mortar_bowl_items(), recipe_types=recipe_types)
+                if matched is not None:
+                    out_id = stack_id(self.table_preview)
+                    out_cnt = stack_count(self.table_preview)
+                    res_cnt = matched.count or 1
+                    if not out_id or (out_id == matched.result and out_cnt + res_cnt <= stack_limit(matched.result)):
+                        req = mortar_required_grinds(matched, self.container_block)
+                        self.mortar_grinds += 1
+                        if self.mortar_grinds >= req:
+                            for idx in range(4):
+                                if stack_id(self.container_craft[idx]) and stack_count(self.container_craft[idx]) > 0:
+                                    self.container_craft[idx] = spend_ingredient(self.container_craft[idx], consume=True)
+                            self.table_preview = make_stack(matched.result, out_cnt + res_cnt)
+                            self.mortar_grinds = 0
+            elif value == "output":
+                out = normalize_stack(self.table_preview)
+                out_id = stack_id(out)
+                out_cnt = stack_count(out)
+                if out_id and out_cnt > 0:
+                    if shift:
+                        leftover = add_to_inventory([hotbar, storage], out_id, out_cnt)
+                        self.table_preview = make_stack(out_id, leftover) if leftover > 0 else empty_stack()
+                    elif not self.held or (self.held == out_id and self.held_count < stack_limit(out_id)):
+                        have = self.held_count if self.held else 0
+                        take = min(out_cnt, stack_limit(out_id) - have)
+                        if take > 0:
+                            rem = out_cnt - take
+                            self.table_preview = make_stack(out_id, rem) if rem > 0 else empty_stack()
+                            self.held = out_id
+                            self.held_count = have + take
+                            self.held_infinite = False
+            return None
         return None
 
     def _shift_click_slot(self, source_slots, index, target_groups):
@@ -486,13 +787,24 @@ class CreativeInventory:
             stacks.append((stack_id(slot), have) if have else ("", 0))
         return tuple(stacks)
 
+    def _spend_grid(self, slots, matched):
+        consumed = set(matched[4]) if len(matched) > 4 else set()
+        for index in matched[2]:
+            if index < 0 or index >= len(slots):
+                continue
+            slots[index] = spend_ingredient(slots[index], consume=index in consumed)
+
     def _spend_catalysts(self, uses):
-        for index, amount in uses:
+        for entry in uses:
+            index, amount = entry[0], entry[1]
+            consume = bool(entry[2]) if len(entry) > 2 else False
             if index < 0 or index >= len(self.container_catalysts):
                 continue
-            slot = normalize_stack(self.container_catalysts[index])
-            left = stack_count(slot) - int(amount)
-            self.container_catalysts[index] = make_stack(stack_id(slot), left) if left > 0 else empty_stack()
+            self.container_catalysts[index] = spend_ingredient(
+                self.container_catalysts[index],
+                consume=consume,
+                amount=amount,
+            )
 
     def set_catalyst_count(self, count, hotbar, storage, world=None, player_pos=None):
         count = max(0, int(count))
@@ -565,6 +877,74 @@ class CreativeInventory:
 
         self._shift_click_slot(source_slots, index, [fallback_group])
 
+    def _shift_click_into_stonecutter_or_storage(self, source_slots, index, fallback_group):
+        if index < 0 or index >= len(source_slots):
+            return
+        stack = normalize_stack(source_slots[index])
+        item_id = stack_id(stack)
+        count = stack_count(stack)
+        if not item_id or count <= 0:
+            return
+        recipe_types = self._get_table_recipe_types() or ("stonecutter",)
+        if stonecutter_recipes(item_id, recipe_types=recipe_types):
+            inp = normalize_stack(self.container_craft[0])
+            if not stack_id(inp) or (stack_id(inp) == item_id and stack_count(inp) < stack_limit(item_id)):
+                slots = [self.container_craft[0]]
+                leftover = add_to_inventory([slots], item_id, count)
+                self.container_craft[0] = slots[0]
+                self._sync_stonecutter_state()
+                if leftover <= 0:
+                    source_slots[index] = empty_stack()
+                    return
+                source_slots[index] = make_stack(item_id, leftover)
+        self._shift_click_slot(source_slots, index, [fallback_group])
+
+    def _take_stonecutter_output(self):
+        matching = self._sync_stonecutter_state()
+        if not (0 <= self.stonecutter_selected < len(matching)):
+            return
+        input_stack = self.container_craft[0]
+        if stack_count(input_stack) <= 0:
+            return
+        recipe = matching[self.stonecutter_selected]
+        result_id = recipe.result
+        result_count = recipe.count or 1
+        if self.held_infinite:
+            self.clear_held()
+        if self.held and self.held != result_id:
+            return
+        have = self.held_count if self.held else 0
+        if have + result_count > stack_limit(result_id):
+            return
+        self.container_craft[0] = spend_ingredient(input_stack, consume=True)
+        self.held = result_id
+        self.held_count = have + result_count
+        self.held_infinite = False
+        self._sync_stonecutter_state()
+
+    def _shift_take_stonecutter_output(self, target_groups):
+        matching = self._sync_stonecutter_state()
+        if not (0 <= self.stonecutter_selected < len(matching)):
+            return
+        recipe = matching[self.stonecutter_selected]
+        res_id = recipe.result
+        res_count = recipe.count or 1
+        limit = stack_limit(res_id)
+        while stack_count(self.container_craft[0]) > 0:
+            room = 0
+            for group in target_groups:
+                for slot in group:
+                    s = normalize_stack(slot)
+                    if not stack_id(s):
+                        room += limit
+                    elif stack_id(s) == res_id:
+                        room += limit - stack_count(s)
+            if room < res_count:
+                break
+            self.container_craft[0] = spend_ingredient(self.container_craft[0], consume=True)
+            add_to_inventory(target_groups, res_id, res_count)
+        self._sync_stonecutter_state()
+
     def _shift_take_furnace_output(self, furnace, target_groups):
         out = normalize_stack(furnace.output)
         out_id = stack_id(out)
@@ -583,7 +963,7 @@ class CreativeInventory:
             matched = craft_match(ids)
             if matched is None:
                 break
-            res_id, res_count, indexes = matched[:3]
+            res_id, res_count = matched[:2]
             room = 0
             limit = stack_limit(res_id)
             for group in target_groups:
@@ -595,10 +975,7 @@ class CreativeInventory:
                         room += limit - stack_count(s)
             if room < res_count:
                 break
-            for idx in indexes:
-                s = normalize_stack(craft[idx])
-                left = stack_count(s) - 1
-                craft[idx] = make_stack(stack_id(s), left) if left > 0 else empty_stack()
+            self._spend_grid(craft, matched)
             add_to_inventory(target_groups, res_id, res_count)
 
     def _shift_take_table_result(self, craft, target_groups):
@@ -610,7 +987,7 @@ class CreativeInventory:
             matched = craft_match(ids, recipe_types=recipe_types, catalysts=self._catalyst_stacks())
             if matched is None:
                 break
-            res_id, res_count, indexes = matched[:3]
+            res_id, res_count = matched[:2]
             room = 0
             limit = stack_limit(res_id)
             for group in target_groups:
@@ -622,10 +999,7 @@ class CreativeInventory:
                         room += limit - stack_count(s)
             if room < res_count:
                 break
-            for idx in indexes:
-                s = normalize_stack(craft[idx])
-                left = stack_count(s) - 1
-                craft[idx] = make_stack(stack_id(s), left) if left > 0 else empty_stack()
+            self._spend_grid(craft, matched)
             self._spend_catalysts(matched[3] if len(matched) > 3 else ())
             add_to_inventory(target_groups, res_id, res_count)
 
@@ -638,16 +1012,13 @@ class CreativeInventory:
             return
         if self.held_infinite:
             self.clear_held()
-        result_id, result_count, indexes = matched[:3]
+        result_id, result_count = matched[:2]
         if self.held and self.held != result_id:
             return
         have = self.held_count if self.held else 0
         if have + result_count > stack_limit(result_id):
             return
-        for index in indexes:
-            slot = normalize_stack(craft[index])
-            left = stack_count(slot) - 1
-            craft[index] = make_stack(stack_id(slot), left) if left > 0 else empty_stack()
+        self._spend_grid(craft, matched)
         self._spend_catalysts(matched[3] if len(matched) > 3 else ())
         self.held = result_id
         self.held_count = have + result_count
@@ -684,12 +1055,20 @@ class CreativeInventory:
         return make_stack(matched[0], matched[1])
 
     def dismiss_container(self, hotbar, storage, world=None, player_pos=None):
-        if self.container_type == "crafting_table":
+        if self.container_type in ("crafting_table", "stonecutter", "mortar"):
             for slots in (self.container_craft, self.container_catalysts):
                 for index in range(len(slots)):
                     self._return_slot(slots, index, hotbar, storage, world, player_pos)
+            if self.container_type == "mortar" and stack_id(self.table_preview):
+                preview_slots = [self.table_preview]
+                self._return_slot(preview_slots, 0, hotbar, storage, world, player_pos)
         self.catalyst_count = 0
         self.container_catalysts = []
+        self.stonecutter_selected = -1
+        self.stonecutter_scroll = 0
+        self._stonecutter_last_input = ""
+        self.mortar_grinds = 0
+        self.table_preview = empty_stack()
         self.container_type = "player"
         self.container_block = None
         self.furnace = None
@@ -833,16 +1212,13 @@ class CreativeInventory:
             return
         if self.held_infinite:
             self.clear_held()
-        result_id, result_count, indexes = matched[:3]
+        result_id, result_count = matched[:2]
         if self.held and self.held != result_id:
             return
         have = self.held_count if self.held else 0
         if have + result_count > stack_limit(result_id):
             return
-        for index in indexes:
-            slot = normalize_stack(craft[index])
-            left = stack_count(slot) - 1
-            craft[index] = make_stack(stack_id(slot), left) if left > 0 else empty_stack()
+        self._spend_grid(craft, matched)
         self.held = result_id
         self.held_count = have + result_count
         self.held_infinite = False
@@ -939,6 +1315,32 @@ class CreativeInventory:
                     SLOT_HOVER,
                 )
 
+    def _draw_floating_tooltip(self, frame, width, hotbar, storage, craft, mouse):
+        """Draw floating tooltip near mouse cursor when hovering an item."""
+        name, attack_str = self._hovered_info(hotbar, storage, craft)
+        if not name:
+            return
+        # Position tooltip to the right of the mouse, slightly above
+        tooltip_x = mouse[0] + 24
+        tooltip_y = mouse[1] - 8
+        # Calculate width based on the wider line
+        name_width = len(name) * 9
+        attack_width = len(attack_str) * 9 if attack_str else 0
+        max_width = max(name_width, attack_width)
+        if tooltip_x + max_width > width - 16:
+            tooltip_x = mouse[0] - max_width - 16
+        tooltip_y = max(tooltip_y, 16)
+        # Draw tooltip background (taller if attack stats present)
+        height = 24 if attack_str else 24
+        if attack_str:
+            height = 44
+        frame.rect(tooltip_x - 6, tooltip_y - 4, max_width + 12, height, FIELD)
+        # Draw item name
+        frame.label(name, tooltip_x, tooltip_y + 8, 14, "left", "top", TITLE)
+        # Draw attack stats on second line if present
+        if attack_str:
+            frame.label(attack_str, tooltip_x, tooltip_y + 28, 12, "left", "top", TITLE)
+
     def _detail(self, hotbar, storage, craft, current):
         if self.hover and self.hover.startswith("tab:"):
             tab_id = self.hover.split(":", 1)[1]
@@ -975,6 +1377,19 @@ class CreativeInventory:
             slot = self.container_catalysts[index] if index < len(self.container_catalysts) else ""
         elif self.hover and self.hover.startswith("table_result:"):
             slot = self.table_preview
+        elif self.hover and self.hover == "stonecutter:input":
+            slot = self.container_craft[0] if self.container_craft else ""
+        elif self.hover and self.hover == "stonecutter:output":
+            slot = self.table_preview
+        elif self.hover and self.hover.startswith("stonecutter_select:"):
+            try:
+                idx = int(self.hover.split(":", 1)[1])
+            except (TypeError, ValueError):
+                idx = -1
+            matching = self._stonecutter_matches()
+            if 0 <= idx < len(matching):
+                r = matching[idx]
+                slot = make_stack(r.result, r.count or 1)
         elif self.hover and self.hover == "furnace:input":
             slot = self.furnace.input if self.furnace else ""
         elif self.hover and self.hover == "furnace:fuel":
@@ -985,6 +1400,53 @@ class CreativeInventory:
             return self._name(make_stack(self.held, self.held_count, damage=self.held_damage))
         return self._name(slot) if slot is not None else ""
 
+    def _hovered_info(self, hotbar, storage, craft):
+        """Returns (name, attack_str) tuple for floating tooltip."""
+        slot = None
+        if self.hover and self.hover.startswith("item:"):
+            return self._name_and_attack(make_stack(self.hover.split(":", 1)[1], 1))
+        if self.hover and self.hover.startswith("hotbar:"):
+            index = int(self.hover.split(":", 1)[1])
+            slot = hotbar[index] if index < len(hotbar) else ""
+        elif self.hover and self.hover.startswith("store:"):
+            index = int(self.hover.split(":", 1)[1])
+            slot = storage[index] if index < len(storage) else ""
+        elif self.hover and self.hover.startswith("craft:"):
+            index = int(self.hover.split(":", 1)[1])
+            slot = craft[index] if index < len(craft) else ""
+        elif self.hover and self.hover.startswith("result:"):
+            slot = self.preview
+        elif self.hover and self.hover.startswith("table_craft:"):
+            index = int(self.hover.split(":", 1)[1])
+            slot = self.container_craft[index] if index < len(self.container_craft) else ""
+        elif self.hover and self.hover.startswith("table_catalyst:"):
+            index = int(self.hover.split(":", 1)[1])
+            slot = self.container_catalysts[index] if index < len(self.container_catalysts) else ""
+        elif self.hover and self.hover.startswith("table_result:"):
+            slot = self.table_preview
+        elif self.hover and self.hover == "stonecutter:input":
+            slot = self.container_craft[0] if self.container_craft else ""
+        elif self.hover and self.hover == "stonecutter:output":
+            slot = self.table_preview
+        elif self.hover and self.hover.startswith("stonecutter_select:"):
+            try:
+                idx = int(self.hover.split(":", 1)[1])
+            except (TypeError, ValueError):
+                idx = -1
+            matching = self._stonecutter_matches()
+            if 0 <= idx < len(matching):
+                r = matching[idx]
+                slot = make_stack(r.result, r.count or 1)
+        elif self.hover and self.hover == "furnace:input":
+            slot = self.furnace.input if self.furnace else ""
+        elif self.hover and self.hover == "furnace:fuel":
+            slot = self.furnace.fuel if self.furnace else ""
+        elif self.hover and self.hover == "furnace:output":
+            slot = self.furnace.output if self.furnace else ""
+        elif self.held:
+            return self._name_and_attack(make_stack(self.held, self.held_count, damage=self.held_damage))
+        return self._name_and_attack(slot) if slot is not None else ("", "")
+
     def _name(self, slot):
         item = ITEMS.get(stack_id(slot))
         if item is None:
@@ -992,9 +1454,48 @@ class CreativeInventory:
         count = stack_count(slot)
         damage = stack_damage(slot)
         durability_str = f" ({item.durability - damage}/{item.durability})" if getattr(item, "durability", 0) and damage > 0 else ""
+        # Show attack stats for tools (items with tool type set)
+        attack_str = ""
+        attack = getattr(item, "attack", 0)
+        attack_speed = getattr(item, "attack_speed", 1.0)
+        attack_reach = getattr(item, "attack_reach", 3.5)
+        if getattr(item, "tool", None) and attack > 0:
+            parts = []
+            parts.append(f"dmg {attack}")
+            if attack_speed != 1.0:
+                parts.append(f"spd {attack_speed}")
+            parts.append(f"reach {attack_reach}")
+            attack_str = " [" + ", ".join(parts) + "]"
         if count > 1:
-            return f"{item.name} x{count}{durability_str}"
-        return f"{item.name}{durability_str}"
+            return f"{item.name} x{count}{durability_str}{attack_str}"
+        return f"{item.name}{durability_str}{attack_str}"
+
+    def _name_and_attack(self, slot):
+        """Returns (name, attack_str) tuple for floating tooltip with attack stats on second line."""
+        item = ITEMS.get(stack_id(slot))
+        if item is None:
+            return ("", "")
+        count = stack_count(slot)
+        damage = stack_damage(slot)
+        durability_str = f" ({item.durability - damage}/{item.durability})" if getattr(item, "durability", 0) and damage > 0 else ""
+        # Calculate attack stats string
+        attack_str = ""
+        attack = getattr(item, "attack", 0)
+        attack_speed = getattr(item, "attack_speed", 1.0)
+        attack_reach = getattr(item, "attack_reach", 3.5)
+        if getattr(item, "tool", None) and attack > 0:
+            parts = []
+            parts.append(f"dmg {attack}")
+            if attack_speed != 1.0:
+                parts.append(f"spd {attack_speed}")
+            parts.append(f"reach {attack_reach}")
+            attack_str = ", ".join(parts)
+        # Build name line
+        if count > 1:
+            name = f"{item.name} x{count}{durability_str}"
+        else:
+            name = f"{item.name}{durability_str}"
+        return (name, attack_str)
 
     def _preview(self, craft):
         ids = tuple(stack_id(slot) if stack_count(slot) else "" for slot in list(craft)[:CRAFT_SLOTS])

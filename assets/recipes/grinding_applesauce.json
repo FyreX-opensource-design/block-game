@@ -1,0 +1,9 @@
+{
+  "id": "grinding_applesauce",
+  "type": "grinding",
+  "ingredient": "apple",
+  "result": {
+    "item": "apple_sauce",
+    "count": 1
+  }
+}

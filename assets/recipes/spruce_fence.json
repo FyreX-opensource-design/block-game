@@ -1,6 +1,6 @@
 {
   "id": "spruce_fence",
-  "type": "crafting_shaped",
+  "type": "carpenters_table",
   "pattern": [
     "#S#",
     "#S#"

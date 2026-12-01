@@ -1,6 +1,6 @@
 {
   "id": "smooth_diorite_from_smelting",
-  "type": "smelting",
+  "type": "kilning",
   "ingredient": "diorite",
   "result": {
     "item": "smooth_diorite",

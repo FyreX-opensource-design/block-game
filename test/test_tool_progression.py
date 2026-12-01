@@ -20,6 +20,9 @@ class TestToolProgression(unittest.TestCase):
         self.assertEqual(flint_pick.mining_level, 1)
         self.assertEqual(flint_pick.mining_speed, 2.0)
         self.assertEqual(flint_pick.attack, 2.0)
+        self.assertEqual(flint_pick.attack_speed, 0.9)
+        self.assertEqual(flint_pick.reach, 6.0)
+        self.assertEqual(flint_pick.attack_reach, 3.5)
 
         flint_axe = ITEMS["flint_axe"]
         self.assertEqual(flint_axe.tool, "axe")
@@ -27,6 +30,9 @@ class TestToolProgression(unittest.TestCase):
         self.assertEqual(flint_axe.mining_level, 1)
         self.assertEqual(flint_axe.mining_speed, 2.0)
         self.assertEqual(flint_axe.attack, 3.0)
+        self.assertEqual(flint_axe.attack_speed, 1.1)
+        self.assertEqual(flint_axe.reach, 6.0)
+        self.assertEqual(flint_axe.attack_reach, 3.5)
 
         flint_shovel = ITEMS["flint_shovel"]
         self.assertEqual(flint_shovel.tool, "shovel")
@@ -34,12 +40,18 @@ class TestToolProgression(unittest.TestCase):
         self.assertEqual(flint_shovel.mining_level, 1)
         self.assertEqual(flint_shovel.mining_speed, 2.0)
         self.assertEqual(flint_shovel.attack, 2.0)
+        self.assertEqual(flint_shovel.attack_speed, 1.2)
+        self.assertEqual(flint_shovel.reach, 6.0)
+        self.assertEqual(flint_shovel.attack_reach, 3.5)
 
         flint_sword = ITEMS["flint_sword"]
         self.assertEqual(flint_sword.tool, "sword")
         self.assertEqual(flint_sword.durability, 50)
         self.assertEqual(flint_sword.mining_level, 0)
         self.assertEqual(flint_sword.attack, 4.0)
+        self.assertEqual(flint_sword.attack_speed, 1.4)
+        self.assertEqual(flint_sword.reach, 6.0)
+        self.assertEqual(flint_sword.attack_reach, 3.5)
 
     def test_stone_tool_attributes(self):
         stone_pick = ITEMS["stone_pickaxe"]
@@ -48,6 +60,9 @@ class TestToolProgression(unittest.TestCase):
         self.assertEqual(stone_pick.mining_level, 2)
         self.assertEqual(stone_pick.mining_speed, 4.0)
         self.assertEqual(stone_pick.attack, 3.0)
+        self.assertEqual(stone_pick.attack_speed, 0.9)
+        self.assertEqual(stone_pick.reach, 6.0)
+        self.assertEqual(stone_pick.attack_reach, 3.5)
 
         stone_axe = ITEMS["stone_axe"]
         self.assertEqual(stone_axe.tool, "axe")
@@ -55,6 +70,9 @@ class TestToolProgression(unittest.TestCase):
         self.assertEqual(stone_axe.mining_level, 2)
         self.assertEqual(stone_axe.mining_speed, 4.0)
         self.assertEqual(stone_axe.attack, 5.0)
+        self.assertEqual(stone_axe.attack_speed, 1.1)
+        self.assertEqual(stone_axe.reach, 6.0)
+        self.assertEqual(stone_axe.attack_reach, 3.5)
 
         stone_shovel = ITEMS["stone_shovel"]
         self.assertEqual(stone_shovel.tool, "shovel")
@@ -62,12 +80,18 @@ class TestToolProgression(unittest.TestCase):
         self.assertEqual(stone_shovel.mining_level, 2)
         self.assertEqual(stone_shovel.mining_speed, 4.0)
         self.assertEqual(stone_shovel.attack, 3.0)
+        self.assertEqual(stone_shovel.attack_speed, 1.2)
+        self.assertEqual(stone_shovel.reach, 6.0)
+        self.assertEqual(stone_shovel.attack_reach, 3.5)
 
         stone_sword = ITEMS["stone_sword"]
         self.assertEqual(stone_sword.tool, "sword")
         self.assertEqual(stone_sword.durability, 131)
         self.assertEqual(stone_sword.mining_level, 0)
         self.assertEqual(stone_sword.attack, 5.0)
+        self.assertEqual(stone_sword.attack_speed, 1.4)
+        self.assertEqual(stone_sword.reach, 6.0)
+        self.assertEqual(stone_sword.attack_reach, 3.5)
 
     def test_flint_tool_crafting(self):
         # Flint pickaxe
@@ -166,6 +190,9 @@ class TestToolProgression(unittest.TestCase):
         self.assertEqual(b_pick.mining_level, 3)
         self.assertEqual(b_pick.mining_speed, 5.5)
         self.assertEqual(b_pick.attack, 4.0)
+        self.assertEqual(b_pick.attack_speed, 0.9)
+        self.assertEqual(b_pick.reach, 6.0)
+        self.assertEqual(b_pick.attack_reach, 3.5)
         self.assertEqual(b_pick.durability, 220)
 
         b_axe = ITEMS["bronze_axe"]
@@ -173,17 +200,26 @@ class TestToolProgression(unittest.TestCase):
         self.assertEqual(b_axe.mining_level, 3)
         self.assertEqual(b_axe.mining_speed, 5.5)
         self.assertEqual(b_axe.attack, 6.0)
+        self.assertEqual(b_axe.attack_speed, 1.1)
+        self.assertEqual(b_axe.reach, 6.0)
+        self.assertEqual(b_axe.attack_reach, 3.5)
 
         b_shovel = ITEMS["bronze_shovel"]
         self.assertEqual(b_shovel.tool, "shovel")
         self.assertEqual(b_shovel.mining_level, 3)
         self.assertEqual(b_shovel.mining_speed, 5.5)
         self.assertEqual(b_shovel.attack, 4.0)
+        self.assertEqual(b_shovel.attack_speed, 1.2)
+        self.assertEqual(b_shovel.reach, 6.0)
+        self.assertEqual(b_shovel.attack_reach, 3.5)
 
         b_sword = ITEMS["bronze_sword"]
         self.assertEqual(b_sword.tool, "sword")
         self.assertEqual(b_sword.mining_level, 0)
         self.assertEqual(b_sword.attack, 6.0)
+        self.assertEqual(b_sword.attack_speed, 1.4)
+        self.assertEqual(b_sword.reach, 6.0)
+        self.assertEqual(b_sword.attack_reach, 3.5)
 
         # Iron Tools (Mining level 4)
         i_pick = ITEMS["iron_pickaxe"]
@@ -191,6 +227,9 @@ class TestToolProgression(unittest.TestCase):
         self.assertEqual(i_pick.mining_level, 4)
         self.assertEqual(i_pick.mining_speed, 7.0)
         self.assertEqual(i_pick.attack, 5.0)
+        self.assertEqual(i_pick.attack_speed, 0.9)
+        self.assertEqual(i_pick.reach, 6.0)
+        self.assertEqual(i_pick.attack_reach, 3.5)
         self.assertEqual(i_pick.durability, 250)
 
         i_axe = ITEMS["iron_axe"]
@@ -198,17 +237,33 @@ class TestToolProgression(unittest.TestCase):
         self.assertEqual(i_axe.mining_level, 4)
         self.assertEqual(i_axe.mining_speed, 7.0)
         self.assertEqual(i_axe.attack, 7.0)
+        self.assertEqual(i_axe.attack_speed, 1.1)
+        self.assertEqual(i_axe.reach, 6.0)
+        self.assertEqual(i_axe.attack_reach, 3.5)
 
         i_shovel = ITEMS["iron_shovel"]
         self.assertEqual(i_shovel.tool, "shovel")
         self.assertEqual(i_shovel.mining_level, 4)
         self.assertEqual(i_shovel.mining_speed, 7.0)
         self.assertEqual(i_shovel.attack, 5.0)
+        self.assertEqual(i_shovel.attack_speed, 1.2)
+        self.assertEqual(i_shovel.reach, 6.0)
+        self.assertEqual(i_shovel.attack_reach, 3.5)
 
         i_sword = ITEMS["iron_sword"]
         self.assertEqual(i_sword.tool, "sword")
         self.assertEqual(i_sword.mining_level, 0)
         self.assertEqual(i_sword.attack, 7.0)
+        self.assertEqual(i_sword.attack_speed, 1.4)
+        self.assertEqual(i_sword.reach, 6.0)
+        self.assertEqual(i_sword.attack_reach, 3.5)
+
+    def test_attack_speed_and_reach_defaults(self):
+        # Items that are not tools keep the default attack speed and reach.
+        stick = ITEMS["stick"]
+        self.assertEqual(stick.attack_speed, 1.0)
+        self.assertEqual(stick.reach, 6.0)
+        self.assertEqual(stick.attack_reach, 3.5)
 
     def test_bronze_mixing_and_smelting(self):
         from server.recipes import smelt_match

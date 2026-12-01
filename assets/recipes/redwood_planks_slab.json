@@ -1,6 +1,6 @@
 {
   "id": "redwood_planks_slab",
-  "type": "crafting_shaped",
+  "type": "carpenters_table",
   "pattern": [
     "###"
   ],

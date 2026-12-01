@@ -1,6 +1,6 @@
 {
   "id": "smooth_marble_wall",
-  "type": "crafting_shaped",
+  "type": "stonework_table",
   "pattern": [
     "###",
     "###"

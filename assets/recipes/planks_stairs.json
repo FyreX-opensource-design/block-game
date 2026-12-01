@@ -1,6 +1,6 @@
 {
   "id": "planks_stairs",
-  "type": "crafting_shaped",
+  "type": "carpenters_table",
   "pattern": [
     "#  ",
     "## ",
@@ -14,4 +14,3 @@
     "count": 4
   }
 }
-

@@ -4,11 +4,12 @@
   "pattern": [
     "FF",
     " X",
-    " X"
+    " S"
   ],
   "key": {
     "F": "knapped_flint",
-    "X": "#sticks"
+    "X": "plant_fiber",
+    "S": "stick"
   },
   "result": {
     "item": "flint_hoe",

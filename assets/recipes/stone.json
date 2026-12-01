@@ -1,6 +1,6 @@
 {
   "id": "stone",
-  "type": "smelting",
+  "type": "kilning",
   "ingredient": "cobble",
   "result": {
     "item": "stone",
@@ -9,4 +9,3 @@
   "cookingtime": 10.0,
   "experience": 0.1
 }
-

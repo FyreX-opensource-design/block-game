@@ -1,6 +1,6 @@
 {
   "id": "smooth_marble_from_smelting",
-  "type": "smelting",
+  "type": "kilning",
   "ingredient": "marble",
   "result": {
     "item": "smooth_marble",

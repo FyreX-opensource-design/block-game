@@ -19,6 +19,7 @@ import numpy as np
 from server.blocks import CHUNK_SIZE, LOAD_RADIUS, VERTICAL_RADIUS, SECTION_COUNT
 from server.commands import CommandContext, CommandHandler
 from server.damage import DEFAULT_MAX_HEALTH
+from server.items import ITEMS
 from server.player import Player
 from server.profile import SKIN_SIZE
 from server.stacks import normalize_stack, stack_count, stack_id
@@ -85,6 +86,30 @@ def parse_packets(buffer):
     return packets
 
 
+def _aabb_distance(origin, min_x, min_y, min_z, max_x, max_y, max_z):
+    """Shortest distance from a point to an AABB (0.0 when inside)."""
+    dx = max(min_x - origin[0], 0.0, origin[0] - max_x)
+    dy = max(min_y - origin[1], 0.0, origin[1] - max_y)
+    dz = max(min_z - origin[2], 0.0, origin[2] - max_z)
+    return math.sqrt(dx * dx + dy * dy + dz * dz)
+
+
+def _attack_interval(held_item):
+    """Seconds between attacks while holding an item (1.0 by default)."""
+    speed = float(getattr(held_item, "attack_speed", 1.0) or 1.0)
+    return 1.0 / max(speed, 0.01)
+
+
+def _attack_reach(held_item):
+    """Entity attack distance for the held item (3.5 by default)."""
+    return float(getattr(held_item, "attack_reach", 3.5) or 3.5)
+
+
+# Clocks between client and server can drift a little; tolerate it when
+# checking attack cooldowns so a legal rapid attack is not dropped.
+ATTACK_COOLDOWN_TOLERANCE = 0.05
+
+
 class RemoteClient:
     def __init__(self, sock, addr):
         self.sock = sock
@@ -103,6 +128,7 @@ class RemoteClient:
         self.in_buffer = bytearray()
         self.out_queue = []
         self.alive = True
+        self.last_attack_time = 0.0
 
     def send(self, packet):
         if not self.alive:
@@ -1076,8 +1102,6 @@ class MultiplayerServer:
         elif p_type == "eat_item":
             item_id = str(packet.get("item", ""))
             if self.world is not None and item_id and client.uuid:
-                from server.items import ITEMS
-
                 player = self.world.players.get(client.uuid)
                 item = ITEMS.get(item_id)
                 nutrition = float(getattr(item, "food", 0) or 0) if item is not None else 0.0
@@ -1165,25 +1189,34 @@ class MultiplayerServer:
             if self.world is not None:
                 entity = next((e for e in self.world.entities if e.id == entity_id), None)
                 if entity is not None and getattr(entity, "is_mob", False) and getattr(entity, "alive", True):
+                    held = ITEMS.get(item_id)
                     p_pos = client.pos
-                    dist = math.hypot(entity.pos[0] - p_pos[0], entity.pos[2] - p_pos[2])
-                    if dist <= 6.0:
-                        attacker_player = self.world.players.get(client.uuid)
-                        if attacker_player is not None and attacker_player.survival:
-                            attacker_player.add_exhaustion(0.1)
-                        from server.items import ITEMS
-                        held = ITEMS.get(item_id)
-                        attack_dmg = float(getattr(held, "attack", 1.0) or 1.0) if held else 1.0
-                        damaged = entity.take_damage(attack_dmg, attacker=client, world=self.world)
-                        if damaged:
-                            self.broadcast({
-                                "type": "damage_mob",
-                                "id": entity.id,
-                                "health": entity.health,
-                                "hurt_time": entity.hurt_time,
-                                "vel": entity.vel,
-                                "pos": entity.pos,
-                            })
+                    e_pos = entity.pos
+                    radius = float(getattr(entity, "radius", 0.45) or 0.45)
+                    height = float(getattr(entity, "height", 1.0) or 1.0)
+                    dist = _aabb_distance(
+                        (p_pos[0], p_pos[1] + 1.62, p_pos[2]),
+                        e_pos[0] - radius, e_pos[1], e_pos[2] - radius,
+                        e_pos[0] + radius, e_pos[1] + height, e_pos[2] + radius,
+                    )
+                    if dist <= _attack_reach(held):
+                        now = time.monotonic()
+                        if now - float(getattr(client, "last_attack_time", 0.0)) >= _attack_interval(held) - ATTACK_COOLDOWN_TOLERANCE:
+                            client.last_attack_time = now
+                            attacker_player = self.world.players.get(client.uuid)
+                            if attacker_player is not None and attacker_player.survival:
+                                attacker_player.add_exhaustion(0.1)
+                            attack_dmg = float(getattr(held, "attack", 1.0) or 1.0) if held else 1.0
+                            damaged = entity.take_damage(attack_dmg, attacker=client, world=self.world)
+                            if damaged:
+                                self.broadcast({
+                                    "type": "damage_mob",
+                                    "id": entity.id,
+                                    "health": entity.health,
+                                    "hurt_time": entity.hurt_time,
+                                    "vel": entity.vel,
+                                    "pos": entity.pos,
+                                })
 
         elif p_type == "attack_player":
             target_uuid = str(packet.get("uuid", ""))
@@ -1192,42 +1225,50 @@ class MultiplayerServer:
                 target_player = self.world.players[target_uuid]
                 target_client = self.clients.get(target_uuid)
                 if target_client is not None and target_player.survival and not target_player.dead and target_player.hurt_time <= 0:
+                    held = ITEMS.get(item_id)
                     p_pos = client.pos
                     t_pos = target_client.pos
-                    dist = math.hypot(t_pos[0] - p_pos[0], t_pos[2] - p_pos[2])
-                    if dist <= 6.0:
-                        attacker_player = self.world.players.get(client.uuid)
-                        if attacker_player is not None and attacker_player.survival:
-                            attacker_player.add_exhaustion(0.1)
-                        from server.items import ITEMS
-                        held = ITEMS.get(item_id)
-                        attack_dmg = float(getattr(held, "attack", 1.0) or 1.0) if held else 1.0
-                        dealt = target_player.take_damage(attack_dmg)
-                        if dealt > 0.0:
-                            kdx = t_pos[0] - p_pos[0]
-                            kdz = t_pos[2] - p_pos[2]
-                            klen = math.hypot(kdx, kdz)
-                            if klen > 0.001:
-                                kdx /= klen
-                                kdz /= klen
-                            else:
-                                kdx, kdz = 0.0, 1.0
-                            kb_speed = 5.0
-                            new_vel = [kdx * kb_speed, 3.5, kdz * kb_speed]
-                            target_client.vel = new_vel
-                            target_client.send({
-                                "type": "player_knockback",
-                                "vel": new_vel,
-                            })
-                            self._send_player_health(target_client, target_player)
-                            self.broadcast({
-                                "type": "player_hurt",
-                                "uuid": target_uuid,
-                                "hurt_time": target_player.hurt_time,
-                            })
-                            if target_player.dead:
-                                attacker_name = getattr(client, "username", "Player")
-                                self._respawn_client_player(target_client, target_player, cause=f"slain by {attacker_name}")
+                    t_radius = float(getattr(target_player, "radius", 0.3) or 0.3)
+                    t_height = float(getattr(target_player, "height", 1.8) or 1.8)
+                    dist = _aabb_distance(
+                        (p_pos[0], p_pos[1] + 1.62, p_pos[2]),
+                        t_pos[0] - t_radius, t_pos[1], t_pos[2] - t_radius,
+                        t_pos[0] + t_radius, t_pos[1] + t_height, t_pos[2] + t_radius,
+                    )
+                    if dist <= _attack_reach(held):
+                        now = time.monotonic()
+                        if now - float(getattr(client, "last_attack_time", 0.0)) >= _attack_interval(held) - ATTACK_COOLDOWN_TOLERANCE:
+                            client.last_attack_time = now
+                            attacker_player = self.world.players.get(client.uuid)
+                            if attacker_player is not None and attacker_player.survival:
+                                attacker_player.add_exhaustion(0.1)
+                            attack_dmg = float(getattr(held, "attack", 1.0) or 1.0) if held else 1.0
+                            dealt = target_player.take_damage(attack_dmg)
+                            if dealt > 0.0:
+                                kdx = t_pos[0] - p_pos[0]
+                                kdz = t_pos[2] - p_pos[2]
+                                klen = math.hypot(kdx, kdz)
+                                if klen > 0.001:
+                                    kdx /= klen
+                                    kdz /= klen
+                                else:
+                                    kdx, kdz = 0.0, 1.0
+                                kb_speed = 5.0
+                                new_vel = [kdx * kb_speed, 3.5, kdz * kb_speed]
+                                target_client.vel = new_vel
+                                target_client.send({
+                                    "type": "player_knockback",
+                                    "vel": new_vel,
+                                })
+                                self._send_player_health(target_client, target_player)
+                                self.broadcast({
+                                    "type": "player_hurt",
+                                    "uuid": target_uuid,
+                                    "hurt_time": target_player.hurt_time,
+                                })
+                                if target_player.dead:
+                                    attacker_name = getattr(client, "username", "Player")
+                                    self._respawn_client_player(target_client, target_player, cause=f"slain by {attacker_name}")
 
         elif p_type == "interact_entity":
             entity_id = int(packet.get("id", 0))

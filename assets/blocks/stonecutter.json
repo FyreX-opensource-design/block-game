@@ -1,0 +1,22 @@
+{
+  "id": "stonecutter",
+  "lang": "block.stonecutter",
+  "station": "stonecutter",
+  "recipe_types": ["stonecutter"],
+  "tab": "building",
+  "model": "orientable",
+  "hardness": 2.5,
+  "tool": "pickaxe",
+  "mining_level": 1,
+  "sound": "stone",
+  "loot_table": "blocks/stonecutter",
+  "properties": {
+    "rotation": "horizontal"
+  },
+  "textures": {
+    "top": "smooth_stone",
+    "bottom": "stone",
+    "side": "stone_bricks",
+    "front": "chiseled_stone_bricks"
+  }
+}

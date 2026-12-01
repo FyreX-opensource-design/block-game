@@ -1,6 +1,6 @@
 {
   "id": "cobble_slab",
-  "type": "crafting_shaped",
+  "type": "stonework_table",
   "pattern": [
     "###"
   ],
@@ -12,4 +12,3 @@
     "count": 6
   }
 }
-

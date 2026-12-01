@@ -31,6 +31,9 @@ class Item:
         tabs,
         tool=None,
         saturation=None,
+        attack_speed=1.0,
+        reach=6.0,
+        attack_reach=3.5,
     ):
         self.id = item_id
         self.name = name
@@ -49,6 +52,12 @@ class Item:
         self.repair = repair
         self.tabs = tabs
         self.tool = str(tool).lower() if tool and tool != "none" else None
+        # attack_speed: attacks per second while holding this item.
+        self.attack_speed = float(attack_speed)
+        # reach: block targeting distance for aim rays.
+        self.reach = float(reach)
+        # attack_reach: entity attack distance (melee).
+        self.attack_reach = float(attack_reach)
         self.icon = (0.0, 0.0, 1.0, 1.0)
 
 
@@ -180,9 +189,19 @@ def _item_from_entry(entry, name, tab_ids):
         raise ValueError(f"{item_id} stack, durability, and mining level must stay positive")
     mining_speed = _number(entry.get("mining_speed", 1), item_id, "mining_speed")
     attack = _number(entry.get("attack", 1), item_id, "attack")
+    attack_speed = _number(entry.get("attack_speed", 1.0), item_id, "attack_speed")
+    reach = _number(entry.get("reach", 6.0), item_id, "reach")
+    attack_reach = _number(entry.get("attack_reach", 3.5), item_id, "attack_reach")
     food = _whole(entry.get("food", 0), item_id, "food")
-    if mining_speed <= 0 or attack < 0 or food < 0:
-        raise ValueError(f"{item_id} speed, attack, and food must stay usable")
+    if (
+        mining_speed <= 0
+        or attack < 0
+        or food < 0
+        or attack_speed <= 0
+        or reach <= 0
+        or attack_reach <= 0
+    ):
+        raise ValueError(f"{item_id} speed, attack, and reach must stay usable")
     raw_tabs = entry.get("tab", [])
     if isinstance(raw_tabs, str):
         raw_tabs = [raw_tabs]
@@ -220,6 +239,9 @@ def _item_from_entry(entry, name, tab_ids):
         tuple(tabs),
         tool=tool,
         saturation=entry.get("saturation"),
+        attack_speed=attack_speed,
+        reach=reach,
+        attack_reach=attack_reach,
     )
 
 

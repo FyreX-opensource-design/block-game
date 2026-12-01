@@ -12,6 +12,9 @@
   "mining_level": 1,
   "mining_speed": 2,
   "attack": 2,
+  "attack_speed": 0.9,
+  "reach": 6.0,
+  "attack_reach": 3.5,
   "food": 0,
   "repair": "stick"
 }

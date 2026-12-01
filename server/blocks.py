@@ -118,6 +118,8 @@ class Block:
         palette_face_uvs=None,
         palette_ctm_uvs=None,
         palette_ctm_rects=None,
+        palette_ctm_face_uvs=None,
+        palette_ctm_face_rects=None,
         palette_texture_rects=None,
         translucent=False,
         light_opacity=None,
@@ -197,6 +199,10 @@ class Block:
                 actual_station = "crafting_table"
             elif block_id == "furnace" or self.base_id == "furnace":
                 actual_station = "furnace"
+            elif block_id == "stonecutter" or self.base_id == "stonecutter":
+                actual_station = "stonecutter"
+            elif block_id == "mortar_and_pestle" or self.base_id == "mortar_and_pestle":
+                actual_station = "mortar"
         self.station = str(actual_station).lower() if actual_station else None
         if self.station:
             self.properties["station"] = self.station
@@ -208,6 +214,10 @@ class Block:
             self.recipe_types = ("crafting_shaped", "crafting_shapeless")
         elif self.station == "furnace":
             self.recipe_types = ("smelting",)
+        elif self.station == "stonecutter":
+            self.recipe_types = ("stonecutter",)
+        elif self.station == "mortar":
+            self.recipe_types = ("grinding",)
         else:
             self.recipe_types = None
         if self.recipe_types:
@@ -226,6 +236,8 @@ class Block:
         self.palette_face_uvs = tuple(palette_face_uvs) if palette_face_uvs else (tuple(face_uvs),)
         self.palette_ctm_uvs = tuple(palette_ctm_uvs) if palette_ctm_uvs else ()
         self.palette_ctm_rects = dict(palette_ctm_rects) if palette_ctm_rects else {}
+        self.palette_ctm_face_uvs = tuple(palette_ctm_face_uvs) if palette_ctm_face_uvs else ()
+        self.palette_ctm_face_rects = dict(palette_ctm_face_rects) if palette_ctm_face_rects else {}
         self.palette_texture_rects = dict(palette_texture_rects) if palette_texture_rects else {}
 
         source = (face_uvs[FACE_INDEX["up"]] if face_uvs else None) or next((uv for uv in (face_uvs or ()) if uv is not None), None)
@@ -426,7 +438,32 @@ def get_glass_ctm_uv(mask, model_uv=(0, 0, 16, 16)):
     return None
 
 
-def get_block_ctm_uv(block, mask, model_uv=(0, 0, 16, 16), p_idx=0):
+def _mapped_ctm_uv(block, mask, model_uv, p_idx, face):
+    if face is not None:
+        tiles = block_face_ctm_uvs(block, p_idx, face)
+        if tiles is None:
+            return None
+        rects = getattr(block, "palette_ctm_face_rects", None) or {}
+        rect = rects.get((p_idx, face, mask))
+        if rect is None:
+            rect = (getattr(block, "palette_ctm_rects", None) or {}).get((p_idx, mask))
+        if rect is not None:
+            return _map_uv(rect, model_uv)
+        if 0 <= mask < len(tiles) and tiles[mask] is not None:
+            return tiles[mask]
+        return None
+    rects = getattr(block, "palette_ctm_rects", None)
+    if rects and (p_idx, mask) in rects:
+        return _map_uv(rects[(p_idx, mask)], model_uv)
+    ctm_uvs = getattr(block, "palette_ctm_uvs", None)
+    if ctm_uvs and p_idx < len(ctm_uvs) and 0 <= mask < len(ctm_uvs[p_idx]):
+        uv = ctm_uvs[p_idx][mask]
+        if uv is not None:
+            return uv
+    return None
+
+
+def get_block_ctm_uv(block, mask, model_uv=(0, 0, 16, 16), p_idx=0, face=None):
     if block is not None:
         if isinstance(block, str):
             from server.sub_cell import full_block_for
@@ -434,14 +471,11 @@ def get_block_ctm_uv(block, mask, model_uv=(0, 0, 16, 16), p_idx=0):
             block = (BLOCKS.get(f_id) if f_id else None) or BLOCKS.get(block)
         if block is None:
             return None
-        rects = getattr(block, "palette_ctm_rects", None)
-        if rects and (p_idx, mask) in rects:
-            return _map_uv(rects[(p_idx, mask)], model_uv)
-        ctm_uvs = getattr(block, "palette_ctm_uvs", None)
-        if ctm_uvs and p_idx < len(ctm_uvs) and 0 <= mask < len(ctm_uvs[p_idx]):
-            uv = ctm_uvs[p_idx][mask]
-            if uv is not None:
-                return uv
+        mapped = _mapped_ctm_uv(block, mask, model_uv, p_idx, face)
+        if mapped is not None:
+            return mapped
+        if face is not None and (getattr(block, "palette_ctm_face_uvs", None) or ()):
+            return None
 
         from server.sub_cell import full_block_for
         candidates = []
@@ -461,15 +495,9 @@ def get_block_ctm_uv(block, mask, model_uv=(0, 0, 16, 16), p_idx=0):
 
         for cand_id in candidates:
             if cand_id and "BLOCKS" in globals() and cand_id in BLOCKS and cand_id != b_id:
-                base_blk = BLOCKS[cand_id]
-                b_rects = getattr(base_blk, "palette_ctm_rects", None)
-                if b_rects and (p_idx, mask) in b_rects:
-                    return _map_uv(b_rects[(p_idx, mask)], model_uv)
-                b_uvs = getattr(base_blk, "palette_ctm_uvs", None)
-                if b_uvs and p_idx < len(b_uvs) and 0 <= mask < len(b_uvs[p_idx]):
-                    uv = b_uvs[p_idx][mask]
-                    if uv is not None:
-                        return uv
+                mapped = _mapped_ctm_uv(BLOCKS[cand_id], mask, model_uv, p_idx, face)
+                if mapped is not None:
+                    return mapped
 
         is_stained = (
             "stained_glass" in b_id
@@ -3150,6 +3178,131 @@ def _map_uv(rect, model_uv):
     return ((left, bottom), (right, bottom), (right, top), (left, top))
 
 
+# Per-face CTM keys, most specific first. "side" covers the four horizontal faces.
+_CTM_FACE_KEYS = (
+    ("east", "side"),
+    ("west", "side"),
+    ("up", "top"),
+    ("down", "bottom"),
+    ("south", "side"),
+    ("north", "side"),
+)
+
+
+def _ctm_face_filter(raw):
+    """Face indexes allowed to use the shared ctm_0..ctm_15 set, or None for every face."""
+    if raw is None:
+        return None
+    if isinstance(raw, str):
+        raw = (raw,)
+    allowed = set()
+    for item in raw:
+        token = str(item).lower()
+        if token == "side":
+            allowed.update((0, 1, 4, 5))
+        elif token in ("top", "up"):
+            allowed.add(2)
+        elif token in ("bottom", "down"):
+            allowed.add(3)
+        elif token in FACE_INDEX and FACE_INDEX[token] < 6:
+            allowed.add(FACE_INDEX[token])
+    return allowed
+
+
+def _ctm_lookup(mapping, mask, names):
+    for name in names:
+        value = mapping.get(f"ctm_{name}_{mask}")
+        if value:
+            return value
+    return None
+
+
+def _ctm_face_fallback(mapping, face):
+    for name in _CTM_FACE_KEYS[face]:
+        value = mapping.get(name)
+        if value:
+            return value
+    return mapping.get("side") or mapping.get("top") or mapping.get("all") or mapping.get("texture")
+
+
+def build_palette_ctm(mapping, rects, face_filter=None):
+    """Shared tiles plus one 16-tile set per face.
+
+    A face set is None when that face keeps its ordinary texture.
+    ``ctm_0`` covers every face. ``ctm_top_0``, ``ctm_side_0``, and
+    ``ctm_north_0`` cover only the named face. ``face_filter`` limits the
+    shared set to those faces.
+    """
+    shared_names = [mapping.get(f"ctm_{mask}") or None for mask in range(16)]
+    has_shared = any(shared_names)
+    shared_fallback = mapping.get("side") or mapping.get("top") or mapping.get("all") or mapping.get("texture")
+    shared_uvs = []
+    shared_rects = {}
+    for mask, name in enumerate(shared_names):
+        if not name and has_shared:
+            name = shared_fallback
+        if name and name in rects:
+            shared_rects[mask] = rects[name]
+            shared_uvs.append(_map_uv(rects[name], [0, 0, 16, 16]))
+        else:
+            shared_uvs.append(None)
+
+    face_uvs = []
+    face_rects = {}
+    for face in range(6):
+        specific = [_ctm_lookup(mapping, mask, _CTM_FACE_KEYS[face]) for mask in range(16)]
+        has_specific = any(specific)
+        allowed = face_filter is None or face in face_filter
+        if not has_specific and not (has_shared and allowed):
+            face_uvs.append(None)
+            continue
+        fallback = _ctm_face_fallback(mapping, face)
+        tiles = []
+        for mask in range(16):
+            name = specific[mask]
+            if not name and allowed:
+                name = shared_names[mask]
+            if not name:
+                name = fallback
+            if name and name in rects:
+                face_rects[(face, mask)] = rects[name]
+                tiles.append(_map_uv(rects[name], [0, 0, 16, 16]))
+            else:
+                tiles.append(None)
+        face_uvs.append(tuple(tiles))
+    return tuple(shared_uvs), shared_rects, tuple(face_uvs), face_rects
+
+
+def block_face_ctm_uvs(block, p_idx, face_index):
+    """The 16 connected tiles for this face, or None when the face is not connected."""
+    if block is None:
+        return None
+    faces = getattr(block, "palette_ctm_face_uvs", None) or ()
+    if faces:
+        if p_idx >= len(faces):
+            return None
+        row = faces[p_idx]
+        if face_index >= len(row):
+            return None
+        return row[face_index]
+    ctm_uvs = getattr(block, "palette_ctm_uvs", None) or ()
+    if ctm_uvs and p_idx < len(ctm_uvs):
+        row = ctm_uvs[p_idx]
+        if any(uv is not None for uv in row):
+            return row
+    return None
+
+
+def block_uses_ctm(block):
+    if not getattr(block, "ctm", False):
+        return False
+    faces = getattr(block, "palette_ctm_face_uvs", None) or ()
+    if faces:
+        return any(face is not None for palette in faces for face in palette)
+    uvs = getattr(block, "palette_ctm_uvs", None) or ()
+    return any(uv is not None for row in uvs for uv in row)
+
+
 def _load_model(model):
     if isinstance(model, dict):
         document = model
@@ -3684,6 +3837,8 @@ def _load_registry():
         palette_face_uvs = []
         palette_ctm_uvs = []
         palette_ctm_rects = {}
+        palette_ctm_face_uvs = []
+        palette_ctm_face_rects = {}
         palette_texture_rects = {}
 
         for p_idx, pal_dict in enumerate(palettes_raw):
@@ -3711,21 +3866,17 @@ def _load_registry():
             palette_face_uvs.append(tuple(p_face_uvs))
 
             if is_ctm:
-                p_ctm_uvs = []
-                for m in range(16):
-                    c_key = f"ctm_{m}"
-                    c_name = pal_mapping.get(c_key) or textures.get(c_key)
-                    if c_name and c_name in rects:
-                        palette_ctm_rects[(p_idx, m)] = rects[c_name]
-                        p_ctm_uvs.append(_map_uv(rects[c_name], [0, 0, 16, 16]))
-                    else:
-                        fallback_c = pal_mapping.get("side") or pal_mapping.get("top") or textures.get("side") or textures.get("top")
-                        if fallback_c and fallback_c in rects:
-                            palette_ctm_rects[(p_idx, m)] = rects[fallback_c]
-                            p_ctm_uvs.append(_map_uv(rects[fallback_c], [0, 0, 16, 16]))
-                        else:
-                            p_ctm_uvs.append(None)
-                palette_ctm_uvs.append(tuple(p_ctm_uvs))
+                if isinstance(pal_dict, dict) and "ctm_faces" in pal_dict:
+                    face_filter = _ctm_face_filter(pal_dict.get("ctm_faces"))
+                else:
+                    face_filter = _ctm_face_filter(entry.get("ctm_faces", properties.get("ctm_faces")))
+                shared_uvs, shared_rects, face_uvs, face_rect_map = build_palette_ctm(pal_mapping, rects, face_filter)
+                for mask, rect in shared_rects.items():
+                    palette_ctm_rects[(p_idx, mask)] = rect
+                for (face, mask), rect in face_rect_map.items():
+                    palette_ctm_face_rects[(p_idx, face, mask)] = rect
+                palette_ctm_uvs.append(shared_uvs)
+                palette_ctm_face_uvs.append(face_uvs)
 
         block = Block(
             str(entry["id"]),
@@ -3763,6 +3914,8 @@ def _load_registry():
             palette_face_uvs=palette_face_uvs,
             palette_ctm_uvs=palette_ctm_uvs,
             palette_ctm_rects=palette_ctm_rects,
+            palette_ctm_face_uvs=palette_ctm_face_uvs,
+            palette_ctm_face_rects=palette_ctm_face_rects,
             palette_texture_rects=palette_texture_rects,
             translucent=translucent,
             light_opacity=light_opacity_val,
@@ -3949,6 +4102,8 @@ def _load_registry():
                         palette_face_uvs=palette_face_uvs,
                         palette_ctm_uvs=palette_ctm_uvs,
                         palette_ctm_rects=palette_ctm_rects,
+                        palette_ctm_face_uvs=palette_ctm_face_uvs,
+                        palette_ctm_face_rects=palette_ctm_face_rects,
                         palette_texture_rects=palette_texture_rects,
                         translucent=translucent,
                     )
@@ -4414,6 +4569,8 @@ def _load_registry():
                         palette_face_uvs=palette_face_uvs,
                         palette_ctm_uvs=palette_ctm_uvs,
                         palette_ctm_rects=palette_ctm_rects,
+                        palette_ctm_face_uvs=palette_ctm_face_uvs,
+                        palette_ctm_face_rects=palette_ctm_face_rects,
                         palette_texture_rects=palette_texture_rects,
                         translucent=translucent,
                     )
@@ -4903,6 +5060,8 @@ def _load_registry():
                 palette_face_uvs=palette_face_uvs,
                 palette_ctm_uvs=palette_ctm_uvs,
                 palette_ctm_rects=palette_ctm_rects,
+                        palette_ctm_face_uvs=palette_ctm_face_uvs,
+                        palette_ctm_face_rects=palette_ctm_face_rects,
                 palette_texture_rects=palette_texture_rects,
                 translucent=translucent,
             )
@@ -4939,6 +5098,8 @@ def _load_registry():
                 palette_face_uvs=palette_face_uvs,
                 palette_ctm_uvs=palette_ctm_uvs,
                 palette_ctm_rects=palette_ctm_rects,
+                        palette_ctm_face_uvs=palette_ctm_face_uvs,
+                        palette_ctm_face_rects=palette_ctm_face_rects,
                 palette_texture_rects=palette_texture_rects,
                 translucent=translucent,
             )
@@ -4975,6 +5136,8 @@ def _load_registry():
                 palette_face_uvs=palette_face_uvs,
                 palette_ctm_uvs=palette_ctm_uvs,
                 palette_ctm_rects=palette_ctm_rects,
+                        palette_ctm_face_uvs=palette_ctm_face_uvs,
+                        palette_ctm_face_rects=palette_ctm_face_rects,
                 palette_texture_rects=palette_texture_rects,
                 translucent=translucent,
             )
@@ -5115,6 +5278,8 @@ def _load_registry():
                 palette_face_uvs=vs_base.palette_face_uvs,
                 palette_ctm_uvs=vs_base.palette_ctm_uvs,
                 palette_ctm_rects=vs_base.palette_ctm_rects,
+                palette_ctm_face_uvs=vs_base.palette_ctm_face_uvs,
+                palette_ctm_face_rects=vs_base.palette_ctm_face_rects,
                 palette_texture_rects=vs_base.palette_texture_rects,
                 translucent=vs_base.translucent,
             )
@@ -5296,6 +5461,8 @@ def _load_registry():
             palette_face_uvs=slab_a.palette_face_uvs if same_slab else None,
             palette_ctm_uvs=slab_a.palette_ctm_uvs if same_slab else None,
             palette_ctm_rects=slab_a.palette_ctm_rects if same_slab else None,
+            palette_ctm_face_uvs=slab_a.palette_ctm_face_uvs if same_slab else None,
+            palette_ctm_face_rects=slab_a.palette_ctm_face_rects if same_slab else None,
             palette_texture_rects=slab_a.palette_texture_rects if same_slab else None,
             translucent=bool(slab_a.translucent or slab_b.translucent),
         )
@@ -5360,6 +5527,8 @@ def _load_registry():
             palette_face_uvs=fb.palette_face_uvs,
             palette_ctm_uvs=fb.palette_ctm_uvs,
             palette_ctm_rects=fb.palette_ctm_rects,
+            palette_ctm_face_uvs=fb.palette_ctm_face_uvs,
+            palette_ctm_face_rects=fb.palette_ctm_face_rects,
             palette_texture_rects=fb.palette_texture_rects,
             translucent=fb.translucent,
         )
@@ -5447,6 +5616,8 @@ def _load_registry():
             palette_face_uvs=fb.palette_face_uvs,
             palette_ctm_uvs=fb.palette_ctm_uvs,
             palette_ctm_rects=fb.palette_ctm_rects,
+            palette_ctm_face_uvs=fb.palette_ctm_face_uvs,
+            palette_ctm_face_rects=fb.palette_ctm_face_rects,
             palette_texture_rects=fb.palette_texture_rects,
             translucent=bool(fb.translucent or slab_b.translucent),
         )
@@ -5585,6 +5756,8 @@ def _load_registry():
             palette_face_uvs=positive_block.palette_face_uvs if same_material else None,
             palette_ctm_uvs=positive_block.palette_ctm_uvs if same_material else None,
             palette_ctm_rects=positive_block.palette_ctm_rects if same_material else None,
+            palette_ctm_face_uvs=positive_block.palette_ctm_face_uvs if same_material else None,
+            palette_ctm_face_rects=positive_block.palette_ctm_face_rects if same_material else None,
             palette_texture_rects=positive_block.palette_texture_rects if same_material else None,
             translucent=bool(positive_block.translucent or negative_block.translucent),
         )
@@ -5633,6 +5806,8 @@ def _load_registry():
             palette_face_uvs=base_dvs.palette_face_uvs,
             palette_ctm_uvs=base_dvs.palette_ctm_uvs,
             palette_ctm_rects=base_dvs.palette_ctm_rects,
+            palette_ctm_face_uvs=base_dvs.palette_ctm_face_uvs,
+            palette_ctm_face_rects=base_dvs.palette_ctm_face_rects,
             palette_texture_rects=base_dvs.palette_texture_rects,
             translucent=base_dvs.translucent,
         )
@@ -5715,6 +5890,8 @@ def _load_registry():
             palette_face_uvs=off_dvs.palette_face_uvs,
             palette_ctm_uvs=off_dvs.palette_ctm_uvs,
             palette_ctm_rects=off_dvs.palette_ctm_rects,
+            palette_ctm_face_uvs=off_dvs.palette_ctm_face_uvs,
+            palette_ctm_face_rects=off_dvs.palette_ctm_face_rects,
             palette_texture_rects=off_dvs.palette_texture_rects,
             translucent=bool(off_dvs.translucent or h_slab.translucent),
         )
@@ -5784,6 +5961,8 @@ def _load_registry():
             palette_face_uvs=v_block.palette_face_uvs,
             palette_ctm_uvs=v_block.palette_ctm_uvs,
             palette_ctm_rects=v_block.palette_ctm_rects,
+            palette_ctm_face_uvs=v_block.palette_ctm_face_uvs,
+            palette_ctm_face_rects=v_block.palette_ctm_face_rects,
             palette_texture_rects=v_block.palette_texture_rects,
             translucent=vs.translucent,
         )
@@ -5870,6 +6049,8 @@ def _load_registry():
             palette_face_uvs=off_v.palette_face_uvs,
             palette_ctm_uvs=off_v.palette_ctm_uvs,
             palette_ctm_rects=off_v.palette_ctm_rects,
+            palette_ctm_face_uvs=off_v.palette_ctm_face_uvs,
+            palette_ctm_face_rects=off_v.palette_ctm_face_rects,
             palette_texture_rects=off_v.palette_texture_rects,
             translucent=bool(vs.translucent or h_slab.translucent),
         )

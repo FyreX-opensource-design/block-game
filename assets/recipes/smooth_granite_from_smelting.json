@@ -1,6 +1,6 @@
 {
   "id": "smooth_granite_from_smelting",
-  "type": "smelting",
+  "type": "kilning",
   "ingredient": "granite",
   "result": {
     "item": "smooth_granite",

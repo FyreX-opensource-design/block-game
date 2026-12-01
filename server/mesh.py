@@ -10,9 +10,11 @@ from server.blocks import (
     SECTION_COUNT,
     SUB_CELL_BLOCK,
     _map_uv,
+    block_face_ctm_uvs,
     block_from_index,
     block_palette_index,
     block_palette_indices_grid,
+    block_uses_ctm,
     get_block_ctm_uv,
     get_glass_ctm_uv,
     get_offset_info,
@@ -470,9 +472,9 @@ def _mesh_sub_cell(
     wx, wy, wz,
     x0, y0, z0,
     world, occ, l_grid, grass_grid, shade,
-    extra_vertices, extra_indices, extra_lights, extra_colors,
-    cutout_extra_vert, cutout_extra_ind, cutout_extra_light, cutout_extra_color,
-    translucent_vert, translucent_ind, translucent_light, translucent_color,
+    extra_vertices, extra_indices, extra_lights, extra_colors, extra_fluor, extra_fluor_uv,
+    cutout_extra_vert, cutout_extra_ind, cutout_extra_light, cutout_extra_color, cutout_extra_fluor, cutout_extra_fluor_uv,
+    translucent_vert, translucent_ind, translucent_light, translucent_color, translucent_fluor, translucent_fluor_uv,
     cursor_opaque, cursor_cutout, cursor_translucent,
 ):
     from server.sub_cell import OCTANT_COORDS, full_block_for
@@ -664,7 +666,7 @@ def _mesh_sub_cell(
                     "to": [(bx1 - float(wx)) * 16.0, (by1 - float(wy)) * 16.0, (bz1 - float(wz)) * 16.0],
                 }
                 ctm_mask = _get_glass_face_ctm_mask(world, wx, wy, wz, normal_i, block=mat_block, element=comp_el)
-                base_uvs = get_block_ctm_uv(mat_block, ctm_mask)
+                base_uvs = get_block_ctm_uv(mat_block, ctm_mask, face=normal_i)
 
             uvs = octant_face_uvs(mat_block, normal_i, ox, oy, oz, off_x=off_x, off_y=off_y, off_z=off_z, base_uvs=base_uvs)
             corners = CORNERS[normal_i]
@@ -1026,7 +1028,7 @@ def _build_chunk_mesh_inner(world, cx, cy, cz):
             positions = (origin[:, None, :] + corners[None, :, :]).reshape(-1, 3)
 
             has_palettes = bool(getattr(block, "palette_face_uvs", None) and len(block.palette_face_uvs) > 1)
-            has_ctm = bool(getattr(block, "ctm", False) and getattr(block, "palette_ctm_uvs", None) and len(block.palette_ctm_uvs) > 0)
+            has_ctm = block_uses_ctm(block)
 
             if has_palettes or has_ctm:
                 wx = np.int64(x0) + xx.astype(np.int64)
@@ -1039,9 +1041,10 @@ def _build_chunk_mesh_inner(world, cx, cy, cz):
                 uvs = np.empty((count * 4, 2), dtype=np.float32)
                 for i in range(count):
                     p_idx = int(p_indices[i])
-                    if has_ctm:
+                    tiles = block_face_ctm_uvs(block, p_idx, normal_i) if has_ctm else None
+                    if tiles is not None:
                         ctm_mask = get_block_face_ctm_mask(world, int(wx[i]), int(wy[i]), int(wz[i]), normal_i, block)
-                        b_uv = block.palette_ctm_uvs[p_idx][ctm_mask]
+                        b_uv = tiles[ctm_mask] if tiles[ctm_mask] is not None else block.palette_face_uvs[p_idx][normal_i]
                     else:
                         b_uv = block.palette_face_uvs[p_idx][normal_i]
                     uvs[i * 4 : (i + 1) * 4] = b_uv
@@ -1149,14 +1152,20 @@ def _build_chunk_mesh_inner(world, cx, cy, cz):
                     extra_indices,
                     extra_lights,
                     extra_colors,
+                    extra_fluor,
+                    extra_fluor_uv,
                     cutout_extra_vert,
                     cutout_extra_ind,
                     cutout_extra_light,
                     cutout_extra_color,
+                    cutout_extra_fluor,
+                    cutout_extra_fluor_uv,
                     translucent_vert,
                     translucent_ind,
                     translucent_light,
                     translucent_color,
+                    translucent_fluor,
+                    translucent_fluor_uv,
                     cursor_opaque,
                     cursor_cutout,
                     cursor_translucent,
@@ -1188,6 +1197,14 @@ def _build_chunk_mesh_inner(world, cx, cy, cz):
             from server.pit_kiln import pit_elements
 
             elements = pit_elements(world, wx, wy, wz, block)
+        elif (
+            block.id == "mortar_and_pestle"
+            or getattr(block, "base_id", "") == "mortar_and_pestle"
+            or getattr(block, "station", None) == "mortar"
+        ):
+            from server.mortar import mortar_elements
+
+            elements = mortar_elements(world, wx, wy, wz, block)
         for element in elements:
             el_tint = element.get("tint", getattr(block, "tint", None))
             is_grass_tinted = el_tint == "grass" or getattr(block, "id", "") in ("tall_grass", "fern")
@@ -1288,27 +1305,33 @@ def _build_chunk_mesh_inner(world, cx, cy, cz):
                     parts = _resolve_glass_face_parts(world, wx, wy, wz, ctm_blk, element, normal_i)
                     if not parts:
                         continue
+                    glass_palettes = len(ctm_blk.palette_face_uvs) if getattr(ctm_blk, "palette_face_uvs", None) else 1
+                    glass_palette = block_palette_index(wx, wy, wz, world.seed if world is not None else 0, glass_palettes)
                     if len(parts) == 1 and parts[0][:4] == (0.0, 1.0, 0.0, 1.0):
                         m = parts[0][4]
-                        emit_list.append((element, get_block_ctm_uv(ctm_blk, m, base_spec) or uvs))
+                        emit_list.append((element, get_block_ctm_uv(ctm_blk, m, base_spec, glass_palette, face=normal_i) or uvs))
                     else:
                         for ua, ub, va, vb, pm in parts:
                             sub_el = _get_element_sub_box(element, normal_i, ua, ub, va, vb)
                             m = pm if pm is not None else _get_glass_face_ctm_mask(world, wx, wy, wz, normal_i, block=ctm_blk, element=sub_el)
                             spec_uv = _slice_spec_uv(base_spec, ua, ub, va, vb)
-                            sub_uvs = get_block_ctm_uv(ctm_blk, m, spec_uv) or uvs
+                            sub_uvs = get_block_ctm_uv(ctm_blk, m, spec_uv, glass_palette, face=normal_i) or uvs
                             emit_list.append((sub_el, sub_uvs))
                 else:
-                    if getattr(ctm_blk, "ctm", False) and getattr(ctm_blk, "palette_ctm_uvs", None) and len(ctm_blk.palette_ctm_uvs) > 0:
+                    if block_uses_ctm(ctm_blk):
                         seed = world.seed if world is not None else 0
                         num_p = len(ctm_blk.palette_face_uvs) if getattr(ctm_blk, "palette_face_uvs", None) else 1
                         p_idx = block_palette_index(wx, wy, wz, seed, num_p)
-                        m = get_block_face_ctm_mask(world, wx, wy, wz, normal_i, block=ctm_blk, element=element)
-                        rect = getattr(ctm_blk, "palette_ctm_rects", {}).get((p_idx, m))
-                        if rect is not None:
-                            uvs = _map_uv(rect, base_spec)
-                        elif ctm_blk.palette_ctm_uvs and m < len(ctm_blk.palette_ctm_uvs[p_idx]):
-                            uvs = ctm_blk.palette_ctm_uvs[p_idx][m]
+                        tiles = block_face_ctm_uvs(ctm_blk, p_idx, normal_i)
+                        if tiles is not None:
+                            m = get_block_face_ctm_mask(world, wx, wy, wz, normal_i, block=ctm_blk, element=element)
+                            rect = (getattr(ctm_blk, "palette_ctm_face_rects", None) or {}).get((p_idx, normal_i, m))
+                            if rect is None:
+                                rect = getattr(ctm_blk, "palette_ctm_rects", {}).get((p_idx, m))
+                            if rect is not None:
+                                uvs = _map_uv(rect, base_spec)
+                            elif tiles[m] is not None:
+                                uvs = tiles[m]
                     elif getattr(ctm_blk, "palette_face_uvs", None) and len(ctm_blk.palette_face_uvs) > 1:
                         seed = world.seed if world is not None else 0
                         num_p = len(ctm_blk.palette_face_uvs)
@@ -2464,6 +2487,8 @@ def _emit_cutout(world, data, faces, total, x0, y0, z0, l_grid=None, grass_grid=
                     parts = _resolve_glass_face_parts(world, wx, wy, wz, block, None, normal_i)
                     if not parts:
                         continue
+                    glass_palettes = len(block.palette_face_uvs) if getattr(block, "palette_face_uvs", None) else 1
+                    glass_palette = block_palette_index(wx, wy, wz, world.seed if world is not None else 0, glass_palettes)
 
                     sub_quads = []
                     if len(parts) == 1 and parts[0][:4] == (0.0, 1.0, 0.0, 1.0):
@@ -2473,7 +2498,7 @@ def _emit_cutout(world, data, faces, total, x0, y0, z0, l_grid=None, grass_grid=
                             if getattr(block, "id", "") in ("glass", "glass_slab", "glass_vertical_slab")
                             else block.face_uvs[normal_i]
                         ) if 0 <= m < len(GLASS_CTM_UVS) else block.face_uvs[normal_i]
-                        sub_quads.append((positions[i], get_block_ctm_uv(block, m) or default_uv))
+                        sub_quads.append((positions[i], get_block_ctm_uv(block, m, p_idx=glass_palette, face=normal_i) or default_uv))
                     else:
                         pos = positions[i]
                         v0, v1, v2, v3 = pos[0], pos[1], pos[2], pos[3]
@@ -2486,7 +2511,7 @@ def _emit_cutout(world, data, faces, total, x0, y0, z0, l_grid=None, grass_grid=
                                 if getattr(block, "id", "") in ("glass", "glass_slab", "glass_vertical_slab")
                                 else block.face_uvs[normal_i]
                             ) if 0 <= m < len(GLASS_CTM_UVS) else block.face_uvs[normal_i]
-                            uv = get_block_ctm_uv(block, m, [int(round(c)) for c in spec_uv]) or def_uv
+                            uv = get_block_ctm_uv(block, m, [int(round(c)) for c in spec_uv], glass_palette, face=normal_i) or def_uv
                             p0 = (1.0 - ua) * (1.0 - va) * v0 + ua * (1.0 - va) * v1 + ua * va * v2 + (1.0 - ua) * va * v3
                             p1 = (1.0 - ub) * (1.0 - va) * v0 + ub * (1.0 - va) * v1 + ub * va * v2 + (1.0 - ub) * va * v3
                             p2 = (1.0 - ub) * (1.0 - vb) * v0 + ub * (1.0 - vb) * v1 + ub * vb * v2 + (1.0 - ub) * vb * v3

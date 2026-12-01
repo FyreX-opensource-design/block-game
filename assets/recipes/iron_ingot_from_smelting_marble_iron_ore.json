@@ -1,6 +1,6 @@
 {
   "id": "iron_ingot_from_smelting_marble_iron_ore",
-  "type": "smelting",
+  "type": "blasting",
   "ingredient": "marble_iron_ore",
   "result": {
     "item": "iron_ingot",

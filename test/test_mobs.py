@@ -399,6 +399,8 @@ class TestMultiplayerMobs(unittest.TestCase):
 
             # Second hit bare-handed after hurt time resets (attack: 1)
             pig.hurt_time = 0.0
+            # Reset attack cooldown so second rapid attack is allowed
+            mock_client.last_attack_time = 0.0
             server._handle_packet(mock_client, {"type": "attack_entity", "id": pig.id, "item": ""})
             self.assertEqual(pig.health, 7.0)
 

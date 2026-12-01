@@ -1,6 +1,6 @@
 {
   "id": "wooden_trapdoor",
-  "type": "crafting_shaped",
+  "type": "carpenters_table",
   "pattern": [
     "###",
     "###"
@@ -13,4 +13,3 @@
     "count": 2
   }
 }
-

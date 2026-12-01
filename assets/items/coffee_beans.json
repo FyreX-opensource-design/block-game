@@ -1,0 +1,6 @@
+{
+  "id": "coffee_beans",
+  "name": "Coffee Beans",
+  "texture": "wheat",
+  "tab": ["materials"]
+}

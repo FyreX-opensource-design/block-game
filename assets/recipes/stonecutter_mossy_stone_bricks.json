@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_mossy_stone_bricks",
+  "type": "stonecutter",
+  "ingredient": "stone_bricks",
+  "result": {
+    "item": "mossy_stone_bricks",
+    "count": 1
+  }
+}

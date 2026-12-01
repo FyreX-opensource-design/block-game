@@ -1,6 +1,6 @@
 {
   "id": "smooth_stone",
-  "type": "smelting",
+  "type": "kilning",
   "ingredient": "stone",
   "result": {
     "item": "smooth_stone",

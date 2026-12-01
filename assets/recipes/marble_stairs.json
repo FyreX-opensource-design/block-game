@@ -1,6 +1,6 @@
 {
   "id": "marble_stairs",
-  "type": "crafting_shaped",
+  "type": "stonework_table",
   "pattern": [
     "#  ",
     "## ",

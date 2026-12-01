@@ -1,6 +1,6 @@
 {
   "id": "sapphire_brick_slab",
-  "type": "crafting_shaped",
+  "type": "stonework_table",
   "pattern": [
     "###"
   ],

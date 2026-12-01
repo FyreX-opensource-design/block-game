@@ -1,0 +1,17 @@
+{
+  "id": "apple_sauce",
+  "lang": "item.apple_sauce",
+  "tab": [
+    "materials"
+  ],
+  "model": "flat",
+  "texture": "apple",
+  "max_stack": 64,
+  "left": "none",
+  "right": "none",
+  "durability": 0,
+  "mining_level": 0,
+  "mining_speed": 1,
+  "attack": 1,
+  "food": 2
+}

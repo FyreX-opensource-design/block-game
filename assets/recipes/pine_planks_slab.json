@@ -1,6 +1,6 @@
 {
   "id": "pine_planks_slab",
-  "type": "crafting_shaped",
+  "type": "carpenters_table",
   "pattern": [
     "###"
   ],
@@ -12,4 +12,3 @@
     "count": 6
   }
 }
-

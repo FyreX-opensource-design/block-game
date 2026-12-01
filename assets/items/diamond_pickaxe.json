@@ -12,6 +12,9 @@
   "mining_level": 7,
   "mining_speed": 12.5,
   "attack": 8.5,
+  "attack_speed": 0.9,
+  "reach": 6.0,
+  "attack_reach": 3.5,
   "food": 0,
   "repair": "diamond"
 }

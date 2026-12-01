@@ -287,7 +287,7 @@ class BiomeTests(unittest.TestCase):
         zs = np.arange(-150, 151, 10)
         xx, zz = np.meshgrid(xs, zs)
         grid, catalog = biome_index_grid(xx, zz, 1, BIOMES)
-        world = World(seed=1, caves=[], ores=[])
+        world = World(seed=1, caves=[], ores=[], features=[])
         checked = 0
         for i in range(xx.shape[0]):
             for j in range(xx.shape[1]):

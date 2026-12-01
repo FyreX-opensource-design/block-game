@@ -801,6 +801,31 @@ HTML_CONTENT = """<!DOCTYPE html>
 
       topContent.appendChild(area);
 
+    } else if (containerType === 'stonecutter') {
+      panelTitle.textContent = state.container_title || 'Stonecutter';
+      const area = document.createElement('div');
+      area.className = 'crafting-area';
+
+      const inSlot = createSlot((state.container_craft || [])[0], 'stonecutter:input');
+      area.appendChild(inSlot);
+
+      const grid = document.createElement('div');
+      grid.className = 'slot-grid';
+      grid.style.gridTemplateColumns = 'repeat(4, 54px)';
+      (state.stonecutter_recipes || []).forEach((rec, idx) => {
+        grid.appendChild(createSlot(rec, `stonecutter_select:${idx}`, idx === state.stonecutter_selected));
+      });
+      area.appendChild(grid);
+
+      const arrow = document.createElement('div');
+      arrow.className = 'arrow';
+      arrow.innerHTML = '&#10140;';
+      area.appendChild(arrow);
+
+      const resSlot = createSlot(state.table_preview, 'stonecutter:output');
+      area.appendChild(resSlot);
+      topContent.appendChild(area);
+
     } else if (state.gamemode === 'creative') {
       panelTitle.textContent = 'Creative Inventory';
       const tabsBar = document.createElement('div');
@@ -968,6 +993,14 @@ class WebCompanion:
             craft_preview = self._slot_to_dict(getattr(inv, "preview", empty_stack()))
 
             table_craft = [self._slot_to_dict(s) for s in getattr(inv, "container_craft", [])]
+            if container_type == "stonecutter" and hasattr(inv, "_sync_stonecutter_state"):
+                stonecutter_matching = inv._sync_stonecutter_state()
+                stonecutter_list = [
+                    self._slot_to_dict(make_stack(r.result, r.count or 1))
+                    for r in stonecutter_matching
+                ]
+            else:
+                stonecutter_list = []
             table_preview = self._slot_to_dict(getattr(inv, "table_preview", empty_stack()))
             catalyst_count = int(getattr(inv, "catalyst_count", 0) or 0)
             catalyst_slots = list(getattr(inv, "container_catalysts", []))[:catalyst_count]
@@ -1028,6 +1061,8 @@ class WebCompanion:
                 "craft_preview": craft_preview,
                 "container_craft": table_craft,
                 "table_preview": table_preview,
+                "stonecutter_recipes": stonecutter_list,
+                "stonecutter_selected": int(getattr(inv, "stonecutter_selected", -1)),
                 "catalysts": [self._slot_to_dict(s) for s in catalyst_slots],
                 "furnace": furnace_data,
                 "creative_tabs": tabs,
@@ -1199,7 +1234,9 @@ class WebCompanion:
                 # Update previews
                 if hasattr(self.game.inventory, "_preview"):
                     self.game.inventory.preview = self.game.inventory._preview(self.game.craft)
-                if hasattr(self.game.inventory, "_table_preview"):
+                if getattr(self.game.inventory, "container_type", "player") == "stonecutter" and hasattr(self.game.inventory, "_sync_stonecutter_state"):
+                    self.game.inventory._sync_stonecutter_state()
+                elif hasattr(self.game.inventory, "_table_preview"):
                     self.game.inventory.table_preview = self.game.inventory._table_preview(self.game.inventory.container_craft)
 
                 if hasattr(self.game, "_sync_furnace_changes") and prev_slots is not None:

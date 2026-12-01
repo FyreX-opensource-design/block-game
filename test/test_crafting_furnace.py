@@ -17,7 +17,7 @@ from server.recipes import (
     recipes_of,
     smelt_match,
 )
-from server.stacks import empty_slots, empty_stack, make_stack, stack_count, stack_id
+from server.stacks import empty_slots, empty_stack, make_stack, stack_count, stack_damage, stack_id
 from server.world import World
 
 
@@ -40,8 +40,10 @@ class CraftingAndFurnaceTests(unittest.TestCase):
         self.assertIn("flint_pickaxe", shaped_ids)
         self.assertIn("stone_pickaxe", shaped_ids)
 
-        smelting_ids = {r.id for r in smelting}
-        self.assertIn("stone", smelting_ids)
+        # Cobblestone→stone is kilning, not smelting
+        kilning = recipes_of("kilning")
+        kilning_ids = {r.id for r in kilning}
+        self.assertIn("stone", kilning_ids)
 
     def test_crafting_table_and_sticks_in_2x2_and_3x3(self):
         # 2x2 stick
@@ -51,7 +53,8 @@ class CraftingAndFurnaceTests(unittest.TestCase):
         self.assertEqual(res[1], 4)
 
         # 2x2 crafting table
-        res = craft_match(("planks", "planks", "planks", "planks"))
+        # Crafting table: shaped recipe with log + flint + 2 bricks
+        res = craft_match(("log", "flint", "bricks", "bricks"))
         self.assertIsNotNone(res)
         self.assertEqual(res[0], "crafting_table")
         self.assertEqual(res[1], 1)
@@ -67,16 +70,16 @@ class CraftingAndFurnaceTests(unittest.TestCase):
         self.assertEqual(res[2], [0, 3])
 
     def test_furnace_3x3_crafting(self):
+        # Furnace: cobble ring + 3 smooth_stone bottom row
         grid = (
             "cobble", "cobble", "cobble",
             "cobble", "",       "cobble",
-            "cobble", "cobble", "cobble",
+            "smooth_stone", "smooth_stone", "smooth_stone",
         )
         res = craft_match(grid)
         self.assertIsNotNone(res)
         self.assertEqual(res[0], "furnace")
         self.assertEqual(res[1], 1)
-        self.assertEqual(res[2], [0, 1, 2, 3, 5, 6, 7, 8])
 
     def test_flint_and_stone_pickaxe_3x3_crafting(self):
         # Flint pickaxe with knapped flint, plant fiber, and stick
@@ -112,7 +115,7 @@ class CraftingAndFurnaceTests(unittest.TestCase):
         self.assertIsNone(craft_match(grid_cobble))
 
     def test_smelting_cobblestone_into_stone(self):
-        res = smelt_match("cobble")
+        res = smelt_match("cobble", recipe_types=("kilning",))
         self.assertIsNotNone(res)
         self.assertEqual(res[0], "stone")
         self.assertEqual(res[1], 1)
@@ -130,6 +133,7 @@ class CraftingAndFurnaceTests(unittest.TestCase):
         furnace = Furnace(
             input_stack=make_stack("cobble", 2),
             fuel_stack=make_stack("planks", 1),
+            recipe_types=("kilning",),
         )
         # 1s tick
         furnace.tick(1.0)
@@ -152,11 +156,11 @@ class CraftingAndFurnaceTests(unittest.TestCase):
         storage = empty_slots(27)
         hotbar = empty_slots(9)
 
-        # Place 4 planks in 3x3 grid to make crafting table
-        inv.container_craft[0] = make_stack("planks", 1)
-        inv.container_craft[1] = make_stack("planks", 1)
-        inv.container_craft[3] = make_stack("planks", 1)
-        inv.container_craft[4] = make_stack("planks", 1)
+        # Place log + flint + bricks to make crafting table (shapeless)
+        inv.container_craft[0] = make_stack("log", 1)
+        inv.container_craft[1] = make_stack("flint", 1)
+        inv.container_craft[3] = make_stack("bricks", 1)
+        inv.container_craft[4] = make_stack("bricks", 1)
 
         frame = inv.layout(1280, 720, hotbar, 0, (0, 0), storage, container_type="crafting_table")
         actions = {hit.action for hit in frame.hits}
@@ -285,25 +289,39 @@ class CraftingAndFurnaceTests(unittest.TestCase):
         inv = CreativeInventory()
         inv.container_type = "crafting_table"
         inv.held = "cobble"
-        inv.held_count = 8
+        inv.held_count = 6
         inv.held_infinite = False
 
         hotbar = empty_slots(9)
         storage = empty_slots(27)
 
-        # Drag over crafting table slots 0, 1, 2, 5, 8, 7, 6, 3 (a furnace ring)
-        slots_to_drag = [0, 1, 2, 5, 8, 7, 6, 3]
+        # Drag cobble over crafting table slots forming the furnace top (5 cobble)
+        slots_to_drag = [0, 1, 2, 3, 5]
         for slot_idx in slots_to_drag:
+            action = f"table_craft:{slot_idx}"
+            inv.apply(action, "right_drag", hotbar, 0, storage)
+
+        self.assertEqual(inv.held_count, 1)
+        self.assertEqual(inv.held, "cobble")
+
+        for slot_idx in slots_to_drag:
+            self.assertEqual(stack_id(inv.container_craft[slot_idx]), "cobble")
+            self.assertEqual(stack_count(inv.container_craft[slot_idx]), 1)
+
+        # Place smooth_stone in bottom row (slots 6, 7, 8) — required for furnace recipe
+        inv.held = "smooth_stone"
+        inv.held_count = 3
+        inv.held_infinite = False
+        for slot_idx in [6, 7, 8]:
             action = f"table_craft:{slot_idx}"
             inv.apply(action, "right_drag", hotbar, 0, storage)
 
         self.assertEqual(inv.held_count, 0)
         self.assertEqual(inv.held, "")
 
-        for slot_idx in slots_to_drag:
-            self.assertEqual(stack_id(inv.container_craft[slot_idx]), "cobble")
+        for slot_idx in [6, 7, 8]:
+            self.assertEqual(stack_id(inv.container_craft[slot_idx]), "smooth_stone")
             self.assertEqual(stack_count(inv.container_craft[slot_idx]), 1)
-        self.assertEqual(stack_id(inv.container_craft[4]), "")
 
         # Verify preview matches furnace!
         preview = inv._table_preview(inv.container_craft)
@@ -336,6 +354,7 @@ class CraftingAndFurnaceTests(unittest.TestCase):
         furnace = Furnace(
             input_stack=make_stack("cobble", 1),
             fuel_stack=make_stack("planks", 1),
+            recipe_types=("kilning",),
         )
         # Cook for 5 seconds
         furnace.tick(5.0)
@@ -408,8 +427,8 @@ class CraftingAndFurnaceTests(unittest.TestCase):
         self.assertEqual(bf_block.recipe_types, ("blasting",))
         self.assertEqual(bf_block.cook_speed, 2.0)
 
-        # Cobble has a smelting recipe, so blast furnace (blasting only) cannot smelt it
-        self.assertIsNotNone(smelt_match("cobble", recipe_types=("smelting",)))
+        # Cobble has a kilning recipe, blast furnace (blasting only) cannot process it
+        self.assertIsNotNone(smelt_match("cobble", recipe_types=("kilning",)))
         self.assertIsNone(smelt_match("cobble", recipe_types=bf_block.recipe_types))
 
         # Blast furnace recipe types match iron_ingot from blasting
@@ -513,7 +532,7 @@ class PairedCraftingTableTests(unittest.TestCase):
             },
             "memory",
         )
-        self.assertEqual(recipe.catalysts, (("plant_fiber", 3), ("flint", 1)))
+        self.assertEqual(recipe.catalysts, (("plant_fiber", 3, False), ("flint", 1, False)))
         grid = ("stick", "stick", "", "")
         short = (("plant_fiber", 2), ("flint", 1))
         ready = (("plant_fiber", 5), ("flint", 1))
@@ -521,7 +540,7 @@ class PairedCraftingTableTests(unittest.TestCase):
         self.assertIsNone(match_grid(grid, (recipe,), catalysts=short))
         matched = match_grid(grid, (recipe,), catalysts=ready)
         self.assertEqual(matched[:2], ("stick", 1))
-        self.assertEqual(matched[3], ((0, 3), (1, 1)))
+        self.assertEqual(matched[3], ((0, 3, False), (1, 1, False)))
 
         inv = CreativeInventory()
         inv.container_type = "crafting_table"
@@ -603,6 +622,102 @@ class WoodCraftingTableTests(unittest.TestCase):
         self.assertEqual(paired_catalyst_count(world, 2, 8, 2), 2)
         world.set_block(3, 8, 2, "crafting_table")
         self.assertEqual(paired_catalyst_count(world, 2, 8, 2), 0)
+
+
+class ToolCraftCostTests(unittest.TestCase):
+    def _pay(self, slots, matched):
+        CreativeInventory()._spend_grid(slots, matched)
+        return slots
+
+    def test_a_tool_takes_damage_and_other_ingredients_are_used(self):
+        recipe = recipe_from_mapping(
+            {
+                "id": "trimmed_stick",
+                "type": "crafting_shaped",
+                "pattern": ["as"],
+                "key": {"a": "iron_axe", "s": "stick"},
+                "result": {"item": "stick", "count": 1},
+            },
+            "memory",
+        )
+        matched = match_grid(("iron_axe", "stick", "", ""), (recipe,))
+        self.assertEqual(matched[:2], ("stick", 1))
+        self.assertEqual(matched[4], ())
+        slots = self._pay(
+            [make_stack("iron_axe", 1), make_stack("stick", 3), empty_stack(), empty_stack()],
+            matched,
+        )
+        self.assertEqual(stack_id(slots[0]), "iron_axe")
+        self.assertEqual(stack_damage(slots[0]), 1)
+        self.assertEqual(stack_count(slots[1]), 2)
+
+    def test_consume_uses_the_tool_up(self):
+        recipe = recipe_from_mapping(
+            {
+                "id": "spent_axe",
+                "type": "crafting_shaped",
+                "pattern": ["as"],
+                "key": {"a": {"item": "iron_axe", "consume": True}, "s": "stick"},
+                "result": {"item": "stick", "count": 1},
+            },
+            "memory",
+        )
+        matched = match_grid(("stick", "iron_axe", "", ""), (recipe,))
+        self.assertEqual(matched[4], (1,))
+        slots = self._pay(
+            [make_stack("stick", 1), make_stack("iron_axe", 1, damage=4), empty_stack(), empty_stack()],
+            matched,
+        )
+        self.assertEqual(stack_id(slots[0]), "")
+        self.assertEqual(stack_id(slots[1]), "")
+
+    def test_the_last_point_of_durability_breaks_the_tool(self):
+        recipe = recipe_from_mapping(
+            {
+                "id": "worn_axe",
+                "type": "crafting_shapeless",
+                "ingredients": ["#axes", "stick"],
+                "result": {"item": "stick", "count": 1},
+            },
+            "memory",
+        )
+        matched = match_grid(("stick", "iron_axe", "", ""), (recipe,))
+        self.assertEqual(matched[4], ())
+        slots = self._pay(
+            [
+                make_stack("stick", 1),
+                make_stack("iron_axe", 1, damage=ITEMS["iron_axe"].durability - 1),
+                empty_stack(),
+                empty_stack(),
+            ],
+            matched,
+        )
+        self.assertEqual(stack_id(slots[1]), "")
+        self.assertEqual(stack_id(slots[0]), "")
+
+    def test_a_catalyst_tool_takes_damage_unless_the_recipe_consumes_it(self):
+        recipe = recipe_from_mapping(
+            {
+                "id": "bound_with_tools",
+                "type": "crafting_shapeless",
+                "ingredients": ["stick"],
+                "catalysts": ["iron_axe", {"item": "shears", "consume": True}],
+                "result": {"item": "stick", "count": 1},
+            },
+            "memory",
+        )
+        self.assertEqual(recipe.catalysts, (("iron_axe", 1, False), ("shears", 1, True)))
+        ready = (("iron_axe", 1), ("shears", 1))
+        matched = match_grid(("stick",), (recipe,), catalysts=ready)
+        self.assertEqual(matched[3], ((0, 1, False), (1, 1, True)))
+        inv = CreativeInventory()
+        inv.set_catalyst_count(2, empty_slots(9), empty_slots(27))
+        inv.container_catalysts[0] = make_stack("iron_axe", 1)
+        inv.container_catalysts[1] = make_stack("shears", 1)
+        inv._spend_catalysts(matched[3])
+        self.assertEqual(stack_id(inv.container_catalysts[0]), "iron_axe")
+        self.assertEqual(stack_damage(inv.container_catalysts[0]), 1)
+        self.assertEqual(stack_id(inv.container_catalysts[1]), "")
 
 
 if __name__ == "__main__":

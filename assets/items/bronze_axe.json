@@ -12,6 +12,9 @@
   "mining_level": 3,
   "mining_speed": 5.5,
   "attack": 6.0,
+  "attack_speed": 1.1,
+  "reach": 6.0,
+  "attack_reach": 3.5,
   "food": 0,
   "repair": "bronze_ingot"
 }

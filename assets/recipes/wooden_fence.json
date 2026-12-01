@@ -1,6 +1,6 @@
 {
   "id": "wooden_fence",
-  "type": "crafting_shaped",
+  "type": "carpenters_table",
   "pattern": [
     "#S#",
     "#S#"
@@ -14,4 +14,3 @@
     "count": 3
   }
 }
-
