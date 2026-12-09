@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_diorite_slab_diorite_vertical_slab",
+  "type": "stonecutter",
+  "ingredient": "diorite_slab",
+  "result": {
+    "item": "diorite_vertical_slab",
+    "count": 1
+  }
+}

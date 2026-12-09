@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_cut_malachite_cut_malachite_wall",
+  "type": "stonecutter",
+  "ingredient": "cut_malachite",
+  "result": {
+    "item": "cut_malachite_wall",
+    "count": 1
+  }
+}

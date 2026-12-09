@@ -1,9 +1,0 @@
-{
-  "id": "stonecutter_stone_bricks",
-  "type": "stonecutter",
-  "ingredient": "stone",
-  "result": {
-    "item": "stone_bricks",
-    "count": 1
-  }
-}

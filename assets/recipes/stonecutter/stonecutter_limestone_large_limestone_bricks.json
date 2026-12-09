@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_limestone_large_limestone_bricks",
+  "type": "stonecutter",
+  "ingredient": "limestone",
+  "result": {
+    "item": "large_limestone_bricks",
+    "count": 1
+  }
+}

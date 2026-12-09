@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_sandstone_large_sandstone_brick_stairs",
+  "type": "stonecutter",
+  "ingredient": "sandstone",
+  "result": {
+    "item": "large_sandstone_brick_stairs",
+    "count": 1
+  }
+}

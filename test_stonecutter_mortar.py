@@ -78,10 +78,20 @@ class StonecutterAndMortarTests(unittest.TestCase):
             "marble",
             "sandstone",
             "smooth_stone",
+            "cobble",
+            "cut_emerald",
+            "large_stone_bricks",
         )
         for item_id in test_inputs:
             matches = stonecutter_recipes(item_id)
             self.assertGreater(len(matches), 0, f"Expected stonecutter recipes for {item_id}")
+
+        stone_slabs = [r for r in stonecutter_recipes("stone") if r.result == "stone_slab"]
+        self.assertEqual(len(stone_slabs), 1)
+        self.assertEqual(stone_slabs[0].count, 2)
+        cobble_walls = [r for r in stonecutter_recipes("cobble") if r.result == "cobble_wall"]
+        self.assertEqual(len(cobble_walls), 1)
+        self.assertEqual(cobble_walls[0].count, 1)
 
         inv = CreativeInventory()
         inv.container_type = "stonecutter"

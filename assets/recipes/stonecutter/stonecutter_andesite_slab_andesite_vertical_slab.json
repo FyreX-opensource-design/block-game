@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_andesite_slab_andesite_vertical_slab",
+  "type": "stonecutter",
+  "ingredient": "andesite_slab",
+  "result": {
+    "item": "andesite_vertical_slab",
+    "count": 1
+  }
+}

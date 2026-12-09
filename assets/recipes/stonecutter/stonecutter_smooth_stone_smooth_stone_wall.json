@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_smooth_stone_smooth_stone_wall",
+  "type": "stonecutter",
+  "ingredient": "smooth_stone",
+  "result": {
+    "item": "smooth_stone_wall",
+    "count": 1
+  }
+}

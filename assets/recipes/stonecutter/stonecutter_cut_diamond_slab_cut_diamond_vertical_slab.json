@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_cut_diamond_slab_cut_diamond_vertical_slab",
+  "type": "stonecutter",
+  "ingredient": "cut_diamond_slab",
+  "result": {
+    "item": "cut_diamond_vertical_slab",
+    "count": 1
+  }
+}

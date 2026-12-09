@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_cut_emerald_cut_emerald_wall",
+  "type": "stonecutter",
+  "ingredient": "cut_emerald",
+  "result": {
+    "item": "cut_emerald_wall",
+    "count": 1
+  }
+}

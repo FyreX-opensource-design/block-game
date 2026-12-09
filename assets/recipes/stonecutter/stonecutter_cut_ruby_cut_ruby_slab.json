@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_cut_ruby_cut_ruby_slab",
+  "type": "stonecutter",
+  "ingredient": "cut_ruby",
+  "result": {
+    "item": "cut_ruby_slab",
+    "count": 2
+  }
+}

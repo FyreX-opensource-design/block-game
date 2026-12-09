@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_marble_large_marble_bricks",
+  "type": "stonecutter",
+  "ingredient": "marble",
+  "result": {
+    "item": "large_marble_bricks",
+    "count": 1
+  }
+}

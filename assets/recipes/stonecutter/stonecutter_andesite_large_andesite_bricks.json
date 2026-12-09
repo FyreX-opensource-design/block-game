@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_andesite_large_andesite_bricks",
+  "type": "stonecutter",
+  "ingredient": "andesite",
+  "result": {
+    "item": "large_andesite_bricks",
+    "count": 1
+  }
+}

@@ -1,9 +1,0 @@
-{
-  "id": "stonecutter_marble_slab",
-  "type": "stonecutter",
-  "ingredient": "marble",
-  "result": {
-    "item": "marble_slab",
-    "count": 2
-  }
-}

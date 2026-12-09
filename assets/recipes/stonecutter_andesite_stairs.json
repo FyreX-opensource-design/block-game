@@ -1,9 +1,0 @@
-{
-  "id": "stonecutter_andesite_stairs",
-  "type": "stonecutter",
-  "ingredient": "andesite",
-  "result": {
-    "item": "andesite_stairs",
-    "count": 4
-  }
-}

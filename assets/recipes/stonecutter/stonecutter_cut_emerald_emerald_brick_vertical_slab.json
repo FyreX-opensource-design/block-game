@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_cut_emerald_emerald_brick_vertical_slab",
+  "type": "stonecutter",
+  "ingredient": "cut_emerald",
+  "result": {
+    "item": "emerald_brick_vertical_slab",
+    "count": 2
+  }
+}

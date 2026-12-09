@@ -337,7 +337,12 @@ Tags group multiple blocks or items together under a single `#tag_name` identifi
 
 ## 6. Recipes (`assets/recipes/`)
 
-Defines shaped crafting, shapeless crafting, furnace smelting, and block-hit reactions.
+Recipe JSON files can sit in `assets/recipes/` or in subfolders such as
+`assets/recipes/stonecutter/` and `assets/recipes/crafting/`. The file name
+must still match the recipe `id`.
+
+Defines shaped crafting, shapeless crafting, furnace smelting, stonecutter
+cuts, and block-hit reactions.
 
 ### A. Shaped Recipe
 ```json
@@ -388,7 +393,20 @@ Defines shaped crafting, shapeless crafting, furnace smelting, and block-hit rea
 Pit kiln conversions are separate from these recipes. They live in
 `assets/pit_kiln/` and are described in [section 13](#13-pit-kilns).
 
-### D. Block-Hit Recipe (In-World Right-Click / Strike)
+### D. Stonecutter Recipe
+```json
+{
+  "type": "stonecutter",
+  "ingredient": "stone",
+  "result": {
+    "item": "stone_slab",
+    "count": 2
+  }
+}
+```
+A stonecutter spends one input item and lists every matching cut in its selector. Slabs come out two at a time; stairs, walls, and full blocks come out one at a time.
+
+### E. Block-Hit Recipe (In-World Right-Click / Strike)
 ```json
 {
   "type": "block_hit",
@@ -662,7 +680,7 @@ Clay becomes bricks. Sand becomes glass. Each recipe sets its own time.
 }
 ```
 
-The starters are ordinary shaped recipes in `assets/recipes/`:
+The starters are ordinary shaped recipes in `assets/recipes/crafting/`:
 
 - `fire_stick`: `#fiber` over `#sticks`, four sticks. Early game. Lights `fire` and is used up.
 - `flint_and_steel`: knapped flint and an iron ingot. Later game. Lights `fire` and spends durability.

@@ -693,7 +693,7 @@ def _load_recipes():
         return ()
     recipes = []
     seen = set()
-    for path in sorted(folder.glob("*.json")):
+    for path in sorted(folder.rglob("*.json")):
         recipe = _load_one(path)
         if recipe.id in seen:
             raise ValueError(f"duplicate recipe {recipe.id}")

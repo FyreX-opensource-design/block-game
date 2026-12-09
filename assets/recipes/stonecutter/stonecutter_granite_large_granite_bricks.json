@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_granite_large_granite_bricks",
+  "type": "stonecutter",
+  "ingredient": "granite",
+  "result": {
+    "item": "large_granite_bricks",
+    "count": 1
+  }
+}

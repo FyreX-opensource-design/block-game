@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_cut_malachite_cut_malachite_slab",
+  "type": "stonecutter",
+  "ingredient": "cut_malachite",
+  "result": {
+    "item": "cut_malachite_slab",
+    "count": 2
+  }
+}

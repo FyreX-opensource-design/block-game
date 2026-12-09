@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_cracked_stone_bricks_cracked_stone_brick_wall",
+  "type": "stonecutter",
+  "ingredient": "cracked_stone_bricks",
+  "result": {
+    "item": "cracked_stone_brick_wall",
+    "count": 1
+  }
+}

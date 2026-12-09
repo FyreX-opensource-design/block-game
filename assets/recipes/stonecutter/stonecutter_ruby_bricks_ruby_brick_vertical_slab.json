@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_ruby_bricks_ruby_brick_vertical_slab",
+  "type": "stonecutter",
+  "ingredient": "ruby_bricks",
+  "result": {
+    "item": "ruby_brick_vertical_slab",
+    "count": 2
+  }
+}
