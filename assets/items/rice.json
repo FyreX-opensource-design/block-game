@@ -1,6 +1,11 @@
 {
   "id": "rice",
-  "name": "Rice",
-  "texture": "wheat",
-  "tab": ["materials"]
+  "lang": "item.rice",
+  "tab": ["materials"],
+  "model": "flat",
+  "texture": "rice",
+  "max_stack": 64,
+  "left": "none",
+  "right": "eat",
+  "food": 2
 }

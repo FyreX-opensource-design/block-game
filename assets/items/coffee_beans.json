@@ -1,6 +1,12 @@
 {
   "id": "coffee_beans",
-  "name": "Coffee Beans",
-  "texture": "wheat",
-  "tab": ["materials"]
+  "lang": "item.coffee_beans",
+  "tab": ["natural", "materials"],
+  "model": "flat",
+  "texture": "coffee_beans",
+  "block": "coffee_0",
+  "max_stack": 64,
+  "left": "none",
+  "right": "place",
+  "food": 0
 }

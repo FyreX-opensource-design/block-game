@@ -1,0 +1,12 @@
+{
+  "id": "blackberry",
+  "lang": "item.blackberry",
+  "tab": ["natural", "materials"],
+  "model": "flat",
+  "texture": "blackberry",
+  "block": "blackberry_0",
+  "max_stack": 64,
+  "left": "none",
+  "right": "place",
+  "food": 1
+}

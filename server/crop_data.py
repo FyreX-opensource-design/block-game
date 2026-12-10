@@ -27,6 +27,10 @@ created from the file when those assets are not already written by hand.
 ``ground`` lists the blocks a planted stage will root in. It defaults to
 farmland. ``light`` is copied onto the stages (young stages burn dimmer) and
 the wild plant. ``fluorescence`` is copied the same way.
+``height`` stacks a stalk block above the crop as it ages (corn). ``kind``
+``bush`` is harvested with a right-click once it reaches ``harvest_stage``,
+which sets the plant back to ``reset_stage``. ``extra`` is another item dropped
+with the ripe crop and with a harvested bush.
 """
 
 import json
@@ -71,6 +75,12 @@ class CropSpec:
         ground=("farmland",),
         light=None,
         fluorescence=None,
+        height=1,
+        stalk=None,
+        bush=False,
+        harvest_stage=None,
+        reset_stage=0,
+        extra=None,
     ):
         self.id = crop_id
         self.stages = tuple(stages)
@@ -87,6 +97,12 @@ class CropSpec:
         self.ground = tuple(ground)
         self.light = None if light is None else dict(light)
         self.fluorescence = None if fluorescence is None else dict(fluorescence)
+        self.height = int(height)
+        self.stalk = stalk
+        self.bush = bool(bush)
+        self.harvest_stage = None if harvest_stage is None else int(harvest_stage)
+        self.reset_stage = int(reset_stage)
+        self.extra = extra
 
     @property
     def lang_block(self):
@@ -127,12 +143,18 @@ def _load_folder(root):
             if spec.wild.block in seen_blocks:
                 raise ValueError(f"{path}: wild block {spec.wild.block} is already used")
             seen_blocks.add(spec.wild.block)
-        for item_id in (spec.seeds, spec.produce):
+        for item_id in (spec.seeds, spec.produce, spec.extra):
             if not item_id:
                 continue
             if item_id in seen_items:
+                if item_id == spec.seeds and item_id == spec.produce:
+                    continue
                 raise ValueError(f"{path}: item {item_id} is already used by a crop")
             seen_items.add(item_id)
+        if spec.stalk:
+            if spec.stalk in seen_blocks:
+                raise ValueError(f"{path}: stalk block {spec.stalk} is already used")
+            seen_blocks.add(spec.stalk)
         seen.add(spec.id)
         specs.append(spec)
     return specs
@@ -155,11 +177,10 @@ def spec_from_mapping(fields, source):
         raise ValueError(f"{source}: water radius must be a whole number of zero or more")
     seeds = _optional_id(fields.get("seeds"), "seeds", source)
     produce = _optional_id(fields.get("produce"), "produce", source)
-    if seeds and produce and seeds == produce:
-        raise ValueError(f"{source}: seeds and produce must be different items")
     food = fields.get("food", 0)
     if isinstance(food, bool) or not isinstance(food, int) or food < 0:
         raise ValueError(f"{source}: food must be a whole number of zero or more")
+    height, stalk, bush, harvest_stage, reset_stage, extra = _growth(fields, crop_id, len(stages), source)
     return CropSpec(
         crop_id,
         stages,
@@ -176,6 +197,12 @@ def spec_from_mapping(fields, source):
         ground=_ground(fields.get("ground"), source),
         light=_light(fields.get("light"), source),
         fluorescence=_fluorescence(fields.get("fluorescence"), source),
+        height=height,
+        stalk=stalk,
+        bush=bush,
+        harvest_stage=harvest_stage,
+        reset_stage=reset_stage,
+        extra=extra,
     )
 
 
@@ -248,7 +275,8 @@ def block_entries(folder=None):
         for index, block_id in enumerate(spec.stages):
             if (root / f"{block_id}.json").is_file():
                 continue
-            ripe = index + 1 == len(spec.stages)
+            ripe_from = spec.harvest_stage if spec.harvest_stage is not None else len(spec.stages) - 1
+            ripe = index >= ripe_from
             table = None
             if spec.seeds and spec.produce:
                 table = f"crops/{spec.id}_{'ripe' if ripe else 'young'}"
@@ -264,6 +292,16 @@ def block_entries(folder=None):
                 )
             )
         wild = spec.wild
+        if spec.stalk and not (root / f"{spec.stalk}.json").is_file():
+            entries.append(
+                _plant_block(
+                    spec.stalk,
+                    f"block.{spec.stalk}",
+                    spec.stalk,
+                    None,
+                    valid_ground=spec.stages + (spec.stalk,),
+                )
+            )
         if wild is None or (root / f"{wild.block}.json").is_file():
             continue
         table = f"crops/{spec.id}_wild" if spec.seeds and spec.produce else None
@@ -328,19 +366,21 @@ def loot_table_for(table_id, folder=None):
         if table_id == f"crops/{spec.id}_young":
             return _pool(({"type": "item", "name": spec.seeds, "count": 1},))
         if table_id == f"crops/{spec.id}_ripe":
-            return _pool(
-                (
-                    {"type": "item", "name": spec.produce, "count": 1},
-                    {"type": "item", "name": spec.seeds, "count": [1, 2]},
-                )
-            )
+            ripe = [{"type": "item", "name": spec.produce, "count": 1}]
+            if spec.seeds != spec.produce:
+                ripe.append({"type": "item", "name": spec.seeds, "count": [1, 2]})
+            else:
+                ripe[0]["count"] = [1, 2]
+            if spec.extra:
+                ripe.append({"type": "item", "name": spec.extra, "count": 1})
+            return _pool(tuple(ripe))
         if spec.wild is not None and table_id == f"crops/{spec.id}_wild":
-            return _pool(
-                (
-                    {"type": "item", "name": spec.seeds, "count": 1},
-                    {"type": "item", "name": spec.produce, "count": 1, "chance": 0.35},
-                )
-            )
+            wild_drops = [{"type": "item", "name": spec.seeds, "count": 1}]
+            if spec.produce != spec.seeds:
+                wild_drops.append({"type": "item", "name": spec.produce, "count": 1, "chance": 0.35})
+            if spec.extra:
+                wild_drops.append({"type": "item", "name": spec.extra, "count": 1, "chance": 0.45})
+            return _pool(tuple(wild_drops))
     return None
 
 
@@ -350,6 +390,44 @@ def wild_plants(folder=None):
         if spec.wild is not None:
             plants.append(spec.wild)
     return tuple(plants)
+
+
+def _growth(fields, crop_id, stage_count, source):
+    height = fields.get("height", 1)
+    if isinstance(height, bool) or not isinstance(height, int) or height < 1 or height > 8:
+        raise ValueError(f"{source}: height must be a whole number from 1 to 8")
+    stalk = fields.get("stalk")
+    if height > 1:
+        stalk = stalk or f"{crop_id}_stalk"
+        if not isinstance(stalk, str) or _ID.fullmatch(stalk) is None:
+            raise ValueError(f"{source}: stalk must be a lowercase block name")
+    else:
+        stalk = None
+    kind = fields.get("kind", "crop")
+    if kind not in ("crop", "bush"):
+        raise ValueError(f"{source}: kind must be crop or bush")
+    bush = kind == "bush"
+    harvest_stage = fields.get("harvest_stage")
+    reset_stage = fields.get("reset_stage")
+    if bush:
+        if harvest_stage is None:
+            harvest_stage = max(0, stage_count - 2) if stage_count >= 3 else stage_count - 1
+        if reset_stage is None:
+            reset_stage = max(0, int(harvest_stage) - 1)
+    else:
+        harvest_stage = None
+        reset_stage = 0
+    if harvest_stage is not None:
+        if isinstance(harvest_stage, bool) or not isinstance(harvest_stage, int):
+            raise ValueError(f"{source}: harvest_stage must be a stage index")
+        if not 0 <= harvest_stage < stage_count:
+            raise ValueError(f"{source}: harvest_stage is outside the crop's stages")
+    if isinstance(reset_stage, bool) or not isinstance(reset_stage, int) or not 0 <= reset_stage < stage_count:
+        raise ValueError(f"{source}: reset_stage is outside the crop's stages")
+    if harvest_stage is not None and reset_stage > harvest_stage:
+        raise ValueError(f"{source}: reset_stage must be at or before the harvest stage")
+    extra = _optional_id(fields.get("extra"), "extra", source)
+    return height, stalk, bush, harvest_stage, reset_stage, extra
 
 
 def _ground(raw, source):

@@ -594,7 +594,7 @@ class PairedCraftingTableTests(unittest.TestCase):
 
 
 class WoodCraftingTableTests(unittest.TestCase):
-    WOODS = ("birch", "spruce", "acacia", "redwood", "pine")
+    WOODS = ("birch", "spruce", "acacia", "redwood", "pine", "jungle")
 
     def test_each_wood_table_crafts_and_opens_the_same_grid(self):
         for wood in self.WOODS:

@@ -1,0 +1,15 @@
+{
+  "id": "jungle_canopy",
+  "shape": "branching",
+  "trunk": "jungle_log",
+  "leaves": "jungle_leaves",
+  "trunk_min": 6,
+  "trunk_extra": 3,
+  "extra_threshold": 0.4,
+  "radius": 3,
+  "leaf_down": 2,
+  "leaf_up": 2,
+  "branch_count": 4,
+  "branch_length": 3,
+  "valid_blocks": ["grass", "dirt", "muddy_grass", "mud"]
+}

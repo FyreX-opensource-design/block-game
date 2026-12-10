@@ -1,0 +1,14 @@
+{
+  "id": "jungle_sapling",
+  "lang": "block.jungle_sapling",
+  "tab": [
+    "natural"
+  ],
+  "model": "flat",
+  "block": "jungle_sapling",
+  "texture": "jungle_sapling",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

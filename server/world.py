@@ -696,6 +696,17 @@ class World:
         if callback is not None:
             callback(entity)
 
+    def harvest_bush(self, x, y, z):
+        """Pick a ripe bush. Returns the dropped (item, count) pairs."""
+        crops = getattr(self, "crops", None)
+        if crops is None or not hasattr(crops, "harvest"):
+            return ()
+        drops = crops.harvest(x, y, z)
+        for item_id, count in drops:
+            if item_id and count > 0:
+                self.spawn_item(item_id, count=count, pos=(x + 0.5, y + 0.45, z + 0.5), vel=(0.0, 2.2, 0.0), pickup_delay=0.2)
+        return drops
+
     def spawn_item(self, item, count=1, pos=None, vel=None, despawn_timer=300.0, pickup_delay=0.0, damage=0):
         from server.entity import ItemEntity
 

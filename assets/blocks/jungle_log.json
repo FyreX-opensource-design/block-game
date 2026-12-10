@@ -1,0 +1,22 @@
+{
+  "id": "jungle_log",
+  "lang": "block.jungle_log",
+  "tab": [
+    "building",
+    "natural"
+  ],
+  "model": "cube",
+  "hardness": 2.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "loot_table": "blocks/jungle_log",
+  "sound": "wood",
+  "properties": {
+    "rotation": "axis"
+  },
+  "textures": {
+    "top": "jungle_log_top",
+    "side": "jungle_log_side",
+    "bottom": "jungle_log_top"
+  }
+}

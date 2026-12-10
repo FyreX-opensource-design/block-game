@@ -1,0 +1,19 @@
+{
+  "id": "corn",
+  "stages": 8,
+  "height": 3,
+  "min_time": 180,
+  "max_time": 340,
+  "needs_water": true,
+  "water_radius": 4,
+  "water_vertical": 1,
+  "seeds": "corn_seeds",
+  "produce": "corn",
+  "food": 3,
+  "wild": {
+    "block": "wild_corn",
+    "chance": 0.01,
+    "surfaces": ["grass"],
+    "biomes": ["plains", "savanna"]
+  }
+}

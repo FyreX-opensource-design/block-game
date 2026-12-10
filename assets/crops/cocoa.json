@@ -1,0 +1,18 @@
+{
+  "id": "cocoa",
+  "stages": 6,
+  "min_time": 180,
+  "max_time": 340,
+  "needs_water": false,
+  "seeds": "cocoa_beans",
+  "produce": "cocoa_beans",
+  "extra": "cocoa_leaves",
+  "food": 0,
+  "ground": ["grass", "dirt", "mud", "muddy_grass", "farmland", "podzol"],
+  "wild": {
+    "block": "wild_cocoa",
+    "chance": 0.015,
+    "surfaces": ["grass", "dirt"],
+    "biomes": ["jungle"]
+  }
+}

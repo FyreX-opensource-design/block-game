@@ -1,0 +1,18 @@
+{
+  "id": "coffee",
+  "kind": "bush",
+  "stages": 4,
+  "min_time": 140,
+  "max_time": 260,
+  "needs_water": false,
+  "seeds": "coffee_beans",
+  "produce": "coffee_beans",
+  "food": 0,
+  "ground": ["grass", "dirt", "mud", "muddy_grass", "farmland", "podzol"],
+  "wild": {
+    "block": "wild_coffee",
+    "chance": 0.015,
+    "surfaces": ["grass", "dirt"],
+    "biomes": ["jungle"]
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "id": "cocoa_leaves",
+  "lang": "item.cocoa_leaves",
+  "tab": ["materials"],
+  "model": "flat",
+  "texture": "cocoa_leaves",
+  "max_stack": 64,
+  "left": "none",
+  "right": "none",
+  "food": 0
+}

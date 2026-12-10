@@ -6346,16 +6346,19 @@ def can_sustain_plant(ground, plant=None):
     if not ground:
         return False
     ground_id = ground if isinstance(ground, str) else getattr(ground, "id", "")
-    ground_obj = BLOCKS.get(ground_id) if isinstance(ground, str) else ground
-    if ground_obj is None or not ground_obj.solid:
+    if not ground_id or ground_id == AIR:
         return False
-
+    ground_obj = BLOCKS.get(ground_id) if isinstance(ground, str) else ground
     plant_id = plant if isinstance(plant, str) else (getattr(plant, "id", "") if plant else "")
     plant_obj = BLOCKS.get(plant_id) if isinstance(plant, str) else plant
 
+    # A stalk may root in the crop under it, and that crop is not a solid block.
+    if plant_obj is not None and plant_obj.valid_ground is not None and ground_id in plant_obj.valid_ground:
+        return True
+    if ground_obj is None or not ground_obj.solid:
+        return False
+
     if plant_obj is not None and plant_obj.valid_ground is not None:
-        if ground_id in plant_obj.valid_ground:
-            return True
         if "soil" in plant_obj.valid_ground and is_soil(ground_obj):
             return True
         if "terracotta" in plant_obj.valid_ground and "terracotta" in ground_id:

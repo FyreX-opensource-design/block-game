@@ -306,8 +306,30 @@ class TransformationSystem:
             return True
         found = self._source_in_range(rule, x, y, z)
         if rule.without_source:
+            if not found and rule.from_block == "farmland" and self._planted_crop_hydrated(x, y, z):
+                return False
             return not found
         return found
+
+    def _planted_crop_hydrated(self, x, y, z):
+        """Keep farmland moist for a crop that can drink from farther water than the soil itself."""
+        crops = getattr(self.world, "crops", None)
+        if crops is None:
+            return False
+        above = self.world.get_block(x, y + 1, z)
+        crop = getattr(crops, "by_block", {}).get(above)
+        if crop is None or not crop.needs_water:
+            return False
+        from server.fluid import fresh_water_nearby
+
+        return fresh_water_nearby(
+            self.world,
+            x,
+            y,
+            z,
+            radius=crop.water_radius,
+            vertical=crop.water_vertical,
+        )
 
     def _clear_above(self, rule, x, y, z):
         from server.lighting import get_block_opacity

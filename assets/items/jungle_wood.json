@@ -1,0 +1,14 @@
+{
+  "id": "jungle_wood",
+  "lang": "block.jungle_wood",
+  "tab": [
+    "building",
+    "natural"
+  ],
+  "model": "block",
+  "block": "jungle_wood",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

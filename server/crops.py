@@ -27,7 +27,7 @@ import re
 
 import numpy as np
 
-from server.blocks import BLOCKS, CHUNK_SIZE, block_index, can_sustain_plant
+from server.blocks import AIR, BLOCKS, CHUNK_SIZE, WORLD_HEIGHT, block_index, can_sustain_plant
 from server.fluid import fresh_water_nearby
 
 _ID = re.compile(r"[a-z0-9_]+")
@@ -35,7 +35,24 @@ SAVE_FILE = "crops.json"
 
 
 class Crop:
-    def __init__(self, crop_id, stages, min_time, max_time, needs_water, water_radius, water_vertical, source):
+    def __init__(
+        self,
+        crop_id,
+        stages,
+        min_time,
+        max_time,
+        needs_water,
+        water_radius,
+        water_vertical,
+        source,
+        height=1,
+        stalk=None,
+        bush=False,
+        harvest_stage=None,
+        reset_stage=0,
+        produce=None,
+        extra=None,
+    ):
         self.id = crop_id
         self.stages = tuple(stages)
         self.stage_index = {block_id: index for index, block_id in enumerate(self.stages)}
@@ -45,6 +62,13 @@ class Crop:
         self.water_radius = int(water_radius)
         self.water_vertical = int(water_vertical)
         self.source = str(source)
+        self.height = int(height)
+        self.stalk = stalk
+        self.bush = bool(bush)
+        self.harvest_stage = None if harvest_stage is None else int(harvest_stage)
+        self.reset_stage = int(reset_stage)
+        self.produce = produce
+        self.extra = extra
 
     def roll_delay(self):
         return random.uniform(self.min_time, self.max_time)
@@ -78,6 +102,13 @@ def load_crops(folder=None):
                 spec.water_radius,
                 spec.water_vertical,
                 spec.source,
+                height=spec.height,
+                stalk=spec.stalk,
+                bush=spec.bush,
+                harvest_stage=spec.harvest_stage,
+                reset_stage=spec.reset_stage,
+                produce=spec.produce,
+                extra=spec.extra,
             )
         )
     return tuple(crops)
@@ -199,6 +230,7 @@ class CropGrowthSystem:
             return False
         if not can_sustain_plant(self.world.get_block(pos[0], pos[1] - 1, pos[2]), block_id):
             return False
+        self._sync_stalk(crop, *pos)
         existing = self.timers.get(pos)
         if existing is not None and existing[0] is crop:
             return False
@@ -280,3 +312,47 @@ class CropGrowthSystem:
             if nxt and self.world.set_block(x, y, z, nxt):
                 grown.append((x, y, z, nxt))
         return grown
+
+    def harvest(self, x, y, z):
+        """Pick fruit from a ripe bush and set it back so it can fruit again."""
+        pos = (int(x), int(y), int(z))
+        block_id = self.world.get_block(*pos)
+        crop = self.by_block.get(block_id)
+        if crop is None or not crop.bush or crop.harvest_stage is None or not crop.produce:
+            return ()
+        index = crop.stage_index.get(block_id)
+        if index is None or index < crop.harvest_stage:
+            return ()
+        reset = crop.stages[crop.reset_stage]
+        if not self.world.set_block(*pos, reset):
+            return ()
+        drops = [(crop.produce, 1)]
+        if crop.extra:
+            drops.append((crop.extra, 1))
+        return tuple(drops)
+
+    def _sync_stalk(self, crop, x, y, z):
+        """Grow or trim the blocks stacked on a tall crop such as corn."""
+        if crop.height <= 1 or not crop.stalk:
+            return
+        block_id = self.world.get_block(x, y, z)
+        index = crop.stage_index.get(block_id)
+        if index is None:
+            return
+        want = min(crop.height, index + 1) - 1
+        for level in range(1, crop.height):
+            by = y + level
+            if by >= WORLD_HEIGHT:
+                return
+            current = self.world.get_block(x, by, z)
+            if level <= want:
+                if current == crop.stalk:
+                    continue
+                if current in ("", AIR, None):
+                    self.world.set_block(x, by, z, crop.stalk)
+                    continue
+                return
+            if current == crop.stalk:
+                self.world.set_block(x, by, z, AIR)
+                continue
+            return

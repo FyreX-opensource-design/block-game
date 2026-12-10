@@ -5,7 +5,7 @@
     "materials"
   ],
   "model": "flat",
-  "texture": "apple",
+  "texture": "apple_sauce",
   "max_stack": 64,
   "left": "none",
   "right": "none",

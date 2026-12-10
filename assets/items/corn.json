@@ -1,6 +1,11 @@
 {
   "id": "corn",
-  "name": "Corn",
-  "texture": "wheat",
-  "tab": ["materials"]
+  "lang": "item.corn",
+  "tab": ["materials"],
+  "model": "flat",
+  "texture": "corn",
+  "max_stack": 64,
+  "left": "none",
+  "right": "eat",
+  "food": 3
 }

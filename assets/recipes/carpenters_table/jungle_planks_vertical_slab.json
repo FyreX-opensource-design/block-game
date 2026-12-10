@@ -1,0 +1,16 @@
+{
+  "id": "jungle_planks_vertical_slab",
+  "type": "carpenters_table",
+  "pattern": [
+    "#",
+    "#",
+    "#"
+  ],
+  "key": {
+    "#": "jungle_planks_slab"
+  },
+  "result": {
+    "item": "jungle_planks_vertical_slab",
+    "count": 3
+  }
+}

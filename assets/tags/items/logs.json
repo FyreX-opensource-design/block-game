@@ -11,6 +11,8 @@
     "spruce_log",
     "spruce_wood",
     "redwood_log",
-    "redwood_wood"
+    "redwood_wood",
+    "jungle_log",
+    "jungle_wood"
   ]
 }

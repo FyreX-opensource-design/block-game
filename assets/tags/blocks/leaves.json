@@ -11,6 +11,8 @@
     "spruce_leaves",
     "spruce_leaves_persistent",
     "redwood_leaves",
-    "redwood_leaves_persistent"
+    "redwood_leaves_persistent",
+    "jungle_leaves",
+    "jungle_leaves_persistent"
   ]
 }

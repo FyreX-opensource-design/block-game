@@ -1,6 +1,12 @@
 {
   "id": "cocoa_beans",
-  "name": "Cocoa Beans",
-  "texture": "wheat",
-  "tab": ["materials"]
+  "lang": "item.cocoa_beans",
+  "tab": ["natural", "materials"],
+  "model": "flat",
+  "texture": "cocoa_beans",
+  "block": "cocoa_0",
+  "max_stack": 64,
+  "left": "none",
+  "right": "place",
+  "food": 0
 }

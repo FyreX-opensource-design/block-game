@@ -1,0 +1,12 @@
+{
+  "id": "jungle_trapdoor",
+  "lang": "item.jungle_trapdoor",
+  "tab": "building",
+  "model": "flat",
+  "texture": "jungle_trapdoor",
+  "block": "jungle_trapdoor",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

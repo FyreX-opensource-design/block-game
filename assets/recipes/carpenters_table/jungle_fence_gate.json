@@ -1,0 +1,16 @@
+{
+  "id": "jungle_fence_gate",
+  "type": "carpenters_table",
+  "pattern": [
+    "S#S",
+    "S#S"
+  ],
+  "key": {
+    "#": "jungle_planks",
+    "S": "#sticks"
+  },
+  "result": {
+    "item": "jungle_fence_gate",
+    "count": 1
+  }
+}

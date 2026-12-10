@@ -1,0 +1,18 @@
+{
+  "id": "blackberry",
+  "kind": "bush",
+  "stages": 4,
+  "min_time": 140,
+  "max_time": 260,
+  "needs_water": false,
+  "seeds": "blackberry",
+  "produce": "blackberry",
+  "food": 1,
+  "ground": ["grass", "dirt", "mud", "muddy_grass", "farmland", "podzol"],
+  "wild": {
+    "block": "wild_blackberry",
+    "chance": 0.012,
+    "surfaces": ["grass"],
+    "biomes": ["forest", "jungle"]
+  }
+}

@@ -58,6 +58,7 @@ class Item:
         self.reach = float(reach)
         # attack_reach: entity attack distance (melee).
         self.attack_reach = float(attack_reach)
+        self.book = None
         self.icon = (0.0, 0.0, 1.0, 1.0)
 
 
@@ -221,7 +222,7 @@ def _item_from_entry(entry, name, tab_ids):
             tool = "shovel"
         elif "hoe" in item_id:
             tool = "hoe"
-    return Item(
+    item = Item(
         item_id,
         name,
         model,
@@ -243,6 +244,14 @@ def _item_from_entry(entry, name, tab_ids):
         reach=reach,
         attack_reach=attack_reach,
     )
+    book = entry.get("book")
+    if book not in (None, ""):
+        from server.books import BOOKS
+
+        if not isinstance(book, str) or book not in BOOKS:
+            raise ValueError(f"{item_id} book {book!r} is not a written book")
+        item.book = book
+    return item
 
 
 def _picture(entry, item):

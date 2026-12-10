@@ -1,0 +1,14 @@
+{
+  "id": "jungle_fence",
+  "lang": "item.jungle_fence",
+  "tab": [
+    "building"
+  ],
+  "model": "block",
+  "item_model": "fence_inventory",
+  "block": "jungle_fence",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

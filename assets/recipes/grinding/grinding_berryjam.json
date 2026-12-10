@@ -1,7 +1,7 @@
 {
   "id": "grinding_berryjam",
   "type": "grinding",
-  "ingredient": "berries",
+  "ingredient": "#berries",
   "result": {
     "item": "berry_jam",
     "count": 1

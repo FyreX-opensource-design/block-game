@@ -1,0 +1,11 @@
+{
+  "id": "jungle_planks",
+  "type": "crafting_shapeless",
+  "ingredients": [
+    "jungle_log"
+  ],
+  "result": {
+    "item": "jungle_planks",
+    "count": 4
+  }
+}

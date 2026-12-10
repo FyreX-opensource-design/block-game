@@ -35,6 +35,12 @@
     "redwood_log_z",
     "redwood_wood",
     "redwood_wood_x",
-    "redwood_wood_z"
+    "redwood_wood_z",
+    "jungle_log",
+    "jungle_log_x",
+    "jungle_log_z",
+    "jungle_wood",
+    "jungle_wood_x",
+    "jungle_wood_z"
   ]
 }

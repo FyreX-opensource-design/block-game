@@ -1,6 +1,11 @@
 {
   "id": "pepper",
-  "name": "Pepper",
-  "texture": "wheat",
-  "tab": ["materials"]
+  "lang": "item.pepper",
+  "tab": ["materials"],
+  "model": "flat",
+  "texture": "pepper",
+  "max_stack": 64,
+  "left": "none",
+  "right": "eat",
+  "food": 1
 }

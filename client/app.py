@@ -83,6 +83,8 @@ class LabelPool:
             label.font_size = spec.size
             label.anchor_x = spec.anchor_x
             label.anchor_y = spec.anchor_y
+            label.weight = "bold" if getattr(spec, "bold", False) else "normal"
+            label.italic = bool(getattr(spec, "italic", False))
             color = spec.color
             if color and any(isinstance(v, float) for v in color):
                 color = tuple(int(v * 255 if v <= 1.0 else v) for v in color)
@@ -163,6 +165,9 @@ class Game(pyglet.window.Window):
         self.sound_manager = SoundManager()
         self._walk_sound_distance = 0.0
         self.inventory = CreativeInventory()
+        from client.book import BookView
+
+        self.book_view = BookView()
         self.hotbar = empty_slots(HOTBAR_SLOTS)
         self.storage = empty_slots(INVENTORY_SLOTS)
         self.craft = empty_slots(CRAFT_SLOTS)
@@ -287,7 +292,7 @@ class Game(pyglet.window.Window):
                     if key in self.world.chunks:
                         self._upload(key)
             return
-        if self.mode not in ("play", "inventory") or not self.ready:
+        if self.mode not in ("play", "inventory", "book") or not self.ready:
             return
         if self.mode == "play":
             self._apply_input()
@@ -3657,7 +3662,7 @@ class Game(pyglet.window.Window):
                 sky_color = fluid_fog
         self.ctx.clear(*sky_color, 1.0, depth=1.0)
         vp = None
-        if self.mode in ("play", "pause", "loading", "inventory", "options") and self.world is not None:
+        if self.mode in ("play", "pause", "loading", "inventory", "book", "options") and self.world is not None:
             aspect = max(fw, 1) / max(fh, 1)
             # Near plane stays short for world detail; the FP hand is placed past 0.2.
             projection = perspective(75, aspect, 0.05, 480)
@@ -3672,7 +3677,7 @@ class Game(pyglet.window.Window):
             if fluid_fog is None and hasattr(self.renderer, "draw_clouds"):
                 self.renderer.draw_clouds(vp, self.world, self.camera, self._play_time)
             self.renderer.draw_world(vp, self.camera, cutout=True, day_time=day_time)
-            if self.mode in ("play", "pause", "inventory", "options") and self.player is not None and self.ready:
+            if self.mode in ("play", "pause", "inventory", "book", "options") and self.player is not None and self.ready:
                 if self.other_players:
                     self.renderer.draw_other_players(
                         vp,
@@ -3699,7 +3704,7 @@ class Game(pyglet.window.Window):
                 if self.gamemode == "survival" and self._breaking_block == target_key:
                     stage = min(9, max(0, int(self._break_progress * 10)))
                     self.renderer.draw_crack(vp, target_coords, stage, box=target_box)
-            if self.mode in ("play", "pause", "inventory", "options") and self.player is not None and self.ready:
+            if self.mode in ("play", "pause", "inventory", "book", "options") and self.player is not None and self.ready:
                 if self.view_mode != VIEW_FIRST:
                     self.renderer.draw_player(
                         vp,
@@ -3715,7 +3720,7 @@ class Game(pyglet.window.Window):
             if hasattr(self.renderer, "draw_rain"):
                 self.renderer.draw_rain(vp, self.world, self.camera, self._play_time)
             if (
-                self.mode in ("play", "pause", "inventory", "options")
+                self.mode in ("play", "pause", "inventory", "book", "options")
                 and self.player is not None
                 and self.ready
                 and self.view_mode == VIEW_FIRST
@@ -3727,7 +3732,7 @@ class Game(pyglet.window.Window):
                     # through the world. HUD and GUI render after this and are
                     # unaffected.
                     self.renderer.draw_fallen_block_overlay(fw, fh, fallen_block)
-            if self.mode in ("play", "pause", "inventory", "options") and self.player is not None and self.ready:
+            if self.mode in ("play", "pause", "inventory", "book", "options") and self.player is not None and self.ready:
                 if self.view_mode == VIEW_FIRST:
                     self.renderer.draw_player(
                         vp,
@@ -3740,7 +3745,7 @@ class Game(pyglet.window.Window):
                         day_time=day_time,
                     )
         scale = fw / max(self.width, 1)
-        if vp is not None and self.other_players and self.mode in ("play", "pause", "inventory", "options"):
+        if vp is not None and self.other_players and self.mode in ("play", "pause", "inventory", "book", "options"):
             tag_rects, self._nametag_labels = self._collect_nametags(vp, fw, fh)
             if tag_rects:
                 self.renderer.draw_rects(
@@ -3780,6 +3785,13 @@ class Game(pyglet.window.Window):
                     fh,
                     [(r[0] * scale, r[1] * scale, r[2] * scale, r[3] * scale, r[4]) for r in chat_rects],
                 )
+        elif self.mode == "book":
+            frame = self._book_frame()
+            self.renderer.draw_rects(
+                fw,
+                fh,
+                [(rect[0] * scale, rect[1] * scale, rect[2] * scale, rect[3] * scale, rect[4]) for rect in frame.rects],
+            )
         elif self.mode == "inventory":
             frame = self._inventory_frame()
             self.renderer.draw_rects(
@@ -3905,6 +3917,8 @@ class Game(pyglet.window.Window):
                 self.status_label.x = self.width / 2
                 self.status_label.y = self.height / 2
                 self.status_label.draw()
+            elif self.mode == "book":
+                self.labels.draw(self._book_frame().labels)
             elif self.mode == "inventory":
                 self.labels.draw(self._inventory_frame().labels)
             elif self.mode in ("title", "worlds", "servers", "add_server", "direct_connect", "create", "confirm", "pause", "options"):
@@ -4034,6 +4048,12 @@ class Game(pyglet.window.Window):
             return
         if self.mode in ("worlds", "servers") and symbol in (key.UP, key.DOWN):
             self.menu.move_selection(-1 if symbol == key.UP else 1)
+            return
+        if symbol == key.E and self.mode == "book":
+            self._close_book()
+            return
+        if self.mode == "book" and symbol in (key.LEFT, key.RIGHT, key.A, key.D):
+            self.book_view.turn(-1 if symbol in (key.LEFT, key.A) else 1)
             return
         if symbol == key.E and self.mode in ("play", "inventory"):
             self._set_inventory(self.mode != "inventory")
@@ -4410,8 +4430,60 @@ class Game(pyglet.window.Window):
         )
         return True
 
+    def _book_frame(self):
+        frame = self.book_view.layout(self.width, self.height)
+        hover = self.menu.hit_test(frame, *self._mouse)
+        if hover != self.book_view.hover:
+            self.book_view.hover = hover
+            frame = self.book_view.layout(self.width, self.height)
+        return frame
+
+    def _open_held_book(self):
+        if self.player is None or self.selected >= len(self.hotbar):
+            return False
+        item = ITEMS.get(stack_id(self.hotbar[self.selected]))
+        book_id = getattr(item, "book", None) if item is not None else None
+        if not book_id:
+            return False
+        self.book_view.open(book_id)
+        self.mode = "book"
+        self._mouse_held_left = False
+        self._reset_breaking()
+        self.keys.clear()
+        inp = self.player.input
+        inp.forward = False
+        inp.back = False
+        inp.left = False
+        inp.right = False
+        inp.jump = False
+        inp.sprint = False
+        inp.sneak = False
+        inp.down = False
+        if not self._smoke:
+            self.set_exclusive_mouse(False)
+        return True
+
+    def _close_book(self):
+        if self.mode != "book":
+            return
+        self.mode = "play"
+        self.keys.clear()
+        if not self._smoke:
+            self.set_exclusive_mouse(True)
+
+    def _on_book_click(self, x, y):
+        action = self.menu.hit_test(self._book_frame(), x, y)
+        if action == "book:prev":
+            self.book_view.turn(-1)
+        elif action == "book:next":
+            self.book_view.turn(1)
+        elif action == "book:close":
+            self._close_book()
+
     def _on_right_click(self, modifiers=0):
         if self._begin_bow_draw():
+            return
+        if self._open_held_book():
             return
         if self._handle_mob_interaction():
             return
@@ -4441,6 +4513,9 @@ class Game(pyglet.window.Window):
                 if not is_shift or not held_id:
                     self._toggle_fence_gate(hit["x"], hit["y"], hit["z"])
                     return
+
+            if not is_shift and self._handle_bush_harvest(hit):
+                return
 
             if not is_shift and self.world is not None:
                 from server.sub_cell import is_sub_cell
@@ -4608,6 +4683,16 @@ class Game(pyglet.window.Window):
         leftover = add_to_inventory([self.hotbar, self.storage], filled_id, 1)
         if leftover > 0 and self.player is not None:
             self._spawn_loose_item(filled_id, leftover, list(self.player.pos), pickup_delay=0.2)
+
+    def _handle_bush_harvest(self, hit):
+        """Right-click a fruiting bush to pick it and leave the plant growing."""
+        if hit is None or self.world is None or not hasattr(self.world, "harvest_bush"):
+            return False
+        drops = self.world.harvest_bush(hit["x"], hit["y"], hit["z"])
+        if not drops:
+            return False
+        self._upload_block_change(hit["x"], hit["y"], hit["z"])
+        return True
 
     def _handle_block_hit_interaction(self, hit):
         if self.player is None or self.world is None or hit is None:
@@ -5095,6 +5180,9 @@ class Game(pyglet.window.Window):
             if not self._smoke:
                 self.set_exclusive_mouse(True)
             return
+        if self.mode == "book":
+            self._close_book()
+            return
         if self.mode == "inventory":
             self._set_inventory(False)
             return
@@ -5216,6 +5304,10 @@ class Game(pyglet.window.Window):
         self._mouse = (x, y)
         if self.chat.open:
             return
+        if self.mode == "book":
+            if button == mouse.LEFT:
+                self._on_book_click(x, y)
+            return
         if self.mode == "inventory":
             frame = self._inventory_frame()
             button_name = "left" if button == mouse.LEFT else "right"
@@ -5318,6 +5410,8 @@ class Game(pyglet.window.Window):
         if self.mode == "play":
             step = -1 if scroll_y > 0 else 1
             self.selected = (self.selected + step) % HOTBAR_SLOTS
+        elif self.mode == "book":
+            self.book_view.turn(1 if scroll_y < 0 else -1)
         elif self.mode == "inventory":
             self.inventory.scroll_by(-1 if scroll_y > 0 else 1)
         elif self.mode in ("worlds", "servers"):
@@ -5328,6 +5422,10 @@ class Game(pyglet.window.Window):
         self._reset_breaking()
         self._clear_input()
         if self.network_client is not None:
+            return
+        if self.mode == "book":
+            self.mode = "pause"
+            self.menu.screen = "pause"
             return
         if self.mode == "inventory":
             player_pos = tuple(self.player.pos) if self.player and getattr(self.player, "pos", None) is not None else None

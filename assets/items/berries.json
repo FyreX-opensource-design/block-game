@@ -1,6 +1,11 @@
 {
   "id": "berries",
-  "name": "Berries",
-  "texture": "apple",
-  "tab": ["materials"]
+  "lang": "item.berries",
+  "tab": ["materials"],
+  "model": "flat",
+  "texture": "berries",
+  "max_stack": 64,
+  "left": "none",
+  "right": "eat",
+  "food": 1
 }

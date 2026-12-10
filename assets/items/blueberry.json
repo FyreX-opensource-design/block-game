@@ -1,0 +1,12 @@
+{
+  "id": "blueberry",
+  "lang": "item.blueberry",
+  "tab": ["natural", "materials"],
+  "model": "flat",
+  "texture": "blueberry",
+  "block": "blueberry_0",
+  "max_stack": 64,
+  "left": "none",
+  "right": "place",
+  "food": 1
+}
