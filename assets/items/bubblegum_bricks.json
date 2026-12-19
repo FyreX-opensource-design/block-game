@@ -1,9 +1,7 @@
 {
   "id": "bubblegum_bricks",
   "lang": "block.bubblegum_bricks",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "bubblegum_bricks",
   "max_stack": 64,

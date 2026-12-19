@@ -1,9 +1,7 @@
 {
   "id": "cooked_porkchop",
   "lang": "item.cooked_porkchop",
-  "tab": [
-    "materials"
-  ],
+  "tab": "food",
   "model": "flat",
   "texture": "cooked_porkchop",
   "max_stack": 64,

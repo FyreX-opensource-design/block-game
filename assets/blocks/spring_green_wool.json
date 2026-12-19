@@ -1,9 +1,7 @@
 {
   "id": "spring_green_wool",
   "lang": "block.spring_green_wool",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "cube",
   "hardness": 0.8,
   "tool": "shears",

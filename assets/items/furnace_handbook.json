@@ -1,0 +1,14 @@
+{
+  "id": "furnace_handbook",
+  "name": "Furnace Handbook",
+  "lang": "item.furnace_handbook",
+  "tab": [
+    "books"
+  ],
+  "model": "flat",
+  "texture": "furnace_handbook",
+  "max_stack": 16,
+  "left": "none",
+  "right": "use",
+  "book": "furnace_handbook"
+}

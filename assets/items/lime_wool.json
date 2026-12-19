@@ -1,9 +1,7 @@
 {
   "id": "lime_wool",
   "lang": "block.lime_wool",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "lime_wool",
   "max_stack": 64,

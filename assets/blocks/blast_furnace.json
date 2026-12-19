@@ -9,15 +9,15 @@
   "hardness": 3.5,
   "tool": "pickaxe",
   "mining_level": 1,
+  "sound": "stone",
   "loot_table": "blocks/blast_furnace",
   "properties": {
     "rotation": "horizontal"
   },
   "textures": {
-    "top": "stone",
-    "bottom": "stone",
-    "side": "furnace_side",
-    "front": "furnace_front"
+    "top": "blast_furnace_top",
+    "bottom": "blast_furnace_top",
+    "side": "blast_furnace_side",
+    "front": "blast_furnace_front"
   }
 }
-

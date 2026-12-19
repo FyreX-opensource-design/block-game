@@ -1,9 +1,7 @@
 {
   "id": "persimmon_wool",
   "lang": "block.persimmon_wool",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "persimmon_wool",
   "max_stack": 64,

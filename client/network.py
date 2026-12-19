@@ -221,6 +221,30 @@ class NetworkClient:
         }
         self._enqueue(packet)
 
+    def send_chest_open(self, x, y, z):
+        if not self.connected:
+            return
+        self._enqueue({"type": "chest_open", "x": int(x), "y": int(y), "z": int(z)})
+
+    def send_chest_close(self, x, y, z):
+        if not self.connected:
+            return
+        self._enqueue({"type": "chest_close", "x": int(x), "y": int(y), "z": int(z)})
+
+    def send_chest_update_slots(self, x, y, z, slots):
+        if not self.connected or not slots:
+            return
+        from server.stacks import normalize_stack
+
+        clean = {str(k): normalize_stack(v) for k, v in slots.items()}
+        self._enqueue({
+            "type": "chest_update",
+            "x": int(x),
+            "y": int(y),
+            "z": int(z),
+            "slots": clean,
+        })
+
     def send_furnace_update(self, x, y, z, input_stack, fuel_stack, output_stack):
         """Send updated slot state of a furnace to the server."""
         slots = {

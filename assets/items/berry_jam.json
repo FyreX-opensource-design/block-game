@@ -1,9 +1,7 @@
 {
   "id": "berry_jam",
   "lang": "item.berry_jam",
-  "tab": [
-    "materials"
-  ],
+  "tab": "food",
   "model": "flat",
   "texture": "berry_jam",
   "max_stack": 64,

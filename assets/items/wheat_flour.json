@@ -5,7 +5,7 @@
     "materials"
   ],
   "model": "flat",
-  "texture": "wheat",
+  "texture": "wheat_flour",
   "max_stack": 64,
   "left": "none",
   "right": "none",

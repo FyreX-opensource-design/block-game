@@ -1,7 +1,10 @@
 {
   "id": "raspberry",
   "lang": "item.raspberry",
-  "tab": ["natural", "materials"],
+  "tab": [
+    "food",
+    "natural"
+  ],
   "model": "flat",
   "texture": "raspberry",
   "block": "raspberry_0",

@@ -1,7 +1,7 @@
 {
   "id": "mortar_and_pestle",
   "lang": "block.mortar_and_pestle",
-  "tab": "building",
+  "tab": "machines",
   "model": "block",
   "block": "mortar_and_pestle",
   "max_stack": 64,

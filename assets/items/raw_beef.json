@@ -2,9 +2,7 @@
   "id": "raw_beef",
   "name": "Raw Beef",
   "lang": "item.raw_beef",
-  "tab": [
-    "materials"
-  ],
+  "tab": "food",
   "model": "flat",
   "texture": "raw_beef",
   "max_stack": 64,

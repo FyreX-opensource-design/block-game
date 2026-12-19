@@ -1,0 +1,11 @@
+{
+  "id": "rice_bread",
+  "type": "cooking",
+  "ingredient": "rice_flour",
+  "result": {
+    "item": "rice_bread",
+    "count": 1
+  },
+  "cookingtime": 10.0,
+  "experience": 0.1
+}

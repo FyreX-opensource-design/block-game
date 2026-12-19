@@ -107,6 +107,7 @@ class Block:
         station=None,
         recipe_types=None,
         cook_speed=1.0,
+        slots=None,
         slab=False,
         slab_half=None,
         waterlogged=False,
@@ -227,6 +228,19 @@ class Block:
         self.cook_speed = float(c_speed)
         if self.cook_speed != 1.0:
             self.properties["cook_speed"] = self.cook_speed
+        slots_raw = slots if slots is not None else self.properties.get("slots", self.properties.get("inventory_slots"))
+        chest_station = self.station in ("chest", "storage", "container")
+        if slots_raw is not None:
+            try:
+                self.slots = max(1, int(slots_raw))
+            except (TypeError, ValueError):
+                self.slots = 27 if chest_station else 0
+        elif chest_station:
+            self.slots = 27
+        else:
+            self.slots = 0
+        if self.slots:
+            self.properties["slots"] = self.slots
         self.emission = parse_light_levels(light if light is not None else emission)
         self.light = self.emission
         self.fluorescence = parse_fluorescence(self.properties.get("fluorescence"))
@@ -3822,6 +3836,15 @@ def _load_registry():
         station_val = entry.get("station") or properties.get("station") or entry.get("container") or properties.get("container")
         recipe_types_val = entry.get("recipe_types") or properties.get("recipe_types") or entry.get("recipe_type") or properties.get("recipe_type")
         cook_speed_val = float(entry.get("cook_speed") or properties.get("cook_speed") or 1.0)
+        slots_val = entry.get("slots", entry.get("inventory_slots", properties.get("slots", properties.get("inventory_slots"))))
+        slots_int = None
+        if slots_val is not None:
+            try:
+                slots_int = int(slots_val)
+                properties["slots"] = slots_int
+                base_props["slots"] = slots_int
+            except (TypeError, ValueError):
+                slots_int = None
         sound_val = entry.get("sound") or properties.get("sound")
         sounds_val = entry.get("sounds") or properties.get("sounds")
         if sound_val:
@@ -3905,6 +3928,7 @@ def _load_registry():
             station=station_val,
             recipe_types=recipe_types_val,
             cook_speed=cook_speed_val,
+            slots=slots_int,
             slab=is_slab_type,
             slab_half=("bottom" if is_slab_type else None),
             sound=sound_val,
@@ -4097,6 +4121,7 @@ def _load_registry():
                         station=block.station,
                         recipe_types=block.recipe_types,
                         cook_speed=block.cook_speed,
+                        slots=block.slots,
                         ctm=is_ctm,
                         palettes=palettes_raw,
                         palette_face_uvs=palette_face_uvs,
@@ -4161,6 +4186,7 @@ def _load_registry():
                     station=block.station,
                     recipe_types=block.recipe_types,
                     cook_speed=block.cook_speed,
+                    slots=block.slots,
                 )
                 _register_block(variant_id, var_block)
 

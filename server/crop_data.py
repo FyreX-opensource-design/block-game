@@ -344,7 +344,7 @@ def item_entries(folder=None):
                 {
                     "id": spec.produce,
                     "lang": f"item.{spec.produce}",
-                    "tab": ["materials"],
+                    "tab": ["food"] if spec.food else ["materials"],
                     "model": "flat",
                     "texture": spec.produce,
                     "max_stack": 64,

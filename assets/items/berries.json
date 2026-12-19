@@ -1,7 +1,7 @@
 {
   "id": "berries",
   "lang": "item.berries",
-  "tab": ["materials"],
+  "tab": "food",
   "model": "flat",
   "texture": "berries",
   "max_stack": 64,

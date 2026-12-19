@@ -1,9 +1,7 @@
 {
   "id": "apple_sauce",
   "lang": "item.apple_sauce",
-  "tab": [
-    "materials"
-  ],
+  "tab": "food",
   "model": "flat",
   "texture": "apple_sauce",
   "max_stack": 64,

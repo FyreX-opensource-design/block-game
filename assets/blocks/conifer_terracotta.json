@@ -1,9 +1,7 @@
 {
   "id": "conifer_terracotta",
   "lang": "block.conifer_terracotta",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "cube",
   "hardness": 1.25,
   "tool": "pickaxe",

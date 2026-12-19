@@ -1,9 +1,7 @@
 {
   "id": "light_gray_terracotta",
   "lang": "block.light_gray_terracotta",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "cube",
   "hardness": 1.25,
   "tool": "pickaxe",

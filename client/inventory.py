@@ -51,6 +51,7 @@ class CreativeInventory:
         self.container_catalysts = []
         self.catalyst_count = 0
         self.furnace = None
+        self.chest = None
         self.table_preview = empty_stack()
         self.stonecutter_selected = -1
         self.stonecutter_scroll = 0
@@ -72,11 +73,14 @@ class CreativeInventory:
         gamemode="creative",
         container_type=None,
         furnace=None,
+        chest=None,
     ):
         if container_type is not None:
             self.container_type = container_type
         if furnace is not None:
             self.furnace = furnace
+        if chest is not None:
+            self.chest = chest
 
         storage = self._slots(storage, INVENTORY_SLOTS)
         craft = self._slots(craft, CRAFT_SLOTS)
@@ -89,6 +93,8 @@ class CreativeInventory:
             return self._layout_crafting_table(frame, width, height, hotbar, selected, mouse, storage)
         if self.container_type == "furnace":
             return self._layout_furnace(frame, width, height, hotbar, selected, mouse, storage, self.furnace)
+        if self.container_type == "chest":
+            return self._layout_chest(frame, width, height, hotbar, selected, mouse, storage, self.chest)
         if self.container_type == "stonecutter":
             return self._layout_stonecutter(frame, width, height, hotbar, selected, mouse, storage)
         if self.container_type == "mortar":
@@ -300,6 +306,62 @@ class CreativeInventory:
         out_x = cx + 36
         out_y = y + 328
         self._slot(frame, out_x, out_y, "furnace:output", furnace.output if furnace else empty_stack())
+
+        for row in range(3):
+            for col in range(COLUMNS):
+                index = row * COLUMNS + col
+                self._slot(
+                    frame,
+                    origin_x + col * (CELL + GAP),
+                    y + top_storage - row * (CELL + GAP),
+                    f"store:{index}",
+                    storage[index],
+                )
+
+        self._draw_hotbar(frame, x, y, panel_w, hotbar, selected)
+        self._draw_floating_tooltip(frame, width, hotbar, storage, [], mouse)
+
+        if self.held:
+            self._icon(frame, mouse[0] - 18, mouse[1] - 18, 40, self.held)
+            if self.held_count > 1:
+                frame.label(str(self.held_count), mouse[0] + 16, mouse[1] - 4, 13, "right", "bottom", TITLE)
+        return frame
+
+    def _layout_chest(self, frame, width, height, hotbar, selected, mouse, storage, chest):
+        from server.chest import chest_grid_shape, chest_slot_count
+
+        n = len(chest.slots) if chest is not None else chest_slot_count(self.container_block) or 27
+        cols, rows = chest_grid_shape(n)
+        grid_w = COLUMNS * CELL + (COLUMNS - 1) * GAP
+        chest_w = cols * CELL + (cols - 1) * GAP
+        panel_w = max(grid_w, chest_w) + 48
+        chest_h = rows * CELL + max(0, rows - 1) * GAP
+        panel_h = 58 + CELL + STORE_GAP + 2 * (CELL + GAP) + 36 + chest_h + 80
+        x = max(16, (width - panel_w) / 2)
+        y = max(16, (height - panel_h) / 2)
+        frame.rect(x, y, panel_w, panel_h, PANEL)
+        title = "Chest"
+        chest_block = getattr(chest, "block_id", None) or self.container_block
+        if chest_block and chest_block in BLOCKS:
+            title = BLOCKS[chest_block].name
+        frame.label(title, x + panel_w / 2, y + panel_h - 26, 24, "center", "center", TITLE)
+        frame.label("E or Esc to close", x + panel_w / 2, y + 26, 14, "center", "center", MUTED)
+
+        origin_x = x + (panel_w - grid_w) / 2
+        top_storage = 58 + CELL + STORE_GAP + 2 * (CELL + GAP)
+        chest_origin_x = x + (panel_w - chest_w) / 2
+        chest_top = y + top_storage + STORE_GAP + chest_h
+        slots = chest.slots if chest is not None else empty_slots(n)
+        for index in range(n):
+            row = index // cols
+            col = index % cols
+            self._slot(
+                frame,
+                chest_origin_x + col * (CELL + GAP),
+                chest_top - row * (CELL + GAP),
+                f"chest:{index}",
+                slots[index] if index < len(slots) else empty_stack(),
+            )
 
         for row in range(3):
             for col in range(COLUMNS):
@@ -599,6 +661,8 @@ class CreativeInventory:
             if shift:
                 if furnace is not None:
                     self._shift_click_into_furnace_or_storage(hotbar, index, furnace, storage)
+                elif self.container_type == "chest" and self.chest is not None:
+                    self._shift_click_slot(hotbar, index, [self.chest.slots])
                 elif self.container_type == "stonecutter":
                     self._shift_click_into_stonecutter_or_storage(hotbar, index, storage)
                 else:
@@ -611,6 +675,8 @@ class CreativeInventory:
             if shift:
                 if furnace is not None:
                     self._shift_click_into_furnace_or_storage(storage, index, furnace, hotbar)
+                elif self.container_type == "chest" and self.chest is not None:
+                    self._shift_click_slot(storage, index, [self.chest.slots])
                 elif self.container_type == "stonecutter":
                     self._shift_click_into_stonecutter_or_storage(storage, index, hotbar)
                 else:
@@ -654,6 +720,15 @@ class CreativeInventory:
                 self._shift_take_table_result(self.container_craft, [hotbar, storage])
                 return None
             self._take_table_result(self.container_craft)
+            return None
+        if kind == "chest":
+            if self.chest is None:
+                return None
+            index = int(value)
+            if shift:
+                self._shift_click_slot(self.chest.slots, index, [hotbar, storage])
+                return None
+            self._click_slot(self.chest.slots, index, button)
             return None
         if kind == "furnace":
             if furnace is not None:
@@ -1072,6 +1147,7 @@ class CreativeInventory:
         self.container_type = "player"
         self.container_block = None
         self.furnace = None
+        self.chest = None
         self.drag_slots.clear()
         self.drag_button = None
 
@@ -1088,6 +1164,11 @@ class CreativeInventory:
             if furnace_block and furnace_block in BLOCKS:
                 return BLOCKS[furnace_block].name
             return "Smelting"
+        if self.container_type == "chest":
+            chest_block = getattr(self.chest, "block_id", None) or self.container_block
+            if chest_block and chest_block in BLOCKS:
+                return BLOCKS[chest_block].name
+            return "Chest"
         return ""
 
     def clear_held(self):
@@ -1396,6 +1477,9 @@ class CreativeInventory:
             slot = self.furnace.fuel if self.furnace else ""
         elif self.hover and self.hover == "furnace:output":
             slot = self.furnace.output if self.furnace else ""
+        elif self.hover and self.hover.startswith("chest:") and self.chest is not None:
+            index = int(self.hover.split(":", 1)[1])
+            slot = self.chest.slots[index] if 0 <= index < len(self.chest.slots) else ""
         elif self.held:
             return self._name(make_stack(self.held, self.held_count, damage=self.held_damage))
         return self._name(slot) if slot is not None else ""
@@ -1443,6 +1527,9 @@ class CreativeInventory:
             slot = self.furnace.fuel if self.furnace else ""
         elif self.hover and self.hover == "furnace:output":
             slot = self.furnace.output if self.furnace else ""
+        elif self.hover and self.hover.startswith("chest:") and self.chest is not None:
+            index = int(self.hover.split(":", 1)[1])
+            slot = self.chest.slots[index] if 0 <= index < len(self.chest.slots) else ""
         elif self.held:
             return self._name_and_attack(make_stack(self.held, self.held_count, damage=self.held_damage))
         return self._name_and_attack(slot) if slot is not None else ("", "")

@@ -1,7 +1,7 @@
 {
   "id": "stonecutter",
   "lang": "block.stonecutter",
-  "tab": "building",
+  "tab": "machines",
   "model": "block",
   "block": "stonecutter",
   "max_stack": 64,

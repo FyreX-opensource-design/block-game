@@ -1,7 +1,7 @@
 {
   "id": "blast_furnace",
   "lang": "block.blast_furnace",
-  "tab": "building",
+  "tab": "machines",
   "model": "block",
   "block": "blast_furnace",
   "max_stack": 64,
@@ -13,4 +13,3 @@
   "attack": 1,
   "food": 0
 }
-

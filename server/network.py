@@ -186,6 +186,7 @@ class MultiplayerServer:
         self._time_sync_timer = 0.0
         self._mob_sync_timer = 0.0
         self.open_furnaces = {}  # uuid -> (x, y, z)
+        self.open_chests = {}  # uuid -> (x, y, z)
         self._furnace_sync_timer = 0.0
 
     def _player_file(self, uuid):
@@ -1157,6 +1158,47 @@ class MultiplayerServer:
                     if pos == (fx, fy, fz) and c_uuid != client.uuid and c_uuid in self.clients:
                         self.clients[c_uuid].send(sync_msg)
 
+        elif p_type == "chest_open":
+            cx_ = int(packet.get("x", 0))
+            cy_ = int(packet.get("y", 0))
+            cz_ = int(packet.get("z", 0))
+            self.open_chests[client.uuid] = (cx_, cy_, cz_)
+            if self.world is not None and getattr(self.world, "chests", None) is not None:
+                chx, chy, chz = self.world.chunk_key(cx_, cy_, cz_)
+                if (chx, chy, chz) not in self.world.chunks:
+                    self.world.load_chunk(chx, chy, chz)
+                chest = self.world.chests.get_or_create(cx_, cy_, cz_)
+                if chest is not None:
+                    client.send({"type": "chest_sync", "chest": chest.to_dict()})
+
+        elif p_type == "chest_close":
+            self.open_chests.pop(client.uuid, None)
+
+        elif p_type == "chest_update":
+            cx_ = int(packet.get("x", 0))
+            cy_ = int(packet.get("y", 0))
+            cz_ = int(packet.get("z", 0))
+            if self.world is not None and getattr(self.world, "chests", None) is not None:
+                from server.stacks import normalize_stack
+
+                chx, chy, chz = self.world.chunk_key(cx_, cy_, cz_)
+                if (chx, chy, chz) not in self.world.chunks:
+                    self.world.load_chunk(chx, chy, chz)
+                chest = self.world.chests.get_or_create(cx_, cy_, cz_)
+                if chest is not None:
+                    slots = packet.get("slots") or {}
+                    for key, stack in slots.items():
+                        try:
+                            idx = int(key)
+                        except (TypeError, ValueError):
+                            continue
+                        if 0 <= idx < len(chest.slots):
+                            chest.slots[idx] = normalize_stack(stack)
+                    sync_msg = {"type": "chest_sync", "chest": chest.to_dict()}
+                    for c_uuid, pos in list(self.open_chests.items()):
+                        if pos == (cx_, cy_, cz_) and c_uuid != client.uuid and c_uuid in self.clients:
+                            self.clients[c_uuid].send(sync_msg)
+
         elif p_type == "shoot":
             from server.ranged import ARROWS, BOWS, MIN_POWER, fire_arrow, shot_origin
 
@@ -1464,6 +1506,7 @@ class MultiplayerServer:
         self._save_player_data(client)
         client.close()
         self.open_furnaces.pop(client.uuid, None)
+        self.open_chests.pop(client.uuid, None)
         if client in self.pending_clients:
             self.pending_clients.remove(client)
         username = client.username

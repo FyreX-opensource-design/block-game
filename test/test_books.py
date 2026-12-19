@@ -53,6 +53,37 @@ class BookTests(unittest.TestCase):
         self.assertIsNotNone(made)
         self.assertEqual(made[:2], ("farmers_journal", 1))
 
+    def test_guidebooks_cover_workshops_tools_and_mobs(self):
+        expected = {
+            "settlers_notes": ("Settler's Notes", ("pit kiln", "two bricks", "fire stick")),
+            "furnace_handbook": ("Furnace Handbook", ("kilning", "blast furnace", "wheat flour")),
+            "workshop_tables": ("Workshop Tables", ("sixteen sticks", "stonecutter", "stonework")),
+            "catalyst_notes": ("Catalyst Notes", ("side by side", "two catalyst slots", "same table")),
+            "miners_manual": ("Miner's Manual", ("knapped flint", "mining level", "bronze")),
+            "field_bestiary": ("Field Bestiary", ("raw beef", "rotten flesh", "lichenete")),
+        }
+        crafts = {
+            "settlers_notes": ("plant_fiber", "stick", "", ""),
+            "furnace_handbook": ("brick", "", "", ""),
+            "workshop_tables": ("stone_bricks", "", "", ""),
+            "catalyst_notes": ("flint", "", "", ""),
+            "miners_manual": ("knapped_flint", "", "", ""),
+            "field_bestiary": ("bone", "", "", ""),
+        }
+        for book_id, (title, phrases) in expected.items():
+            book = BOOKS[book_id]
+            self.assertEqual(book.title, title)
+            text = " ".join(line.text for page in book.pages(48, 18) for line in page.lines).lower()
+            for phrase in phrases:
+                self.assertIn(phrase, text, book_id)
+            item = ITEMS[book_id]
+            self.assertEqual(item.book, book_id)
+            self.assertEqual(item.right, "use")
+            self.assertEqual(item.tabs, ("books",))
+            made = craft_match(crafts[book_id])
+            self.assertIsNotNone(made, book_id)
+            self.assertEqual(made[:2], (book_id, 1), book_id)
+
     def test_unknown_book_is_rejected(self):
         with self.assertRaises(ValueError):
             _item_from_entry(

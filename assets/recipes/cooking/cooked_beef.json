@@ -1,6 +1,6 @@
 {
   "id": "cooked_beef",
-  "type": "smelting",
+  "type": "cooking",
   "ingredient": "raw_beef",
   "result": {
     "item": "cooked_beef",

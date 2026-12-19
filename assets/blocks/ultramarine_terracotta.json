@@ -1,9 +1,7 @@
 {
   "id": "ultramarine_terracotta",
   "lang": "block.ultramarine_terracotta",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "cube",
   "hardness": 1.25,
   "tool": "pickaxe",

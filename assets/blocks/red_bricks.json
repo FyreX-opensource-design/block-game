@@ -1,9 +1,7 @@
 {
   "id": "red_bricks",
   "lang": "block.red_bricks",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "cube",
   "hardness": 2.0,
   "tool": "pickaxe",

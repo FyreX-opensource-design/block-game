@@ -1,7 +1,7 @@
 {
   "id": "jungle_crafting_table",
   "lang": "block.jungle_crafting_table",
-  "tab": "building",
+  "tab": "machines",
   "model": "block",
   "block": "jungle_crafting_table",
   "max_stack": 64,

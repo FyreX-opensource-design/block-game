@@ -393,6 +393,262 @@ def calculate_sub_cell_placement(
     return cell_x, cell_y, cell_z, sub
 
 
+def sub_cell_from_world(world, x: int, y: int, z: int, keep_full_bottom: bool = False) -> Optional[SubCell]:
+    """Copy an existing sub-cell, or convert a single slab in this cell into one.
+
+    Returns None when the cell is occupied by something that cannot share octants
+    (a full block, torch, old-format offset block, etc.).
+
+    ``keep_full_bottom`` turns a full cube into a bottom-half sub-cell of the same
+    material so a Y-offset block can occupy the top half.
+    """
+    from server.blocks import (
+        AIR,
+        BLOCKS,
+        SUB_CELL_BLOCK,
+        get_slab_info,
+        get_vertical_slab_info,
+        is_offset_block,
+        is_offset_torch,
+        is_sub_cell,
+        is_torch,
+    )
+
+    existing = world.get_sub_cell(x, y, z)
+    if existing is not None:
+        return existing.copy()
+    blk = world.get_block(x, y, z)
+    if blk in ("", AIR, None):
+        return SubCell()
+    if blk == SUB_CELL_BLOCK or is_sub_cell(blk):
+        return SubCell()
+    if is_offset_block(blk) or is_offset_torch(blk) or is_torch(blk):
+        return None
+    slab = get_slab_info(blk)
+    if slab is not None and not slab["double"]:
+        return SubCell.from_horizontal_slab(slab["base_id"], slab["half"])
+    vslab = get_vertical_slab_info(blk)
+    if vslab is not None:
+        return SubCell.from_vertical_slab(vslab["base_id"], vslab["facing"])
+    if keep_full_bottom:
+        b = BLOCKS.get(blk)
+        if b is not None and getattr(b, "full_cube", False):
+            return SubCell.from_horizontal_slab(blk, "bottom")
+    return None
+
+
+def y_half_empty(sub: SubCell, oy: int) -> bool:
+    return all(sub.get_octant(ox, oy, oz) == "" for ox in (0, 1) for oz in (0, 1))
+
+
+def y_half_material(sub: SubCell, oy: int) -> str:
+    mat = sub.get_octant(0, oy, 0)
+    if not mat:
+        return ""
+    if all(sub.get_octant(ox, oy, oz) == mat for ox in (0, 1) for oz in (0, 1)):
+        return mat
+    return ""
+
+
+def xz_offset_pair(world, x: int, y: int, z: int, sub: SubCell, octant=None):
+    """If this cell is one half of a full block straddling X or Z, return that pair.
+
+    Result is ``(axis, local_half, nx, ny, nz, neighbor_half, mat)`` where axis is
+    ``"x"`` or ``"z"`` and halves are 0 or 1. Otherwise None.
+
+    A cell filled entirely with one material (the seam between two XZ-offset
+    blocks) uses ``octant`` to pick which pair the click belongs to.
+    """
+    def _z_pair(oz, mat):
+        other = 0 if oz == 1 else 1
+        adj = world.get_sub_cell(x, y, z + (1 if oz == 1 else -1))
+        if adj is not None and all(adj.get_octant(cx, cy, other) == mat for cx in (0, 1) for cy in (0, 1)):
+            return ("z", oz, x, y, z + (1 if oz == 1 else -1), other, mat)
+        return None
+
+    def _x_pair(ox, mat):
+        other = 0 if ox == 1 else 1
+        adj = world.get_sub_cell(x + (1 if ox == 1 else -1), y, z)
+        if adj is not None and all(adj.get_octant(other, cy, cz) == mat for cy in (0, 1) for cz in (0, 1)):
+            return ("x", ox, x + (1 if ox == 1 else -1), y, z, other, mat)
+        return None
+
+    for oz in (0, 1):
+        mat = sub.get_octant(0, 0, oz)
+        other = 0 if oz == 1 else 1
+        if (
+            mat
+            and all(sub.get_octant(cx, cy, oz) == mat for cx in (0, 1) for cy in (0, 1))
+            and not all(sub.get_octant(cx, cy, other) == mat for cx in (0, 1) for cy in (0, 1))
+        ):
+            found = _z_pair(oz, mat)
+            if found is not None:
+                return found
+    for ox in (0, 1):
+        mat = sub.get_octant(ox, 0, 0)
+        other = 0 if ox == 1 else 1
+        if (
+            mat
+            and all(sub.get_octant(ox, cy, cz) == mat for cy in (0, 1) for cz in (0, 1))
+            and not all(sub.get_octant(other, cy, cz) == mat for cy in (0, 1) for cz in (0, 1))
+        ):
+            found = _x_pair(ox, mat)
+            if found is not None:
+                return found
+
+    if octant is not None and len(octant) == 3:
+        ox, oy, oz = octant
+        mat = sub.get_octant(ox, oy, oz)
+        if mat and all(sub.get_octant(cx, cy, cz) == mat for cx in (0, 1) for cy in (0, 1) for cz in (0, 1)):
+            found = _z_pair(oz, mat)
+            if found is not None:
+                return found
+            found = _x_pair(ox, mat)
+            if found is not None:
+                return found
+    return None
+
+
+def _fill_vertical_half(sub: SubCell, axis: str, half: int, mat: str) -> bool:
+    """Fill a vertical half (XZ-offset occupancy). False if any octant is occupied."""
+    if axis == "z":
+        needed = [(ox, oy, half) for ox in (0, 1) for oy in (0, 1)]
+    else:
+        needed = [(half, oy, oz) for oy in (0, 1) for oz in (0, 1)]
+    if any(sub.get_octant(ox, oy, oz) != "" for ox, oy, oz in needed):
+        return False
+    for ox, oy, oz in needed:
+        sub.set_octant(ox, oy, oz, mat)
+    return True
+
+
+def is_y_offset_pair(world, x: int, y: int, z: int, sub: SubCell, as_upper: bool) -> bool:
+    """True if this cell is one half of a full block straddling the Y axis."""
+    if as_upper:
+        mat = y_half_material(sub, 0)
+        if not mat:
+            return False
+        below = world.get_sub_cell(x, y - 1, z)
+        return below is not None and y_half_material(below, 1) == mat
+    mat = y_half_material(sub, 1)
+    if not mat:
+        return False
+    above = world.get_sub_cell(x, y + 1, z)
+    return above is not None and y_half_material(above, 0) == mat
+
+
+def sub_cell_has_half_offset_top(world, x: int, y: int, z: int) -> bool:
+    """True if this cell's solid top sits at y + 0.5 (bottom slab or uncapped Y-offset)."""
+    from server.blocks import has_half_offset_top
+
+    blk = world.get_block(x, y, z)
+    if has_half_offset_top(blk):
+        return True
+    sub = world.get_sub_cell(x, y, z)
+    if sub is None:
+        return False
+    return (not y_half_empty(sub, 0)) and y_half_empty(sub, 1)
+
+
+def calculate_vertical_offset_placement(
+    world,
+    hit: dict,
+    held_block_id: str,
+    player_yaw: float = 0.0,
+) -> Optional[List[Tuple[int, int, int, SubCell]]]:
+    """Place a full block so it straddles two cells on Y, sitting on a half-height top.
+
+    This is the Y-axis counterpart of ``calculate_horizontal_offset_placement``.
+    Returns a list of (x, y, z, sub_cell) tuples, or None.
+    """
+    from server.blocks import (
+        BLOCKS,
+        WORLD_HEIGHT,
+        get_offset_info,
+        get_slab_info,
+        get_vertical_slab_info,
+        is_offset_block,
+        is_torch,
+    )
+
+    held_slab = get_slab_info(held_block_id)
+    held_vslab = get_vertical_slab_info(held_block_id)
+    if held_slab or held_vslab or is_torch(held_block_id):
+        return None
+
+    held_blk = BLOCKS.get(held_block_id)
+    if held_blk is None:
+        return None
+    if is_offset_block(held_block_id) or get_offset_info(held_block_id) is not None:
+        return None
+    if not getattr(held_blk, "full_cube", False):
+        return None
+
+    hx, hy, hz = int(hit["x"]), int(hit["y"]), int(hit["z"])
+    nx, ny, nz = int(hit["nx"]), int(hit["ny"]), int(hit["nz"])
+    base_mat = held_block_id
+
+    lower_pos = None
+    if ny == 1:
+        if is_offset_block(world.get_block(hx, hy, hz)):
+            return None
+        target = sub_cell_from_world(world, hx, hy, hz)
+        if target is None:
+            return None
+        if y_half_empty(target, 1) and not y_half_empty(target, 0):
+            lower_pos = (hx, hy, hz)
+        elif is_y_offset_pair(world, hx, hy, hz, target, as_upper=False):
+            above = world.get_sub_cell(hx, hy + 1, hz)
+            if above is not None and y_half_empty(above, 1):
+                lower_pos = (hx, hy + 1, hz)
+    elif ny == 0 and (nx != 0 or nz != 0):
+        target = world.get_sub_cell(hx, hy, hz)
+        if target is None:
+            return None
+        octant = hit.get("octant")
+        oy_hit = octant[1] if octant is not None and len(octant) == 3 else None
+        if oy_hit is None:
+            local_y = hit.get("local_y")
+            if local_y is None and "hit_y" in hit:
+                local_y = float(hit["hit_y"]) - hy
+            if local_y is not None:
+                oy_hit = 1 if local_y >= 0.5 else 0
+        prefer_upper = oy_hit != 1
+        if prefer_upper and is_y_offset_pair(world, hx, hy, hz, target, as_upper=True):
+            lower_pos = (hx + nx, hy - 1, hz + nz)
+        elif is_y_offset_pair(world, hx, hy, hz, target, as_upper=False):
+            lower_pos = (hx + nx, hy, hz + nz)
+        elif is_y_offset_pair(world, hx, hy, hz, target, as_upper=True):
+            lower_pos = (hx + nx, hy - 1, hz + nz)
+
+    if lower_pos is None:
+        return None
+
+    lx, ly, lz = lower_pos
+    uy = ly + 1
+    if ly < 0 or uy >= WORLD_HEIGHT:
+        return None
+
+    sub_lower = sub_cell_from_world(world, lx, ly, lz, keep_full_bottom=True)
+    sub_upper = sub_cell_from_world(world, lx, uy, lz)
+    if sub_lower is None or sub_upper is None:
+        return None
+
+    octs_lower = [(ox, 1, oz) for ox in (0, 1) for oz in (0, 1)]
+    octs_upper = [(ox, 0, oz) for ox in (0, 1) for oz in (0, 1)]
+    if any(sub_lower.get_octant(ox, oy, oz) != "" for ox, oy, oz in octs_lower):
+        return None
+    if any(sub_upper.get_octant(ox, oy, oz) != "" for ox, oy, oz in octs_upper):
+        return None
+
+    for ox, oy, oz in octs_lower:
+        sub_lower.set_octant(ox, oy, oz, base_mat)
+    for ox, oy, oz in octs_upper:
+        sub_upper.set_octant(ox, oy, oz, base_mat)
+
+    return [(lx, ly, lz, sub_lower), (lx, uy, lz, sub_upper)]
+
+
 def calculate_horizontal_offset_placement(
     world,
     hit: dict,
@@ -408,6 +664,7 @@ def calculate_horizontal_offset_placement(
         FACING_NORMALS,
         OPPOSITE_FACING,
         SUB_CELL_BLOCK,
+        WORLD_HEIGHT,
         get_slab_info,
         get_vertical_slab_info,
         is_slab,
@@ -471,6 +728,49 @@ def calculate_horizontal_offset_placement(
                 sub2.set_octant(ox, oy, oz, base_mat)
 
             return [(hx, hy, hz, sub1), (cell2_pos[0], cell2_pos[1], cell2_pos[2], sub2)]
+
+    # 1b. Copy an existing XZ-offset full block onto the clicked face (top or long side)
+    if not held_slab and not held_vslab and target_is_sub:
+        sub = world.get_sub_cell(hx, hy, hz)
+        if sub is not None:
+            if is_y_offset_pair(world, hx, hy, hz, sub, as_upper=True) or is_y_offset_pair(
+                world, hx, hy, hz, sub, as_upper=False
+            ):
+                pair = None
+            else:
+                pair = xz_offset_pair(world, hx, hy, hz, sub, hit.get("octant"))
+            if pair is not None:
+                axis, local_half, nbx, nby, nbz, nb_half, _paired_mat = pair
+                dests = None
+                if ny != 0:
+                    dests = ((hx, hy + ny, hz, local_half), (nbx, nby + ny, nbz, nb_half))
+                elif axis == "z" and nx != 0:
+                    dests = ((hx + nx, hy, hz, local_half), (nbx + nx, nby, nbz, nb_half))
+                elif axis == "x" and nz != 0:
+                    dests = ((hx, hy, hz + nz, local_half), (nbx, nby, nbz + nz, nb_half))
+                octant = hit.get("octant")
+                if dests is not None and octant is not None and len(octant) == 3:
+                    if axis == "z" and octant[2] != local_half:
+                        dests = None
+                    elif axis == "x" and octant[0] != local_half:
+                        dests = None
+                if dests is not None:
+                    results = []
+                    writable = True
+                    for dx, dy, dz, half in dests:
+                        if dy < 0 or dy >= WORLD_HEIGHT:
+                            writable = False
+                            break
+                        dest_sub = sub_cell_from_world(world, dx, dy, dz)
+                        if dest_sub is None:
+                            writable = False
+                            break
+                        if not _fill_vertical_half(dest_sub, axis, half, base_mat):
+                            writable = False
+                            break
+                        results.append((dx, dy, dz, dest_sub))
+                    if writable and results:
+                        return results
 
     # 2. Full block placed against an exposed face of an already horizontally offset block
     if not held_slab and not held_vslab and target_is_sub:

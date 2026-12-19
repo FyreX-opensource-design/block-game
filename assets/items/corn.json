@@ -1,7 +1,7 @@
 {
   "id": "corn",
   "lang": "item.corn",
-  "tab": ["materials"],
+  "tab": "food",
   "model": "flat",
   "texture": "corn",
   "max_stack": 64,

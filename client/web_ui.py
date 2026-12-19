@@ -227,6 +227,12 @@ HTML_CONTENT = """<!DOCTYPE html>
     background: linear-gradient(to top, #ef4444, #f59e0b);
     transition: height 0.1s linear;
   }
+  .chest-grid {
+    display: grid;
+    gap: 6px;
+    margin-bottom: 14px;
+    justify-content: center;
+  }
   .cook-arrow-box {
     width: 36px;
     height: 18px;
@@ -801,6 +807,18 @@ HTML_CONTENT = """<!DOCTYPE html>
 
       topContent.appendChild(area);
 
+    } else if (containerType === 'chest' && state.chest) {
+      panelTitle.textContent = state.container_title || 'Chest';
+      const c = state.chest;
+      const cols = c.cols || 9;
+      const area = document.createElement('div');
+      area.className = 'chest-grid';
+      area.style.gridTemplateColumns = `repeat(${cols}, 54px)`;
+      (c.slots || []).forEach((stack, idx) => {
+        area.appendChild(createSlot(stack, `chest:${idx}`));
+      });
+      topContent.appendChild(area);
+
     } else if (containerType === 'stonecutter') {
       panelTitle.textContent = state.container_title || 'Stonecutter';
       const area = document.createElement('div');
@@ -1006,6 +1024,7 @@ class WebCompanion:
             catalyst_slots = list(getattr(inv, "container_catalysts", []))[:catalyst_count]
 
             furnace_data = None
+            chest_data = None
             if container_type == "furnace" and inv.furnace is not None:
                 f = inv.furnace
                 b_dur = f.burn_duration if f.burn_duration > 0 else 1.0
@@ -1021,6 +1040,15 @@ class WebCompanion:
                     "cook_duration": float(c_dur),
                     "cook_progress": float(max(0.0, min(1.0, f.cook_time / c_dur))),
                     "is_burning": f.burn_time > 0,
+                }
+            if container_type == "chest" and getattr(inv, "chest", None) is not None:
+                from server.chest import chest_grid_shape
+
+                ch = inv.chest
+                cols, _rows = chest_grid_shape(len(ch.slots))
+                chest_data = {
+                    "slots": [self._slot_to_dict(s) for s in ch.slots],
+                    "cols": cols,
                 }
 
             tabs = []
@@ -1049,6 +1077,7 @@ class WebCompanion:
                 "game_mode_screen": getattr(self.game, "mode", "play"),
                 "container_type": container_type,
                 "container_block": getattr(inv, "container_block", None),
+                "container_title": BLOCKS[getattr(inv, "container_block", None)].name if getattr(inv, "container_block", None) in BLOCKS else "",
                 "selected": getattr(self.game, "selected", 0),
                 "held": {
                     "id": held_id,
@@ -1065,6 +1094,7 @@ class WebCompanion:
                 "stonecutter_selected": int(getattr(inv, "stonecutter_selected", -1)),
                 "catalysts": [self._slot_to_dict(s) for s in catalyst_slots],
                 "furnace": furnace_data,
+                "chest": chest_data,
                 "creative_tabs": tabs,
                 "current_tab": inv.tab,
                 "creative_items": c_items,
@@ -1119,6 +1149,7 @@ class WebCompanion:
                     return jsonify(self._get_state_dict())
 
                 prev_slots = self.game._capture_furnace_slots() if hasattr(self.game, "_capture_furnace_slots") else None
+                prev_chest = self.game._capture_chest_slots() if hasattr(self.game, "_capture_chest_slots") else None
 
                 if action == "clear":
                     self.game.inventory.held = ""
@@ -1241,6 +1272,8 @@ class WebCompanion:
 
                 if hasattr(self.game, "_sync_furnace_changes") and prev_slots is not None:
                     self.game._sync_furnace_changes(prev_slots)
+                if hasattr(self.game, "_sync_chest_changes") and prev_chest is not None:
+                    self.game._sync_chest_changes(prev_chest)
 
             return jsonify(self._get_state_dict())
 

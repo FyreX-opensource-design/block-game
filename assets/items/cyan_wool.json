@@ -1,9 +1,7 @@
 {
   "id": "cyan_wool",
   "lang": "block.cyan_wool",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "cyan_wool",
   "max_stack": 64,

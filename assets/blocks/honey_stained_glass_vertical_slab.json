@@ -2,9 +2,7 @@
   "id": "honey_stained_glass_vertical_slab",
   "lang": "block.honey_stained_glass_vertical_slab",
   "type": "vertical_slab",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "vertical_slab",
   "render": "translucent",
   "solid": true,

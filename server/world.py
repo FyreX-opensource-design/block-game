@@ -533,6 +533,9 @@ class World:
         from server.mortar import MortarSystem
 
         self.mortars = MortarSystem(self)
+        from server.chest import ChestSystem
+
+        self.chests = ChestSystem(self)
         from server.snow import SnowSystem
 
         self.snow = SnowSystem(self)
@@ -1312,6 +1315,10 @@ class World:
             and getattr(self, "mortars", None) is not None
         ):
             self.mortars.break_at(x, y, z, spawn=bool(simulate))
+        from server.chest import is_chest_block
+
+        if old_block is not None and is_chest_block(old_block) and getattr(self, "chests", None) is not None:
+            self.chests.break_at(x, y, z, spawn=bool(simulate))
         if simulate and old_block and getattr(old_block, "fluid_breakable", False):
             from server.fluid import is_fluid, is_water
 
@@ -1374,6 +1381,8 @@ class World:
         is_furnace = block_id == "furnace" or (block_id in BLOCKS and (getattr(BLOCKS[block_id], "base_id", "") == "furnace" or getattr(BLOCKS[block_id], "station", None) == "furnace"))
         if is_furnace:
             self.get_or_create_furnace(x, y, z)
+        if is_chest_block(block_id) and getattr(self, "chests", None) is not None:
+            self.chests.get_or_create(x, y, z, block_id=block_id)
         if getattr(self, "fluid", None) is not None:
             self.fluid.schedule(x, y, z)
         if getattr(self, "leaf_decay", None) is not None and old_block:
@@ -1900,6 +1909,8 @@ class World:
             self.pit_kilns.save()
         if getattr(self, "mortars", None) is not None:
             self.mortars.save()
+        if getattr(self, "chests", None) is not None:
+            self.chests.save()
 
     def commit_chunk(self, chunk):
         if chunk is None:
@@ -3368,6 +3379,33 @@ class World:
                                                     for cz in (0, 1):
                                                         processed_indices.add(cy * 4 + cz * 2 + sox)
 
+                                # Check vertical offset blocks (Y axis) before treating a
+                                # same-material cell as a grid-aligned full cube. Stacked
+                                # cobble offsets fill all 8 octants but still straddle y+0.5.
+                                for soy in (0, 1):
+                                    mat0 = sub.get_octant(0, soy, 0)
+                                    if mat0 and all(sub.get_octant(cx, soy, cz) == mat0 for cx in (0, 1) for cz in (0, 1)):
+                                        if all(soy * 4 + cz * 2 + cx not in processed_indices for cx in (0, 1) for cz in (0, 1)):
+                                            adj_y = y + (1 if soy == 1 else -1)
+                                            adj_sub = self.get_sub_cell(x, adj_y, z)
+                                            target_oy = 0 if soy == 1 else 1
+                                            if adj_sub is not None and all(
+                                                adj_sub.get_octant(cx, target_oy, cz) == mat0 for cx in (0, 1) for cz in (0, 1)
+                                            ):
+                                                by0 = float(y) + (0.5 if soy == 1 else -0.5)
+                                                boxes.append(
+                                                    (
+                                                        x,
+                                                        y,
+                                                        z,
+                                                        f"sub_offy_{soy}",
+                                                        (float(x), by0, float(z), float(x + 1), by0 + 1.0, float(z + 1)),
+                                                    )
+                                                )
+                                                for cx in (0, 1):
+                                                    for cz in (0, 1):
+                                                        processed_indices.add(soy * 4 + cz * 2 + cx)
+
                                 # Check if cell is completely full of a single material and not paired
                                 if len(processed_indices) == 0 and all(sub.octants[i] == sub.octants[0] and sub.octants[i] != "" for i in range(8)):
                                     boxes.append(
@@ -3819,7 +3857,7 @@ class World:
                                     oz = int(pts[2])
                                 elif "offx" in pts[1] or "vslabx" in pts[1]:
                                     ox = int(pts[2])
-                                elif "slaby" in pts[1]:
+                                elif "offy" in pts[1] or "slaby" in pts[1]:
                                     oy = int(pts[2])
                                 hit_info["octant"] = (ox, oy, oz)
                             else:

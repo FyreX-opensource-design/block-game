@@ -769,6 +769,30 @@ class Game(pyglet.window.Window):
                         and (self.inventory.furnace.x, self.inventory.furnace.y, self.inventory.furnace.z) == (fx, fy, fz)
                     ):
                         self.inventory.furnace = furnace
+            elif p_type == "chest_sync":
+                c_data = pkt.get("chest")
+                if c_data and self.world is not None:
+                    from server.chest import Chest
+                    from server.stacks import normalize_stack
+
+                    chests = getattr(self.world, "chests", None)
+                    if chests is not None:
+                        cx_ = int(c_data.get("x", 0))
+                        cy_ = int(c_data.get("y", 0))
+                        cz_ = int(c_data.get("z", 0))
+                        chest = chests.get_or_create(cx_, cy_, cz_, block_id=c_data.get("block_id"))
+                        if chest is not None:
+                            incoming = c_data.get("slots") or []
+                            chest.ensure_size(max(len(incoming), len(chest.slots)))
+                            for i, stack in enumerate(incoming):
+                                if i < len(chest.slots):
+                                    chest.slots[i] = normalize_stack(stack)
+                            if (
+                                getattr(self.inventory, "container_type", None) == "chest"
+                                and self.inventory.chest is not None
+                                and (self.inventory.chest.x, self.inventory.chest.y, self.inventory.chest.z) == (cx_, cy_, cz_)
+                            ):
+                                self.inventory.chest = chest
             elif p_type == "furnace_progress":
                 if self.world is not None:
                     fx = int(pkt.get("x", 0))
@@ -2294,15 +2318,17 @@ class Game(pyglet.window.Window):
             SUB_CELL_BLOCK,
             calculate_horizontal_offset_placement,
             calculate_sub_cell_placement,
+            calculate_vertical_offset_placement,
             is_sub_cell,
+            sub_cell_has_half_offset_top,
         )
 
         target_is_sub = target_block == SUB_CELL_BLOCK or is_sub_cell(target_block) or self.world.get_sub_cell(*target_pos) is not None
         adj_pos = (hit["x"] + hit["nx"], hit["y"] + hit["ny"], hit["z"] + hit["nz"])
         adj_is_sub = self.world.get_block(*adj_pos) == SUB_CELL_BLOCK or self.world.get_sub_cell(*adj_pos) is not None
 
-        # Check horizontal offset placement (e.g. full blocks against vertical slabs or sub-cells)
-        if not held_is_slab and held_v_info is None and not is_torch(held.block) and (target_v_info is not None or target_is_sub):
+        # Full-block offset placement into sub-cells (XZ against vertical slabs, Y on horizontal slabs)
+        if not held_is_slab and held_v_info is None and not is_torch(held.block):
             player_yaw = self.player.yaw if self.player is not None else 0.0
             placed_block_id = placement_block(
                 held.block,
@@ -2310,15 +2336,21 @@ class Game(pyglet.window.Window):
                 player_yaw,
                 hit.get("local_y"),
             )
-            horiz_res = calculate_horizontal_offset_placement(
-                self.world, hit, placed_block_id, player_yaw
-            )
-            if horiz_res is not None:
+            offset_res = None
+            if target_v_info is not None or target_is_sub:
+                offset_res = calculate_horizontal_offset_placement(
+                    self.world, hit, placed_block_id, player_yaw
+                )
+            if offset_res is None:
+                offset_res = calculate_vertical_offset_placement(
+                    self.world, hit, placed_block_id, player_yaw
+                )
+            if offset_res is not None:
                 if self.player is not None:
                     px, py, pz = self.player.pos
                     rad, hgt = self.player.radius, self.player.height
                     collision = False
-                    for cx, cy, cz, new_sub in horiz_res:
+                    for cx, cy, cz, new_sub in offset_res:
                         prev_sub = self.world.get_sub_cell(cx, cy, cz)
                         for ox in (0, 1):
                             for oy in (0, 1):
@@ -2348,7 +2380,7 @@ class Game(pyglet.window.Window):
                         return
 
                 changed = []
-                for cx, cy, cz, new_sub in horiz_res:
+                for cx, cy, cz, new_sub in offset_res:
                     if self.network_client is not None:
                         if new_sub.is_empty():
                             self.network_client.send_set_block(cx, cy, cz, AIR)
@@ -2356,7 +2388,11 @@ class Game(pyglet.window.Window):
                             self.network_client.send_set_block(cx, cy, cz, SUB_CELL_BLOCK, sub_cell=new_sub.to_dict())
                     self.world.set_sub_cell(cx, cy, cz, new_sub)
                     changed.append((cx, cy, cz))
-                self._upload_block_changes(changed)
+                if hasattr(self, "_upload_block_changes"):
+                    self._upload_block_changes(changed)
+                else:
+                    for cx, cy, cz in changed:
+                        self._upload_block_change(cx, cy, cz)
 
                 if self.gamemode == "survival":
                     cur_slot = self.hotbar[self.selected]
@@ -2671,9 +2707,11 @@ class Game(pyglet.window.Window):
         y = hit["y"] + hit["ny"]
         z = hit["z"] + hit["nz"]
         place_local_y = hit.get("local_y")
-        if held_is_slab and hit["ny"] == 0 and hit.get("slab_half") == "offset" and (place_local_y or 0.0) < 0.0:
-            y -= 1
-            place_local_y = (place_local_y or 0.0) + 1.0
+        if held_is_slab and hit["ny"] == 0 and (place_local_y or 0.0) < 0.0:
+            sh = hit.get("slab_half") or ""
+            if sh == "offset" or str(sh).startswith("sub_offy_"):
+                y -= 1
+                place_local_y = (place_local_y or 0.0) + 1.0
 
         adj_block = self.world.get_block(x, y, z)
         adj_slab_info = get_slab_info(adj_block)
@@ -3010,7 +3048,10 @@ class Game(pyglet.window.Window):
         )
         block_to_place = combine_vine(self.world.get_block(x, y, z), block_to_place)
 
-        if is_torch(block_to_place) and hit["ny"] == 1 and has_half_offset_top(target_block):
+        if is_torch(block_to_place) and hit["ny"] == 1 and (
+            has_half_offset_top(target_block)
+            or sub_cell_has_half_offset_top(self.world, hit["x"], hit["y"], hit["z"])
+        ):
             offset_torch_id = get_offset_torch(block_to_place)
             if offset_torch_id is not None:
                 block_to_place = offset_torch_id
@@ -4109,6 +4150,7 @@ class Game(pyglet.window.Window):
             gamemode=self.gamemode,
             container_type=self.inventory.container_type,
             furnace=self.inventory.furnace,
+            chest=self.inventory.chest,
         )
         hover = self.menu.hit_test(frame, *self._mouse)
         if hover != self.inventory.hover:
@@ -4124,6 +4166,7 @@ class Game(pyglet.window.Window):
                 gamemode=self.gamemode,
                 container_type=self.inventory.container_type,
                 furnace=self.inventory.furnace,
+                chest=self.inventory.chest,
             )
         return frame
 
@@ -4161,7 +4204,37 @@ class Game(pyglet.window.Window):
             if changed:
                 self.network_client.send_furnace_update_slots(f.x, f.y, f.z, changed)
 
-    def _set_inventory(self, opened, container_type="player", furnace_pos=None, container_block=None, catalyst_count=0):
+    def _capture_chest_slots(self):
+        if (
+            self.network_client is not None
+            and getattr(self.inventory, "container_type", None) == "chest"
+            and self.inventory.chest is not None
+        ):
+            from server.stacks import stack_count, stack_id
+
+            return [(stack_id(s), stack_count(s)) for s in self.inventory.chest.slots]
+        return None
+
+    def _sync_chest_changes(self, prev_slots):
+        if (
+            prev_slots is not None
+            and self.network_client is not None
+            and getattr(self.inventory, "container_type", None) == "chest"
+            and self.inventory.chest is not None
+        ):
+            from server.stacks import stack_count, stack_id
+
+            chest = self.inventory.chest
+            changed = {}
+            for i, stack in enumerate(chest.slots):
+                cur = (stack_id(stack), stack_count(stack))
+                prev = prev_slots[i] if i < len(prev_slots) else ("", 0)
+                if cur != prev:
+                    changed[str(i)] = stack
+            if changed:
+                self.network_client.send_chest_update_slots(chest.x, chest.y, chest.z, changed)
+
+    def _set_inventory(self, opened, container_type="player", furnace_pos=None, container_block=None, catalyst_count=0, chest_pos=None):
         if self.chat.open:
             self.chat.close_chat()
         if not opened:
@@ -4172,6 +4245,13 @@ class Game(pyglet.window.Window):
             ):
                 f = self.inventory.furnace
                 self.network_client.send_furnace_close(f.x, f.y, f.z)
+            if (
+                self.network_client is not None
+                and getattr(self.inventory, "container_type", None) == "chest"
+                and self.inventory.chest is not None
+            ):
+                c = self.inventory.chest
+                self.network_client.send_chest_close(c.x, c.y, c.z)
             player_pos = tuple(self.player.pos) if self.player and getattr(self.player, "pos", None) is not None else None
             self.inventory.dismiss_container(self.hotbar, self.storage, self.world, player_pos)
             self.inventory.dismiss_held(self.hotbar, self.storage, self.craft)
@@ -4192,6 +4272,13 @@ class Game(pyglet.window.Window):
                     self.network_client.send_furnace_open(furnace_pos[0], furnace_pos[1], furnace_pos[2])
             else:
                 self.inventory.furnace = None
+            if container_type == "chest" and chest_pos is not None and self.world is not None:
+                chests = getattr(self.world, "chests", None)
+                self.inventory.chest = chests.get_or_create(*chest_pos, block_id=container_block) if chests is not None else None
+                if self.network_client is not None:
+                    self.network_client.send_chest_open(chest_pos[0], chest_pos[1], chest_pos[2])
+            else:
+                self.inventory.chest = None
             self.mode = "inventory"
             self.set_exclusive_mouse(False)
             return
@@ -4548,6 +4635,12 @@ class Game(pyglet.window.Window):
                                 target_ox = 0 if ox == 1 else 1
                                 if adj_sub is not None and all(adj_sub.get_octant(target_ox, cy, cz) == mat for cy in (0, 1) for cz in (0, 1)):
                                     furnace_pos = min((hx, hy, hz), (adj_x, hy, hz))
+                            elif all(sub.get_octant(cx, oy, cz) == mat for cx in (0, 1) for cz in (0, 1)):
+                                adj_y = hy + (1 if oy == 1 else -1)
+                                adj_sub = self.world.get_sub_cell(hx, adj_y, hz)
+                                target_oy = 0 if oy == 1 else 1
+                                if adj_sub is not None and all(adj_sub.get_octant(cx, target_oy, cz) == mat for cx in (0, 1) for cz in (0, 1)):
+                                    furnace_pos = min((hx, hy, hz), (hx, adj_y, hz))
 
                 target_obj = BLOCKS.get(target_block)
                 station = getattr(target_obj, "station", None)
@@ -4571,6 +4664,16 @@ class Game(pyglet.window.Window):
                         return
                 if station == "furnace" or base == "furnace":
                     self._set_inventory(True, container_type="furnace", furnace_pos=furnace_pos, container_block=target_block)
+                    return
+                from server.chest import is_chest_block
+
+                if is_chest_block(target_obj) or is_chest_block(target_block):
+                    self._set_inventory(
+                        True,
+                        container_type="chest",
+                        chest_pos=(hit["x"], hit["y"], hit["z"]),
+                        container_block=target_block,
+                    )
                     return
 
         if self._handle_mortar(hit, modifiers):
@@ -5277,9 +5380,10 @@ class Game(pyglet.window.Window):
                 if action and action not in self.inventory.drag_slots:
                     if any(
                         action.startswith(prefix)
-                        for prefix in ("craft:", "table_craft:", "store:", "hotbar:", "furnace:input", "furnace:fuel")
+                        for prefix in ("craft:", "table_craft:", "store:", "hotbar:", "furnace:input", "furnace:fuel", "chest:")
                     ):
                         prev_slots = self._capture_furnace_slots()
+                        prev_chest = self._capture_chest_slots()
                         self.inventory.drag_slots.add(action)
                         self.inventory.apply(
                             action,
@@ -5292,6 +5396,7 @@ class Game(pyglet.window.Window):
                             furnace=self.inventory.furnace,
                         )
                         self._sync_furnace_changes(prev_slots)
+                        self._sync_chest_changes(prev_chest)
 
     def _look(self, dx, dy):
         if self.player is None:
@@ -5317,6 +5422,7 @@ class Game(pyglet.window.Window):
                 self.inventory.drag_button = "right"
                 self.inventory.drag_slots = {action} if action else set()
             prev_slots = self._capture_furnace_slots()
+            prev_chest = self._capture_chest_slots()
             picked = self.inventory.apply(
                 action,
                 button_name,
@@ -5331,6 +5437,7 @@ class Game(pyglet.window.Window):
             if picked is not None:
                 self.selected = picked
             self._sync_furnace_changes(prev_slots)
+            self._sync_chest_changes(prev_chest)
             return
         if button != mouse.LEFT:
             if self.mode == "play":

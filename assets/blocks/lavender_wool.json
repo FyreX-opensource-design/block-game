@@ -1,9 +1,7 @@
 {
   "id": "lavender_wool",
   "lang": "block.lavender_wool",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "cube",
   "hardness": 0.8,
   "tool": "shears",

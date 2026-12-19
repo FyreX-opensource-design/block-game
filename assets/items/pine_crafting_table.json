@@ -1,7 +1,7 @@
 {
   "id": "pine_crafting_table",
   "lang": "block.pine_crafting_table",
-  "tab": "building",
+  "tab": "machines",
   "model": "block",
   "block": "pine_crafting_table",
   "max_stack": 64,

@@ -1,7 +1,7 @@
 {
   "id": "pepper",
   "lang": "item.pepper",
-  "tab": ["materials"],
+  "tab": "food",
   "model": "flat",
   "texture": "pepper",
   "max_stack": 64,

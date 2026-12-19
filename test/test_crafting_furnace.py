@@ -492,6 +492,105 @@ class CraftingAndFurnaceTests(unittest.TestCase):
         dropped_items = {e.item: e.count for e in world.entities}
         self.assertEqual(dropped_items.get("raw_iron"), 2)
 
+    def test_oven_cooks_food_and_other_stations_do_not(self):
+        from server.blocks import ASSETS, BLOCKS
+        from server.images import read_png
+
+        oven = BLOCKS["oven"]
+        self.assertEqual(oven.station, "furnace")
+        self.assertEqual(oven.recipe_types, ("cooking",))
+        self.assertEqual(oven.cook_speed, 1.0)
+
+        self.assertEqual(smelt_match("raw_beef", recipe_types=("cooking",))[0], "cooked_beef")
+        self.assertEqual(smelt_match("raw_porkchop", recipe_types=("cooking",))[0], "cooked_porkchop")
+        self.assertEqual(smelt_match("raw_mutton", recipe_types=("cooking",))[0], "cooked_mutton")
+        self.assertEqual(smelt_match("wheat_flour", recipe_types=("cooking",))[0], "bread")
+        self.assertEqual(smelt_match("rice_flour", recipe_types=("cooking",))[0], "rice_bread")
+        self.assertIsNone(smelt_match("wheat_flour"))
+        self.assertIsNone(smelt_match("wheat_flour", recipe_types=("smelting",)))
+
+        self.assertIsNone(smelt_match("raw_beef"))
+        self.assertIsNone(smelt_match("raw_beef", recipe_types=("smelting",)))
+        self.assertIsNone(smelt_match("raw_beef", recipe_types=("kilning",)))
+        self.assertIsNone(smelt_match("raw_beef", recipe_types=("blasting",)))
+        self.assertIsNone(smelt_match("cobble", recipe_types=("cooking",)))
+        self.assertIsNone(smelt_match("raw_iron", recipe_types=("cooking",)))
+
+        cooker = Furnace(
+            input_stack=make_stack("raw_beef", 1),
+            fuel_stack=make_stack("planks", 1),
+            block_id="oven",
+            recipe_types=oven.recipe_types,
+        )
+        cooker.tick(10.0)
+        self.assertEqual(stack_id(cooker.output), "cooked_beef")
+        self.assertEqual(stack_count(cooker.output), 1)
+
+        loaf = Furnace(
+            input_stack=make_stack("wheat_flour", 1),
+            fuel_stack=make_stack("planks", 1),
+            block_id="oven",
+            recipe_types=oven.recipe_types,
+        )
+        loaf.tick(10.0)
+        self.assertEqual(stack_id(loaf.output), "bread")
+        self.assertEqual(stack_count(loaf.output), 1)
+
+        rice_loaf = Furnace(
+            input_stack=make_stack("rice_flour", 1),
+            fuel_stack=make_stack("planks", 1),
+            block_id="oven",
+            recipe_types=oven.recipe_types,
+        )
+        rice_loaf.tick(10.0)
+        self.assertEqual(stack_id(rice_loaf.output), "rice_bread")
+        self.assertEqual(ITEMS["bread"].food, 5)
+        self.assertEqual(ITEMS["rice_bread"].food, 5)
+        self.assertEqual(ITEMS["bread"].right, "eat")
+        self.assertEqual(ITEMS["rice_bread"].right, "eat")
+
+        grid = (
+            "bricks", "bricks", "bricks",
+            "bricks", "furnace", "bricks",
+            "terracotta", "terracotta", "terracotta",
+        )
+        res = craft_match(grid)
+        self.assertIsNotNone(res)
+        self.assertEqual(res[0], "oven")
+
+        stonework = craft_match(("stone_bricks", "stone_bricks", "cobble", "cobble"))
+        self.assertIsNotNone(stonework)
+        self.assertEqual(stonework[0], "stonework_table")
+
+        for name in (
+            "carpenters_table_top",
+            "carpenters_table_side",
+            "carpenters_table_front",
+            "stonework_table_top",
+            "stonework_table_side",
+            "kiln_front",
+            "kiln_side",
+            "kiln_top",
+            "blast_furnace_front",
+            "blast_furnace_side",
+            "blast_furnace_top",
+            "oven_front",
+            "oven_side",
+            "oven_top",
+            "wheat_flour",
+            "rice_flour",
+            "bread",
+            "rice_bread",
+        ):
+            image = read_png(ASSETS / "textures" / f"{name}.png")
+            self.assertEqual(tuple(image.shape), (16, 16, 4), name)
+
+        self.assertNotEqual(BLOCKS["carpenters_table"].face_uvs[2], BLOCKS["crafting_table"].face_uvs[2])
+        self.assertNotEqual(BLOCKS["kiln"].face_uvs[4], BLOCKS["furnace"].face_uvs[4])
+        self.assertNotEqual(BLOCKS["blast_furnace"].face_uvs[4], BLOCKS["furnace"].face_uvs[4])
+        self.assertNotEqual(BLOCKS["oven"].face_uvs[4], BLOCKS["furnace"].face_uvs[4])
+        self.assertNotEqual(BLOCKS["stonework_table"].face_uvs[2], BLOCKS["stone_bricks"].face_uvs[2])
+
 
 class _Blocks:
     def __init__(self):

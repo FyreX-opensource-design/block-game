@@ -1,9 +1,7 @@
 {
   "id": "raw_porkchop",
   "name": "Raw Porkchop",
-  "tab": [
-    "materials"
-  ],
+  "tab": "food",
   "model": "flat",
   "texture": "raw_porkchop",
   "max_stack": 64,

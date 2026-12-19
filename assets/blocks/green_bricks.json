@@ -1,9 +1,7 @@
 {
   "id": "green_bricks",
   "lang": "block.green_bricks",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "cube",
   "hardness": 2.0,
   "tool": "pickaxe",

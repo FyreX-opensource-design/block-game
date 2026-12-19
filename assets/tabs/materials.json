@@ -2,7 +2,7 @@
   "id": "materials",
   "lang": "tab.materials",
   "icon": "iron_ingot",
-  "order": 3,
+  "order": 6,
   "items": [
     "vertical_slab"
   ]

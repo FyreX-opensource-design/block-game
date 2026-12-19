@@ -1,9 +1,7 @@
 {
   "id": "raw_mutton",
   "lang": "item.raw_mutton",
-  "tab": [
-    "materials"
-  ],
+  "tab": "food",
   "model": "flat",
   "texture": "raw_mutton",
   "max_stack": 64,

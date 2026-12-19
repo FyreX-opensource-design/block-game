@@ -1,9 +1,7 @@
 {
   "id": "pink_wool",
   "lang": "block.pink_wool",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "pink_wool",
   "max_stack": 64,

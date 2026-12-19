@@ -1,9 +1,7 @@
 {
   "id": "ultramarine_stained_glass",
   "lang": "block.ultramarine_stained_glass",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "ultramarine_stained_glass",
   "max_stack": 64,

@@ -1,7 +1,10 @@
 {
   "id": "blackberry",
   "lang": "item.blackberry",
-  "tab": ["natural", "materials"],
+  "tab": [
+    "food",
+    "natural"
+  ],
   "model": "flat",
   "texture": "blackberry",
   "block": "blackberry_0",

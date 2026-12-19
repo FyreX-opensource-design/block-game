@@ -1,0 +1,16 @@
+{
+  "id": "redwood_chest",
+  "type": "crafting_shaped",
+  "pattern": [
+    "PPP",
+    "P P",
+    "PPP"
+  ],
+  "key": {
+    "P": "redwood_planks"
+  },
+  "result": {
+    "item": "redwood_chest",
+    "count": 1
+  }
+}

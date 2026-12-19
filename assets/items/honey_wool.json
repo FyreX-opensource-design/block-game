@@ -1,9 +1,7 @@
 {
   "id": "honey_wool",
   "lang": "block.honey_wool",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "honey_wool",
   "max_stack": 64,

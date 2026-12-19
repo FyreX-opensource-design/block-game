@@ -1,9 +1,7 @@
 {
   "id": "conifer_wool",
   "lang": "block.conifer_wool",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "conifer_wool",
   "max_stack": 64,

@@ -1,7 +1,7 @@
 {
   "id": "rice",
   "lang": "item.rice",
-  "tab": ["materials"],
+  "tab": "food",
   "model": "flat",
   "texture": "rice",
   "max_stack": 64,

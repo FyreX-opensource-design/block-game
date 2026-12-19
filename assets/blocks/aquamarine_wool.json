@@ -1,9 +1,7 @@
 {
   "id": "aquamarine_wool",
   "lang": "block.aquamarine_wool",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "cube",
   "hardness": 0.8,
   "tool": "shears",

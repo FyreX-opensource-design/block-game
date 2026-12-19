@@ -1,9 +1,7 @@
 {
   "id": "wine_stained_glass_slab",
   "lang": "block.wine_stained_glass_slab",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "wine_stained_glass_slab",
   "max_stack": 64,

@@ -2,7 +2,7 @@
   "id": "pine_crafting_table",
   "lang": "block.pine_crafting_table",
   "station": "crafting_table",
-  "tab": "building",
+  "tab": "machines",
   "model": "cube",
   "hardness": 2.5,
   "tool": "axe",

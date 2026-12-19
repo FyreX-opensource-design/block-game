@@ -2,8 +2,10 @@
   "id": "stonecutter",
   "lang": "block.stonecutter",
   "station": "stonecutter",
-  "recipe_types": ["stonecutter"],
-  "tab": "building",
+  "recipe_types": [
+    "stonecutter"
+  ],
+  "tab": "machines",
   "model": "orientable",
   "hardness": 2.5,
   "tool": "pickaxe",

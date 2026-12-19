@@ -1,9 +1,7 @@
 {
   "id": "persimmon_terracotta",
   "lang": "block.persimmon_terracotta",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "cube",
   "hardness": 1.25,
   "tool": "pickaxe",

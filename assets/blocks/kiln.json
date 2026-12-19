@@ -1,24 +1,23 @@
 {
-    "id": "kiln",
-    "lang": "block.kiln",
-    "station": "furnace",
-    "recipe_types": ["kilning"],
-    "cook_speed": 1.0,
-    "tab": "machines",
-    "model": "orientable",
-    "hardness": 3.5,
-    "tool": "pickaxe",
-    "mining_level": 1,
-    "loot_table": "blocks/kiln",
-    "properties": {
-      "rotation": "horizontal"
-    },
-    "textures": {
-      "top": "stone",
-      "bottom": "stone",
-      "side": "furnace_side",
-      "front": "furnace_front"
-    }
+  "id": "kiln",
+  "lang": "block.kiln",
+  "station": "furnace",
+  "recipe_types": ["kilning"],
+  "cook_speed": 1.0,
+  "tab": "machines",
+  "model": "orientable",
+  "hardness": 3.5,
+  "tool": "pickaxe",
+  "mining_level": 1,
+  "sound": "stone",
+  "loot_table": "blocks/kiln",
+  "properties": {
+    "rotation": "horizontal"
+  },
+  "textures": {
+    "top": "kiln_top",
+    "bottom": "kiln_top",
+    "side": "kiln_side",
+    "front": "kiln_front"
   }
-  
-  
+}

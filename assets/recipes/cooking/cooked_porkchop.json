@@ -1,6 +1,6 @@
 {
   "id": "cooked_porkchop",
-  "type": "smelting",
+  "type": "cooking",
   "ingredient": "raw_porkchop",
   "result": {
     "item": "cooked_porkchop",

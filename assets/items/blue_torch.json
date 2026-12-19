@@ -1,7 +1,7 @@
 {
   "id": "blue_torch",
   "lang": "block.blue_torch",
-  "tab": ["building", "tools"],
+  "tab": "colorful",
   "model": "flat",
   "block": "blue_torch",
   "texture": "blue_torch",
@@ -14,4 +14,3 @@
   "attack": 1,
   "food": 0
 }
-

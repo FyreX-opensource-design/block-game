@@ -1,7 +1,7 @@
 {
   "id": "kiln",
   "lang": "block.kiln",
-  "tab": "building",
+  "tab": "machines",
   "model": "block",
   "block": "kiln",
   "max_stack": 64,

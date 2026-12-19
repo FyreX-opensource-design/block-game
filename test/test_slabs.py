@@ -646,38 +646,66 @@ class TestSlabs(unittest.TestCase):
         self.assertEqual((game.target["x"], game.target["y"], game.target["z"]), (4, 80, 4))
         game._place_block()
 
-        # Should place "planks_offset" at (4, 81, 4), occupying [80.5, 81.5]
-        self.assertEqual(self.world.get_block(4, 81, 4), "planks_offset")
-        self.assertEqual(self.world.get_collision_boxes(4, 81, 4), [(4.0, 80.5, 4.0, 5.0, 81.5, 5.0)])
+        # Planks sit on the slab as a Y-offset sub-cell spanning [80.5, 81.5]
+        self.assertEqual(self.world.get_block(4, 80, 4), "sub_cell")
+        self.assertEqual(self.world.get_block(4, 81, 4), "sub_cell")
+        lower = self.world.get_sub_cell(4, 80, 4)
+        upper = self.world.get_sub_cell(4, 81, 4)
+        self.assertIsNotNone(lower)
+        self.assertIsNotNone(upper)
+        for ox in (0, 1):
+            for oz in (0, 1):
+                self.assertEqual(lower.get_octant(ox, 0, oz), "stone")
+                self.assertEqual(lower.get_octant(ox, 1, oz), "planks")
+                self.assertEqual(upper.get_octant(ox, 0, oz), "planks")
+                self.assertEqual(upper.get_octant(ox, 1, oz), "")
 
-        # 3. Place another full block "cobble" on top of the offset planks at (4, 81, 4)
+        hit_planks = self.world.raycast(4.5, 83.0, 4.5, 0, -1, 0, max_dist=5.0)
+        self.assertEqual((hit_planks["x"], hit_planks["y"], hit_planks["z"]), (4, 81, 4))
+        self.assertEqual(hit_planks["box"], (4.0, 80.5, 4.0, 5.0, 81.5, 5.0))
+        self.assertTrue(str(hit_planks["slab_half"]).startswith("sub_offy_"))
+
+        # 3. Place another full block "cobble" on top of the offset planks
         game.hotbar = [make_stack("cobble", 10)]
-        game.target = self.world.raycast(4.5, 83.0, 4.5, 0, -1, 0, max_dist=5.0)
-        self.assertEqual((game.target["x"], game.target["y"], game.target["z"]), (4, 81, 4))
-        self.assertEqual(game.target["box"], (4.0, 80.5, 4.0, 5.0, 81.5, 5.0))
+        game.target = hit_planks
         game._place_block()
 
-        # Should place "cobble_offset" at (4, 82, 4), occupying [81.5, 82.5]
-        self.assertEqual(self.world.get_block(4, 82, 4), "cobble_offset")
-        self.assertEqual(self.world.get_collision_boxes(4, 82, 4), [(4.0, 81.5, 4.0, 5.0, 82.5, 5.0)])
+        mid = self.world.get_sub_cell(4, 81, 4)
+        cobble_upper = self.world.get_sub_cell(4, 82, 4)
+        self.assertIsNotNone(mid)
+        self.assertIsNotNone(cobble_upper)
+        for ox in (0, 1):
+            for oz in (0, 1):
+                self.assertEqual(mid.get_octant(ox, 0, oz), "planks")
+                self.assertEqual(mid.get_octant(ox, 1, oz), "cobble")
+                self.assertEqual(cobble_upper.get_octant(ox, 0, oz), "cobble")
+                self.assertEqual(cobble_upper.get_octant(ox, 1, oz), "")
 
-        # 4. Place a slab "stone_slab" on top of the offset cobble at (4, 82, 4)
+        hit_cobble = self.world.raycast(4.5, 84.0, 4.5, 0, -1, 0, max_dist=5.0)
+        self.assertEqual((hit_cobble["x"], hit_cobble["y"], hit_cobble["z"]), (4, 82, 4))
+        self.assertEqual(hit_cobble["box"], (4.0, 81.5, 4.0, 5.0, 82.5, 5.0))
+
+        # 4. Place a slab "stone_slab" on top of the offset cobble to cap it
         game.hotbar = [make_stack("stone_slab", 10)]
-        game.target = self.world.raycast(4.5, 84.0, 4.5, 0, -1, 0, max_dist=5.0)
-        self.assertEqual((game.target["x"], game.target["y"], game.target["z"]), (4, 82, 4))
+        game.target = hit_cobble
         game._place_block()
 
-        # Should cap (4, 82, 4) into "cobble_offset_stone_slab", occupying [81.5, 83.0]
-        self.assertEqual(self.world.get_block(4, 82, 4), "cobble_offset_stone_slab")
-        self.assertEqual(self.world.get_collision_boxes(4, 82, 4), [(4.0, 81.5, 4.0, 5.0, 83.0, 5.0)])
+        capped = self.world.get_sub_cell(4, 82, 4)
+        self.assertIsNotNone(capped)
+        for ox in (0, 1):
+            for oz in (0, 1):
+                self.assertEqual(capped.get_octant(ox, 0, oz), "cobble")
+                self.assertEqual(capped.get_octant(ox, 1, oz), "stone")
+        self.assertIsNone(self.world.get_sub_cell(4, 83, 4))
+        self.assertIn(self.world.get_block(4, 83, 4), ("", AIR, None))
 
-        # 5. Place another full block "dirt" on top of the capped offset block at (4, 82, 4)
+        # 5. Place another full block "dirt" on top of the capped offset
         game.hotbar = [make_stack("dirt", 10)]
         game.target = self.world.raycast(4.5, 85.0, 4.5, 0, -1, 0, max_dist=5.0)
         self.assertEqual((game.target["x"], game.target["y"], game.target["z"]), (4, 82, 4))
         game._place_block()
 
-        # Since the offset stack was capped by a slab, the new full block is normal grid-aligned "dirt" at (4, 83, 4)!
+        # Cap filled the top half, so dirt is grid-aligned at (4, 83, 4)
         self.assertEqual(self.world.get_block(4, 83, 4), "dirt")
         self.assertEqual(self.world.get_collision_boxes(4, 83, 4), [(4.0, 83.0, 4.0, 5.0, 84.0, 5.0)])
 

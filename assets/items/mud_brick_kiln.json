@@ -1,7 +1,7 @@
 {
   "id": "mud_brick_kiln",
   "lang": "block.mud_brick_kiln",
-  "tab": "building",
+  "tab": "machines",
   "model": "block",
   "block": "mud_brick_kiln",
   "max_stack": 64,

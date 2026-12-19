@@ -2,8 +2,10 @@
   "id": "mortar_and_pestle",
   "lang": "block.mortar_and_pestle",
   "station": "mortar",
-  "recipe_types": ["grinding"],
-  "tab": "building",
+  "recipe_types": [
+    "grinding"
+  ],
+  "tab": "machines",
   "model": "mortar_and_pestle",
   "render": "cutout",
   "hardness": 2.0,

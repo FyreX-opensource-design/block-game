@@ -1,6 +1,6 @@
 {
   "id": "cooked_mutton",
-  "type": "smelting",
+  "type": "cooking",
   "ingredient": "raw_mutton",
   "result": {
     "item": "cooked_mutton",

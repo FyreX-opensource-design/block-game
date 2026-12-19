@@ -2,9 +2,7 @@
   "id": "brown_stained_glass_slab",
   "lang": "block.brown_stained_glass_slab",
   "type": "slab",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "slab",
   "render": "translucent",
   "solid": true,

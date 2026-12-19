@@ -20,6 +20,7 @@ from server.blocks import (
     uninstall,
 )
 from server.images import read_png
+from server.items import ITEMS, creative_items
 from server.stacks import stack_count, stack_id
 from server.mesh import build_chunk_mesh
 from server.world import Chunk, World
@@ -41,15 +42,68 @@ class AssetTests(unittest.TestCase):
         self.assertIn(0, alpha)
         self.assertIn(255, alpha)
         self.assertEqual(len(CREATIVE), len([b for b in BLOCKS.values() if not b.is_variant]))
-        self.assertEqual([tab.id for tab in TABS], ["building", "natural", "tools", "materials", "inventory"])
+        self.assertEqual(
+            [tab.id for tab in TABS],
+            ["building", "natural", "colorful", "machines", "tools", "food", "materials", "books", "inventory"],
+        )
         self.assertEqual(TABS[-1].screen, "player")
         self.assertEqual(BY_NAME["grass"].tabs, ("natural",))
         self.assertEqual(BY_NAME["stone"].tabs, ("building", "natural"))
         self.assertIn(BY_NAME["planks"].id, TAB_ITEMS["building"])
         self.assertNotIn(BY_NAME["leaves"].id, TAB_ITEMS["building"])
+        self.assertIn("red_wool", TAB_ITEMS["colorful"])
+        self.assertIn("crafting_table", TAB_ITEMS["machines"])
+        self.assertIn("chest", TAB_ITEMS["machines"])
+        self.assertIn("furnace", TAB_ITEMS["machines"])
         self.assertEqual(DEFAULT_HOTBAR, ("",) * HOTBAR_SLOTS)
         self.assertIsInstance(grass.id, str)
         self.assertNotEqual(grass.face_uvs[2], grass.face_uvs[0])
+
+    def test_creative_tabs_group_color_machines_food_and_books(self):
+        self.assertEqual(
+            [tab.id for tab in TABS],
+            ["building", "natural", "colorful", "machines", "tools", "food", "materials", "books", "inventory"],
+        )
+        self.assertIn("red_wool", creative_items("colorful"))
+        self.assertIn("blue_terracotta", creative_items("colorful"))
+        self.assertIn("red_stained_glass", creative_items("colorful"))
+        self.assertNotIn("red_wool", creative_items("building"))
+
+        for block_id in (
+            "crafting_table",
+            "furnace",
+            "kiln",
+            "oven",
+            "blast_furnace",
+            "stonecutter",
+            "carpenters_table",
+            "stonework_table",
+            "mortar_and_pestle",
+            "chest",
+            "oak_chest",
+        ):
+            self.assertIn(block_id, creative_items("machines"), block_id)
+            self.assertEqual(ITEMS[block_id].tabs, ("machines",))
+
+        self.assertIn("apple", creative_items("food"))
+        self.assertIn("bread", creative_items("food"))
+        self.assertIn("cooked_beef", creative_items("food"))
+        self.assertEqual(ITEMS["apple"].tabs, ("food",))
+        self.assertIn("food", ITEMS["blackberry"].tabs)
+        self.assertIn("natural", ITEMS["blackberry"].tabs)
+
+        for book_id in (
+            "farmers_journal",
+            "settlers_notes",
+            "furnace_handbook",
+            "workshop_tables",
+            "catalyst_notes",
+            "miners_manual",
+            "field_bestiary",
+        ):
+            self.assertIn(book_id, creative_items("books"), book_id)
+            self.assertEqual(ITEMS[book_id].tabs, ("books",))
+            self.assertEqual(ITEMS[book_id].book, book_id)
 
     def test_inline_model_is_accepted(self):
         elements = _load_model({"elements": [{"from": [0, 0, 0], "to": [16, 16, 16], "faces": {}}]})
@@ -167,8 +221,8 @@ class AssetTests(unittest.TestCase):
             self.assertEqual(str(ITEMS["raw_porkchop"].food), "3")
             self.assertEqual(ITEMS["raw_porkchop"].right, "eat")
 
-        self.assertEqual(smelt_match("raw_porkchop")[0], "cooked_porkchop")
-        self.assertEqual(smelt_match("raw_mutton")[0], "cooked_mutton")
+        self.assertEqual(smelt_match("raw_porkchop", recipe_types=("cooking",))[0], "cooked_porkchop")
+        self.assertEqual(smelt_match("raw_mutton", recipe_types=("cooking",))[0], "cooked_mutton")
 
         leaves = load_loot_table("blocks/leaves")
         apple_entries = [e for e in leaves["pools"][0]["entries"] if e.get("name") == "apple"]

@@ -1,7 +1,7 @@
 {
   "id": "crafting_table",
   "lang": "block.crafting_table",
-  "tab": "building",
+  "tab": "machines",
   "model": "cube",
   "hardness": 2.5,
   "tool": "axe",
