@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_large_andesite_brick_slab_large_andesite_brick_vertical_slab",
+  "type": "stonecutter",
+  "ingredient": "large_andesite_brick_slab",
+  "result": {
+    "item": "large_andesite_brick_vertical_slab",
+    "count": 1
+  }
+}

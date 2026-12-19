@@ -1,0 +1,16 @@
+{
+  "id": "sandstone_stairs",
+  "type": "stonework_table",
+  "pattern": [
+    "#  ",
+    "## ",
+    "###"
+  ],
+  "key": {
+    "#": "sandstone"
+  },
+  "result": {
+    "item": "sandstone_stairs",
+    "count": 4
+  }
+}

@@ -1,9 +1,7 @@
 {
   "id": "maroon_terracotta",
   "lang": "block.maroon_terracotta",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "maroon_terracotta",
   "max_stack": 64,

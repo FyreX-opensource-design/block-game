@@ -2,9 +2,7 @@
   "id": "cooked_beef",
   "name": "Cooked Beef",
   "lang": "item.cooked_beef",
-  "tab": [
-    "materials"
-  ],
+  "tab": "food",
   "model": "flat",
   "texture": "cooked_beef",
   "max_stack": 64,

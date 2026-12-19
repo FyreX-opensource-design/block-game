@@ -236,6 +236,113 @@ class TestWorldSubCell(unittest.TestCase):
         self.assertEqual(sub_v.get_octant(0, 1, 0), "stone")
         self.assertEqual(sub_v.get_octant(0, 0, 0), "cobble")  # North half on bottom
 
+    def test_vertical_offset_placement_on_horizontal_slab(self):
+        from server.sub_cell import calculate_sub_cell_placement, calculate_vertical_offset_placement
+
+        self.world.set_block(5, 80, 5, "stone_slab")
+        hit_top = {
+            "x": 5, "y": 80, "z": 5,
+            "nx": 0, "ny": 1, "nz": 0,
+            "hit_x": 5.5, "hit_y": 80.5, "hit_z": 5.5,
+        }
+        res = calculate_vertical_offset_placement(self.world, hit_top, "planks")
+        self.assertIsNotNone(res)
+        self.assertEqual(len(res), 2)
+        (c1x, c1y, c1z, sub1), (c2x, c2y, c2z, sub2) = res
+        self.assertEqual((c1x, c1y, c1z), (5, 80, 5))
+        self.assertEqual((c2x, c2y, c2z), (5, 81, 5))
+        self.assertEqual(sub1.get_octant(0, 0, 0), "stone")
+        self.assertEqual(sub1.get_octant(0, 1, 0), "planks")
+        self.assertEqual(sub2.get_octant(0, 0, 0), "planks")
+        self.assertEqual(sub2.get_octant(0, 1, 0), "")
+
+        self.world.set_sub_cell(c1x, c1y, c1z, sub1)
+        self.world.set_sub_cell(c2x, c2y, c2z, sub2)
+
+        hit_stack = {
+            "x": 5, "y": 81, "z": 5,
+            "nx": 0, "ny": 1, "nz": 0,
+            "hit_x": 5.5, "hit_y": 81.5, "hit_z": 5.5,
+        }
+        res2 = calculate_vertical_offset_placement(self.world, hit_stack, "cobble")
+        self.assertIsNotNone(res2)
+        (d1x, d1y, d1z, dsub1), (d2x, d2y, d2z, dsub2) = res2
+        self.assertEqual((d1x, d1y, d1z), (5, 81, 5))
+        self.assertEqual((d2x, d2y, d2z), (5, 82, 5))
+        self.assertEqual(dsub1.get_octant(0, 0, 0), "planks")
+        self.assertEqual(dsub1.get_octant(0, 1, 0), "cobble")
+        self.assertEqual(dsub2.get_octant(0, 0, 0), "cobble")
+        self.assertEqual(dsub2.get_octant(0, 1, 0), "")
+
+        self.world.set_sub_cell(d1x, d1y, d1z, dsub1)
+        self.world.set_sub_cell(d2x, d2y, d2z, dsub2)
+
+        hit_cap = {
+            "x": 5, "y": 82, "z": 5,
+            "nx": 0, "ny": 1, "nz": 0,
+            "hit_x": 5.5, "hit_y": 82.5, "hit_z": 5.5,
+            "octant": (0, 0, 0),
+        }
+        res_cap = calculate_sub_cell_placement(self.world, hit_cap, "stone_slab")
+        self.assertIsNotNone(res_cap)
+        cap_x, cap_y, cap_z, cap_sub = res_cap
+        self.assertEqual((cap_x, cap_y, cap_z), (5, 82, 5))
+        self.assertEqual(cap_sub.get_octant(0, 0, 0), "cobble")
+        self.assertEqual(cap_sub.get_octant(0, 1, 0), "stone")
+
+        hit_box = self.world.raycast(5.5, 84.0, 5.5, 0.0, -1.0, 0.0, 10.0)
+        self.assertIsNotNone(hit_box)
+        self.assertAlmostEqual(hit_box["box"][1], 81.5)
+        self.assertAlmostEqual(hit_box["box"][4], 82.5)
+
+        hit_side = {
+            "x": 5, "y": 81, "z": 5,
+            "nx": 1, "ny": 0, "nz": 0,
+            "hit_x": 6.0, "hit_y": 81.25, "hit_z": 5.5,
+            "octant": (1, 0, 0),
+        }
+        res_side = calculate_vertical_offset_placement(self.world, hit_side, "dirt")
+        self.assertIsNotNone(res_side)
+        (s1x, s1y, s1z, ssub1), (s2x, s2y, s2z, ssub2) = res_side
+        self.assertEqual((s1x, s1y, s1z), (6, 80, 5))
+        self.assertEqual((s2x, s2y, s2z), (6, 81, 5))
+        self.assertEqual(ssub1.get_octant(0, 1, 0), "dirt")
+        self.assertEqual(ssub2.get_octant(0, 0, 0), "dirt")
+
+    def test_stacked_same_material_y_offset_keeps_offset_hitbox(self):
+        from server.sub_cell import SubCell
+
+        # Sandstone slab + two cobble Y-offsets. The middle cell is full cobble,
+        # but the visual blocks still straddle y+0.5.
+        lower = SubCell.from_horizontal_slab("sandstone", "bottom")
+        for ox in (0, 1):
+            for oz in (0, 1):
+                lower.set_octant(ox, 1, oz, "cobble")
+        mid = SubCell()
+        for ox in (0, 1):
+            for oz in (0, 1):
+                mid.set_octant(ox, 0, oz, "cobble")
+                mid.set_octant(ox, 1, oz, "cobble")
+        top = SubCell()
+        for ox in (0, 1):
+            for oz in (0, 1):
+                top.set_octant(ox, 0, oz, "cobble")
+        self.world.set_sub_cell(5, 80, 5, lower)
+        self.world.set_sub_cell(5, 81, 5, mid)
+        self.world.set_sub_cell(5, 82, 5, top)
+
+        # Side-hit the lower visual cobble [80.5, 81.5]
+        hit_low = self.world.raycast(8.0, 81.0, 5.5, -1.0, 0.0, 0.0, 10.0)
+        self.assertIsNotNone(hit_low)
+        self.assertEqual(hit_low["box"], (5.0, 80.5, 5.0, 6.0, 81.5, 6.0))
+        self.assertTrue(str(hit_low["slab_half"]).startswith("sub_offy_"))
+
+        # Side-hit the upper visual cobble [81.5, 82.5]
+        hit_high = self.world.raycast(8.0, 82.0, 5.5, -1.0, 0.0, 0.0, 10.0)
+        self.assertIsNotNone(hit_high)
+        self.assertEqual(hit_high["box"], (5.0, 81.5, 5.0, 6.0, 82.5, 6.0))
+        self.assertTrue(str(hit_high["slab_half"]).startswith("sub_offy_"))
+
     def test_horizontal_offset_placement_and_capping(self):
         from server.sub_cell import (
             calculate_horizontal_offset_placement,
@@ -311,6 +418,112 @@ class TestWorldSubCell(unittest.TestCase):
         self.assertEqual((cap_x, cap_y, cap_z), (5, 80, 7))
         self.assertEqual(cap_sub.get_octant(0, 0, 0), "dirt")
         self.assertEqual(cap_sub.get_octant(0, 0, 1), "cobble")  # Capped at z=8.0!
+
+    def test_xz_offset_top_and_side_inherit_offset(self):
+        from server.sub_cell import calculate_horizontal_offset_placement
+
+        self.world.set_block(5, 80, 5, "sandstone_vertical_slab_north")
+        hit_back = {
+            "x": 5, "y": 80, "z": 5,
+            "nx": 0, "ny": 0, "nz": 1,
+            "hit_x": 5.5, "hit_y": 80.5, "hit_z": 5.5,
+        }
+        res = calculate_horizontal_offset_placement(self.world, hit_back, "cobble")
+        self.assertIsNotNone(res)
+        for cx, cy, cz, sub in res:
+            self.world.set_sub_cell(cx, cy, cz, sub)
+
+        # Continue one more cobble so the row matches the photos (sandstone + two cobble).
+        hit_cont = {
+            "x": 5, "y": 80, "z": 6,
+            "nx": 0, "ny": 0, "nz": 1,
+            "hit_x": 5.5, "hit_y": 80.5, "hit_z": 6.5,
+            "octant": (0, 0, 0),
+        }
+        res_cont = calculate_horizontal_offset_placement(self.world, hit_cont, "cobble")
+        self.assertIsNotNone(res_cont)
+        for cx, cy, cz, sub in res_cont:
+            self.world.set_sub_cell(cx, cy, cz, sub)
+
+        # Top of the first cobble (cell z=6, cobble in oz=0) copies the XZ offset up.
+        hit_top = {
+            "x": 5, "y": 80, "z": 6,
+            "nx": 0, "ny": 1, "nz": 0,
+            "hit_x": 5.5, "hit_y": 81.0, "hit_z": 6.25,
+            "octant": (0, 1, 0),
+        }
+        res_top = calculate_horizontal_offset_placement(self.world, hit_top, "dirt")
+        self.assertIsNotNone(res_top)
+        cells_top = {(x, y, z): sub for x, y, z, sub in res_top}
+        self.assertIn((5, 81, 5), cells_top)
+        self.assertIn((5, 81, 6), cells_top)
+        self.assertEqual(cells_top[(5, 81, 5)].get_octant(0, 0, 1), "dirt")
+        self.assertEqual(cells_top[(5, 81, 6)].get_octant(0, 0, 0), "dirt")
+        self.assertEqual(cells_top[(5, 81, 6)].get_octant(0, 0, 1), "")
+
+        # Long side (east face) copies the same XZ offset into the next column.
+        hit_side = {
+            "x": 5, "y": 80, "z": 6,
+            "nx": 1, "ny": 0, "nz": 0,
+            "hit_x": 6.0, "hit_y": 80.5, "hit_z": 6.25,
+            "octant": (1, 0, 0),
+        }
+        res_side = calculate_horizontal_offset_placement(self.world, hit_side, "dirt")
+        self.assertIsNotNone(res_side)
+        cells_side = {(x, y, z): sub for x, y, z, sub in res_side}
+        self.assertIn((6, 80, 5), cells_side)
+        self.assertIn((6, 80, 6), cells_side)
+        self.assertEqual(cells_side[(6, 80, 5)].get_octant(0, 0, 1), "dirt")
+        self.assertEqual(cells_side[(6, 80, 6)].get_octant(0, 0, 0), "dirt")
+        self.assertEqual(cells_side[(6, 80, 6)].get_octant(0, 0, 1), "")
+
+    def test_y_offset_top_of_lower_cell_and_side_on_full_block(self):
+        from server.sub_cell import calculate_vertical_offset_placement
+
+        self.world.set_block(5, 80, 5, "stone_slab")
+        hit_top = {
+            "x": 5, "y": 80, "z": 5,
+            "nx": 0, "ny": 1, "nz": 0,
+            "hit_x": 5.5, "hit_y": 80.5, "hit_z": 5.5,
+        }
+        res = calculate_vertical_offset_placement(self.world, hit_top, "cobble")
+        self.assertIsNotNone(res)
+        for cx, cy, cz, sub in res:
+            self.world.set_sub_cell(cx, cy, cz, sub)
+
+        # Clicking the lower cell of the pair still stacks another Y-offset above.
+        hit_lower_top = {
+            "x": 5, "y": 80, "z": 5,
+            "nx": 0, "ny": 1, "nz": 0,
+            "hit_x": 5.5, "hit_y": 81.0, "hit_z": 5.5,
+            "octant": (0, 1, 0),
+        }
+        res_stack = calculate_vertical_offset_placement(self.world, hit_lower_top, "dirt")
+        self.assertIsNotNone(res_stack)
+        cells = {(x, y, z): sub for x, y, z, sub in res_stack}
+        self.assertIn((5, 81, 5), cells)
+        self.assertIn((5, 82, 5), cells)
+        self.assertEqual(cells[(5, 81, 5)].get_octant(0, 0, 0), "cobble")
+        self.assertEqual(cells[(5, 81, 5)].get_octant(0, 1, 0), "dirt")
+        self.assertEqual(cells[(5, 82, 5)].get_octant(0, 0, 0), "dirt")
+
+        # Side copy into a full cube keeps that cube's bottom half and Y-offsets the new block.
+        self.world.set_block(6, 80, 5, "dirt")
+        hit_side = {
+            "x": 5, "y": 81, "z": 5,
+            "nx": 1, "ny": 0, "nz": 0,
+            "hit_x": 6.0, "hit_y": 81.25, "hit_z": 5.5,
+            "octant": (1, 0, 0),
+        }
+        res_side = calculate_vertical_offset_placement(self.world, hit_side, "cobble")
+        self.assertIsNotNone(res_side)
+        side_cells = {(x, y, z): sub for x, y, z, sub in res_side}
+        self.assertIn((6, 80, 5), side_cells)
+        self.assertIn((6, 81, 5), side_cells)
+        self.assertEqual(side_cells[(6, 80, 5)].get_octant(0, 0, 0), "dirt")
+        self.assertEqual(side_cells[(6, 80, 5)].get_octant(0, 1, 0), "cobble")
+        self.assertEqual(side_cells[(6, 81, 5)].get_octant(0, 0, 0), "cobble")
+        self.assertEqual(side_cells[(6, 81, 5)].get_octant(0, 1, 0), "")
 
     def test_sub_cell_opacity_and_lighting(self):
         from server.blocks import BLOCKS

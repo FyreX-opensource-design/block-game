@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_cut_diamond_cut_diamond_wall",
+  "type": "stonecutter",
+  "ingredient": "cut_diamond",
+  "result": {
+    "item": "cut_diamond_wall",
+    "count": 1
+  }
+}

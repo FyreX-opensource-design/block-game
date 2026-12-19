@@ -1,0 +1,15 @@
+{
+  "id": "raspberry",
+  "lang": "item.raspberry",
+  "tab": [
+    "food",
+    "natural"
+  ],
+  "model": "flat",
+  "texture": "raspberry",
+  "block": "raspberry_0",
+  "max_stack": 64,
+  "left": "none",
+  "right": "place",
+  "food": 1
+}

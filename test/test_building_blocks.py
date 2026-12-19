@@ -5,12 +5,17 @@ import numpy as np
 from server.blocks import (
     BLOCKS,
     CREATIVE,
+    FACE_INDEX,
+    block_face_ctm_uvs,
+    block_palette_index,
+    block_uses_ctm,
+    build_palette_ctm,
     get_block_ctm_uv,
     is_glass,
 )
 from server.items import ITEMS
 from server.lighting import get_block_opacity
-from server.mesh import _get_glass_face_ctm_mask, build_chunk_mesh
+from server.mesh import _get_glass_face_ctm_mask, build_chunk_mesh, get_block_face_ctm_mask
 from server.recipes import RECIPES, craft_match, smelt_match
 from server.tags import has_block_tag, has_item_tag
 from server.world import Chunk, World
@@ -706,3 +711,80 @@ class SlabsStairsWallsTests(unittest.TestCase):
             uv = get_block_ctm_uv(b, 0)
             self.assertNotEqual(uv, clear_glass_uv, f"{b.id} returned clear glass UV")
             self.assertEqual(uv, yellow_base_uv, f"{b.id} did not preserve yellow stained glass CTM")
+
+
+class FaceCtmTests(unittest.TestCase):
+    def test_shared_ctm_still_covers_every_face_and_each_variant(self):
+        granite = BLOCKS["smooth_granite"]
+        self.assertTrue(block_uses_ctm(granite))
+        self.assertEqual(len(granite.palette_ctm_face_uvs), 5)
+        for palette in range(5):
+            shared = granite.palette_ctm_uvs[palette]
+            self.assertEqual(len(shared), 16)
+            for face in range(6):
+                self.assertEqual(block_face_ctm_uvs(granite, palette, face), shared)
+            self.assertNotEqual(granite.palette_ctm_uvs[0][3], granite.palette_ctm_uvs[palette][3]) if palette else None
+
+    def test_a_face_can_keep_its_own_tiles_or_stay_plain(self):
+        names = [f"tile_{index}" for index in range(20)]
+        rects = {name: (index, 0, index + 1, 16) for index, name in enumerate(names)}
+        mapping = {"top": names[0], "side": names[1], "bottom": names[2]}
+        for mask in range(16):
+            mapping[f"ctm_top_{mask}"] = names[3]
+            mapping[f"ctm_side_{mask}"] = names[4]
+        shared, _shared_rects, faces, face_rects = build_palette_ctm(mapping, rects, None)
+        self.assertTrue(all(uv is None for uv in shared))
+        self.assertIsNotNone(faces[FACE_INDEX["up"]])
+        self.assertIsNotNone(faces[FACE_INDEX["north"]])
+        self.assertIsNone(faces[FACE_INDEX["down"]])
+        self.assertEqual(faces[FACE_INDEX["north"]], faces[FACE_INDEX["east"]])
+        self.assertNotEqual(faces[FACE_INDEX["up"]][0], faces[FACE_INDEX["north"]][0])
+        self.assertIn((FACE_INDEX["up"], 0), face_rects)
+        self.assertNotIn((FACE_INDEX["down"], 0), face_rects)
+
+        variant = dict(mapping)
+        variant["ctm_top_0"] = names[5]
+        _shared, _rects, variant_faces, _face_rects = build_palette_ctm(variant, rects, None)
+        self.assertNotEqual(variant_faces[FACE_INDEX["up"]][0], faces[FACE_INDEX["up"]][0])
+        self.assertEqual(variant_faces[FACE_INDEX["north"]], faces[FACE_INDEX["north"]])
+
+        limited, _limited_rects, limited_faces, _limited_face_rects = build_palette_ctm(
+            {**{f"ctm_{mask}": names[6] for mask in range(16)}, "top": names[0], "bottom": names[2], "side": names[1]},
+            rects,
+            {FACE_INDEX["up"]},
+        )
+        self.assertIsNotNone(limited_faces[FACE_INDEX["up"]])
+        self.assertIsNone(limited_faces[FACE_INDEX["north"]])
+        self.assertIsNone(limited_faces[FACE_INDEX["down"]])
+        self.assertTrue(any(uv is not None for uv in limited))
+
+    def test_a_disabled_face_uses_its_plain_texture_in_the_mesh(self):
+        block = BLOCKS["smooth_granite"]
+        saved = block.palette_ctm_face_uvs
+        faces = []
+        for palette in saved:
+            row = list(palette)
+            row[FACE_INDEX["down"]] = None
+            faces.append(tuple(row))
+        block.palette_ctm_face_uvs = tuple(faces)
+        try:
+            world = World(seed=1, caves=[])
+            world.load_chunk(0, 0, 0)
+            world.chunks[(0, 0, 0)].data.fill(0)
+            world.set_block(5, 5, 5, "smooth_granite")
+            world.set_block(6, 5, 5, "smooth_granite")
+            mesh = build_chunk_mesh(world, 0, 0, 0)
+            palette = block_palette_index(5, 5, 5, world.seed, len(block.palette_face_uvs))
+            plain = np.asarray(block.palette_face_uvs[palette][FACE_INDEX["down"]], dtype=np.float32)
+            mask = get_block_face_ctm_mask(world, 5, 5, 5, FACE_INDEX["up"], block)
+            connected = np.asarray(block.palette_ctm_uvs[palette][mask], dtype=np.float32)
+            verts = mesh.vertices
+            down = verts[(np.abs(verts[:, 4] + 1) < 1e-4) & (np.abs(verts[:, 1] - 5) < 1e-4) & (verts[:, 0] >= 5) & (verts[:, 0] <= 6)]
+            up = verts[(np.abs(verts[:, 4] - 1) < 1e-4) & (np.abs(verts[:, 1] - 6) < 1e-4) & (verts[:, 0] >= 5) & (verts[:, 0] <= 6) & (verts[:, 2] >= 5) & (verts[:, 2] <= 6)]
+            self.assertGreater(len(down), 0)
+            self.assertGreater(len(up), 0)
+            self.assertTrue(np.allclose(down[0, 6:8], plain[0]))
+            self.assertTrue(np.allclose(up[0, 6:8], connected[0]))
+            self.assertFalse(np.allclose(plain[0], connected[0]))
+        finally:
+            block.palette_ctm_face_uvs = saved

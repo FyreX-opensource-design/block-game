@@ -1,9 +1,7 @@
 {
   "id": "honey_bricks",
   "lang": "block.honey_bricks",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "cube",
   "hardness": 2.0,
   "tool": "pickaxe",

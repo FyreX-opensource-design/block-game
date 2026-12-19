@@ -1,9 +1,7 @@
 {
   "id": "honey_bricks",
   "lang": "block.honey_bricks",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "honey_bricks",
   "max_stack": 64,

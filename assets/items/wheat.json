@@ -1,9 +1,7 @@
 {
   "id": "wheat",
   "lang": "item.wheat",
-  "tab": [
-    "materials"
-  ],
+  "tab": "food",
   "model": "flat",
   "texture": "wheat",
   "max_stack": 64,

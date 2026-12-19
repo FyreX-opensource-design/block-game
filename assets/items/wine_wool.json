@@ -1,9 +1,7 @@
 {
   "id": "wine_wool",
   "lang": "block.wine_wool",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "wine_wool",
   "max_stack": 64,

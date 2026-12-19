@@ -1,0 +1,16 @@
+{
+  "id": "cobble_stairs",
+  "type": "stonework_table",
+  "pattern": [
+    "#  ",
+    "## ",
+    "###"
+  ],
+  "key": {
+    "#": "cobble"
+  },
+  "result": {
+    "item": "cobble_stairs",
+    "count": 4
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "id": "farmers_journal",
+  "type": "crafting_shapeless",
+  "ingredients": [
+    "cow_leather"
+  ],
+  "result": {
+    "item": "farmers_journal",
+    "count": 1
+  }
+}

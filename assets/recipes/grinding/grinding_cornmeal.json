@@ -1,0 +1,9 @@
+{
+  "id": "grinding_cornmeal",
+  "type": "grinding",
+  "ingredient": "corn",
+  "result": {
+    "item": "cornmeal",
+    "count": 1
+  }
+}

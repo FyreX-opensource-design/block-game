@@ -1,0 +1,14 @@
+{
+  "id": "limestone_slab",
+  "type": "stonework_table",
+  "pattern": [
+    "###"
+  ],
+  "key": {
+    "#": "limestone"
+  },
+  "result": {
+    "item": "limestone_slab",
+    "count": 6
+  }
+}

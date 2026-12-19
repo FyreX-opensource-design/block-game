@@ -1,0 +1,9 @@
+{
+  "id": "grinding_cocoapowder",
+  "type": "grinding",
+  "ingredient": "cocoa_beans",
+  "result": {
+    "item": "cocoa_powder",
+    "count": 1
+  }
+}

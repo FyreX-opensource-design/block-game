@@ -1,9 +1,7 @@
 {
   "id": "magenta_bricks",
   "lang": "block.magenta_bricks",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "magenta_bricks",
   "max_stack": 64,

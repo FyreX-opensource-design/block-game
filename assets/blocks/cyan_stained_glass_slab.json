@@ -2,9 +2,7 @@
   "id": "cyan_stained_glass_slab",
   "lang": "block.cyan_stained_glass_slab",
   "type": "slab",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "slab",
   "render": "translucent",
   "solid": true,

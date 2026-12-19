@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_stone_chiseled_stone_brick_wall",
+  "type": "stonecutter",
+  "ingredient": "stone",
+  "result": {
+    "item": "chiseled_stone_brick_wall",
+    "count": 1
+  }
+}

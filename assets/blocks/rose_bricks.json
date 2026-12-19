@@ -1,9 +1,7 @@
 {
   "id": "rose_bricks",
   "lang": "block.rose_bricks",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "cube",
   "hardness": 2.0,
   "tool": "pickaxe",

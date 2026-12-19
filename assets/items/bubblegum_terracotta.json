@@ -1,9 +1,7 @@
 {
   "id": "bubblegum_terracotta",
   "lang": "block.bubblegum_terracotta",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "bubblegum_terracotta",
   "max_stack": 64,

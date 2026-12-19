@@ -1,0 +1,18 @@
+{
+  "id": "flint_axe",
+  "type": "crafting_shaped",
+  "pattern": [
+    "FF",
+    "FX",
+    " S"
+  ],
+  "key": {
+    "F": "knapped_flint",
+    "X": "plant_fiber",
+    "S": "stick"
+  },
+  "result": {
+    "item": "flint_axe",
+    "count": 1
+  }
+}

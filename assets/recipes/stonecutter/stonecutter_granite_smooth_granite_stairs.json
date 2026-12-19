@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_granite_smooth_granite_stairs",
+  "type": "stonecutter",
+  "ingredient": "granite",
+  "result": {
+    "item": "smooth_granite_stairs",
+    "count": 1
+  }
+}

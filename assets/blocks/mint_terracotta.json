@@ -1,9 +1,7 @@
 {
   "id": "mint_terracotta",
   "lang": "block.mint_terracotta",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "cube",
   "hardness": 1.25,
   "tool": "pickaxe",

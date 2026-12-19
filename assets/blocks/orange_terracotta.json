@@ -1,9 +1,7 @@
 {
   "id": "orange_terracotta",
   "lang": "block.orange_terracotta",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "cube",
   "hardness": 1.25,
   "tool": "pickaxe",

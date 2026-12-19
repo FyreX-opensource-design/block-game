@@ -10,7 +10,7 @@ from server.world import World, tree_at, tree_blocks
 
 class SpruceAndRedwoodTests(unittest.TestCase):
     def test_wood_sets_craft_and_burn(self):
-        for wood in ("spruce", "redwood"):
+        for wood in ("spruce", "redwood", "jungle"):
             for block_id in (
                 f"{wood}_log",
                 f"{wood}_wood",

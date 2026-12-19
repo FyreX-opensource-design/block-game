@@ -1,0 +1,14 @@
+{
+  "id": "workshop_tables",
+  "name": "Workshop Tables",
+  "lang": "item.workshop_tables",
+  "tab": [
+    "books"
+  ],
+  "model": "flat",
+  "texture": "workshop_tables",
+  "max_stack": 16,
+  "left": "none",
+  "right": "use",
+  "book": "workshop_tables"
+}

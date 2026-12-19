@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_smooth_diorite_large_diorite_brick_wall",
+  "type": "stonecutter",
+  "ingredient": "smooth_diorite",
+  "result": {
+    "item": "large_diorite_brick_wall",
+    "count": 1
+  }
+}

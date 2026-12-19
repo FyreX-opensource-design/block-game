@@ -1,9 +1,7 @@
 {
   "id": "mint_terracotta",
   "lang": "block.mint_terracotta",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "mint_terracotta",
   "max_stack": 64,

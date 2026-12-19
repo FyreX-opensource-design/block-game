@@ -1,9 +1,7 @@
 {
   "id": "bubblegum_wool",
   "lang": "block.bubblegum_wool",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "bubblegum_wool",
   "max_stack": 64,

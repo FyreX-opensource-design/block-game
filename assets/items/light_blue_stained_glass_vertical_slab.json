@@ -1,9 +1,7 @@
 {
   "id": "light_blue_stained_glass_vertical_slab",
   "lang": "block.light_blue_stained_glass_vertical_slab",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "light_blue_stained_glass_vertical_slab",
   "max_stack": 64,

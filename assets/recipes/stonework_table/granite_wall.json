@@ -1,0 +1,15 @@
+{
+  "id": "granite_wall",
+  "type": "stonework_table",
+  "pattern": [
+    "###",
+    "###"
+  ],
+  "key": {
+    "#": "granite"
+  },
+  "result": {
+    "item": "granite_wall",
+    "count": 6
+  }
+}

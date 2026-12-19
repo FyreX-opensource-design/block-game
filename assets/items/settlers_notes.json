@@ -1,0 +1,14 @@
+{
+  "id": "settlers_notes",
+  "name": "Settler's Notes",
+  "lang": "item.settlers_notes",
+  "tab": [
+    "books"
+  ],
+  "model": "flat",
+  "texture": "settlers_notes",
+  "max_stack": 16,
+  "left": "none",
+  "right": "use",
+  "book": "settlers_notes"
+}

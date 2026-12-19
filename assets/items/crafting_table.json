@@ -1,7 +1,7 @@
 {
   "id": "crafting_table",
   "lang": "block.crafting_table",
-  "tab": "building",
+  "tab": "machines",
   "model": "block",
   "block": "crafting_table",
   "max_stack": 64,
@@ -13,4 +13,3 @@
   "attack": 1,
   "food": 0
 }
-

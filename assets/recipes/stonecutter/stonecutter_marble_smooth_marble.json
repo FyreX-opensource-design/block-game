@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_marble_smooth_marble",
+  "type": "stonecutter",
+  "ingredient": "marble",
+  "result": {
+    "item": "smooth_marble",
+    "count": 1
+  }
+}

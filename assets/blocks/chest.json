@@ -1,0 +1,22 @@
+{
+  "id": "chest",
+  "lang": "block.chest",
+  "station": "chest",
+  "slots": 27,
+  "tab": "machines",
+  "model": "orientable",
+  "hardness": 2.5,
+  "tool": "pickaxe",
+  "mining_level": 1,
+  "sound": "wood",
+  "loot_table": "blocks/chest",
+  "properties": {
+    "rotation": "horizontal"
+  },
+  "textures": {
+    "top": "chest_top",
+    "bottom": "chest_top",
+    "side": "chest_side",
+    "front": "chest_front"
+  }
+}

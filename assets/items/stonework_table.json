@@ -1,7 +1,7 @@
 {
   "id": "stonework_table",
   "lang": "block.stonework_table",
-  "tab": "building",
+  "tab": "machines",
   "model": "block",
   "block": "stonework_table",
   "max_stack": 64,
@@ -13,4 +13,3 @@
   "attack": 1,
   "food": 0
 }
-

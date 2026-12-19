@@ -1,9 +1,7 @@
 {
   "id": "wine_bricks",
   "lang": "block.wine_bricks",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "wine_bricks",
   "max_stack": 64,

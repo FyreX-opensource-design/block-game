@@ -1,9 +1,7 @@
 {
   "id": "fluorescent_bricks",
   "lang": "block.fluorescent_bricks",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "fluorescent_bricks",
   "max_stack": 64,

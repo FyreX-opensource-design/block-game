@@ -1,0 +1,14 @@
+{
+  "id": "catalyst_notes",
+  "name": "Catalyst Notes",
+  "lang": "item.catalyst_notes",
+  "tab": [
+    "books"
+  ],
+  "model": "flat",
+  "texture": "catalyst_notes",
+  "max_stack": 16,
+  "left": "none",
+  "right": "use",
+  "book": "catalyst_notes"
+}

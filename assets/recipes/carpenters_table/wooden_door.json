@@ -1,0 +1,16 @@
+{
+  "id": "wooden_door",
+  "type": "carpenters_table",
+  "pattern": [
+    "##",
+    "##",
+    "##"
+  ],
+  "key": {
+    "#": "#planks"
+  },
+  "result": {
+    "item": "wooden_door",
+    "count": 3
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_smooth_granite_large_granite_brick_stairs",
+  "type": "stonecutter",
+  "ingredient": "smooth_granite",
+  "result": {
+    "item": "large_granite_brick_stairs",
+    "count": 1
+  }
+}

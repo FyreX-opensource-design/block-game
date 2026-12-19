@@ -1,9 +1,7 @@
 {
   "id": "mint_wool",
   "lang": "block.mint_wool",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "mint_wool",
   "max_stack": 64,

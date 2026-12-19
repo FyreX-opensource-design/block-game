@@ -1,0 +1,46 @@
+{
+  "id": "jungle",
+  "name": "Jungle",
+  "variant_of": "forest",
+  "priority": 3,
+  "temperature": [0.55, 1.0],
+  "touching": [
+    "forest",
+    "savanna",
+    "savanna_hills",
+    "plains",
+    "lowland_plains",
+    "beach",
+    "river",
+    "desert"
+  ],
+  "variant_noise": {
+    "scale": 0.0032,
+    "octaves": 2,
+    "seed_offset": 8800,
+    "offset": [-4.0, 7.5],
+    "threshold": 0.36,
+    "above": true
+  },
+  "surface": "grass",
+  "soil": "dirt",
+  "soil_depth": 4,
+  "scale": 0.006,
+  "octaves": 2,
+  "seed_offset": 90,
+  "ceiling": 0.6,
+  "min_size": 80,
+  "tree_chance": 0.02,
+  "height_offset": 1.0,
+  "height_scale": 1.0,
+  "cliff": false,
+  "transition": {
+    "blend": 0.08,
+    "curve": "smoothstep"
+  },
+  "trees": ["jungle", "jungle_canopy"],
+  "decorations": ["tall_grass", "fern", "double_tall_grass"],
+  "grass_color": "#2f8f3a",
+  "foliage_color": "#1c7a32",
+  "rainfall": 0.9
+}

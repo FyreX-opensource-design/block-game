@@ -1,0 +1,9 @@
+{
+  "id": "grinding_wheatflour",
+  "type": "grinding",
+  "ingredient": "wheat",
+  "result": {
+    "item": "wheat_flour",
+    "count": 1
+  }
+}

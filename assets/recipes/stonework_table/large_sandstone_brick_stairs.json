@@ -1,0 +1,16 @@
+{
+  "id": "large_sandstone_brick_stairs",
+  "type": "stonework_table",
+  "pattern": [
+    "#  ",
+    "## ",
+    "###"
+  ],
+  "key": {
+    "#": "large_sandstone_bricks"
+  },
+  "result": {
+    "item": "large_sandstone_brick_stairs",
+    "count": 4
+  }
+}

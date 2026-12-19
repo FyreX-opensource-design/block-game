@@ -1,0 +1,15 @@
+{
+  "id": "redwood_trapdoor",
+  "type": "carpenters_table",
+  "pattern": [
+    "###",
+    "###"
+  ],
+  "key": {
+    "#": "redwood_planks"
+  },
+  "result": {
+    "item": "redwood_trapdoor",
+    "count": 2
+  }
+}

@@ -1,9 +1,7 @@
 {
   "id": "lime_bricks",
   "lang": "block.lime_bricks",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "cube",
   "hardness": 2.0,
   "tool": "pickaxe",

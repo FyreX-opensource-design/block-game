@@ -48,28 +48,31 @@ class AcaciaAndDesertTests(unittest.TestCase):
         # 1 log -> 4 planks (in 2x2 grid)
         match = craft_match(["acacia_log", "", "", ""])
         self.assertIsNotNone(match)
-        result_id, count, _ = match
+        result_id, count = match[:2]
         self.assertEqual(result_id, "acacia_planks")
         self.assertEqual(count, 4)
 
         # 2x2 log -> 3 wood
         match = craft_match(["acacia_log", "acacia_log", "acacia_log", "acacia_log"])
         self.assertIsNotNone(match)
-        result_id, count, _ = match
+        result_id, count = match[:2]
         self.assertEqual(result_id, "acacia_wood")
         self.assertEqual(count, 3)
 
         # 3 horizontal planks -> 6 slab (in 3x3 grid)
-        match = craft_match(["acacia_planks", "acacia_planks", "acacia_planks", "", "", "", "", "", ""])
+        match = craft_match(
+            ["acacia_planks", "acacia_planks", "acacia_planks", "", "", "", "", "", ""],
+            recipe_types=("crafting", "carpenters_table"),
+        )
         self.assertIsNotNone(match)
-        result_id, count, _ = match
+        result_id, count = match[:2]
         self.assertEqual(result_id, "acacia_planks_slab")
         self.assertEqual(count, 6)
 
         # 2 vertical planks -> 4 sticks
         match = craft_match(["acacia_planks", "", "acacia_planks", ""])
         self.assertIsNotNone(match)
-        result_id, count, _ = match
+        result_id, count = match[:2]
         self.assertEqual(result_id, "stick")
         self.assertEqual(count, 4)
 

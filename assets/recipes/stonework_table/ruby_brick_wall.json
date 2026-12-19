@@ -1,0 +1,15 @@
+{
+  "id": "ruby_brick_wall",
+  "type": "stonework_table",
+  "pattern": [
+    "###",
+    "###"
+  ],
+  "key": {
+    "#": "ruby_bricks"
+  },
+  "result": {
+    "item": "ruby_brick_wall",
+    "count": 6
+  }
+}

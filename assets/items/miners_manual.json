@@ -1,0 +1,14 @@
+{
+  "id": "miners_manual",
+  "name": "Miner's Manual",
+  "lang": "item.miners_manual",
+  "tab": [
+    "books"
+  ],
+  "model": "flat",
+  "texture": "miners_manual",
+  "max_stack": 16,
+  "left": "none",
+  "right": "use",
+  "book": "miners_manual"
+}

@@ -64,6 +64,28 @@ def damage_tool(slot, amount=1):
     return make_stack(item_id, stack_count(slot), damage=cur_damage)
 
 
+def spend_ingredient(slot, consume=False, amount=1):
+    """Pay for one craft use of a slot.
+
+    A tool takes durability damage. ``consume`` uses the item up instead.
+    Anything without durability is used up either way.
+    """
+    from server.items import ITEMS
+
+    slot = normalize_stack(slot)
+    item_id = stack_id(slot)
+    amount = int(amount)
+    if not item_id or amount <= 0:
+        return slot
+    item = ITEMS.get(item_id)
+    if not consume and item is not None and getattr(item, "durability", 0):
+        return damage_tool(slot, amount)
+    left = stack_count(slot) - amount
+    if left <= 0:
+        return empty_stack()
+    return make_stack(item_id, left, damage=stack_damage(slot))
+
+
 def normalize_stack(value):
     from server.items import canonical_item
 

@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_smooth_limestone_slab_smooth_limestone_vertical_slab",
+  "type": "stonecutter",
+  "ingredient": "smooth_limestone_slab",
+  "result": {
+    "item": "smooth_limestone_vertical_slab",
+    "count": 1
+  }
+}

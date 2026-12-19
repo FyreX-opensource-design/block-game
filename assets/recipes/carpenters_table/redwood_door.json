@@ -1,0 +1,16 @@
+{
+  "id": "redwood_door",
+  "type": "carpenters_table",
+  "pattern": [
+    "##",
+    "##",
+    "##"
+  ],
+  "key": {
+    "#": "redwood_planks"
+  },
+  "result": {
+    "item": "redwood_door",
+    "count": 3
+  }
+}

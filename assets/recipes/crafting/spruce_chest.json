@@ -1,0 +1,16 @@
+{
+  "id": "spruce_chest",
+  "type": "crafting_shaped",
+  "pattern": [
+    "PPP",
+    "P P",
+    "PPP"
+  ],
+  "key": {
+    "P": "spruce_planks"
+  },
+  "result": {
+    "item": "spruce_chest",
+    "count": 1
+  }
+}

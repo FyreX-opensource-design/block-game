@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_smooth_sandstone_slab_smooth_sandstone_vertical_slab",
+  "type": "stonecutter",
+  "ingredient": "smooth_sandstone_slab",
+  "result": {
+    "item": "smooth_sandstone_vertical_slab",
+    "count": 1
+  }
+}

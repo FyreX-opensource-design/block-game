@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_smooth_andesite_slab_smooth_andesite_vertical_slab",
+  "type": "stonecutter",
+  "ingredient": "smooth_andesite_slab",
+  "result": {
+    "item": "smooth_andesite_vertical_slab",
+    "count": 1
+  }
+}

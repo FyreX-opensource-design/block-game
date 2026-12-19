@@ -1,0 +1,13 @@
+{
+  "id": "jungle",
+  "shape": "tall",
+  "trunk": "jungle_log",
+  "leaves": "jungle_leaves",
+  "trunk_min": 8,
+  "trunk_extra": 5,
+  "extra_threshold": 0.4,
+  "radius": 2,
+  "leaf_down": 3,
+  "leaf_up": 2,
+  "valid_blocks": ["grass", "dirt", "muddy_grass", "mud"]
+}

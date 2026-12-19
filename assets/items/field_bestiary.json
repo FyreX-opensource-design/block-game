@@ -1,0 +1,14 @@
+{
+  "id": "field_bestiary",
+  "name": "Field Bestiary",
+  "lang": "item.field_bestiary",
+  "tab": [
+    "books"
+  ],
+  "model": "flat",
+  "texture": "field_bestiary",
+  "max_stack": 16,
+  "left": "none",
+  "right": "use",
+  "book": "field_bestiary"
+}

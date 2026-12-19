@@ -1,7 +1,7 @@
 {
   "id": "green_torch",
   "lang": "block.green_torch",
-  "tab": ["building", "tools"],
+  "tab": "colorful",
   "model": "flat",
   "block": "green_torch",
   "texture": "green_torch",
@@ -14,4 +14,3 @@
   "attack": 1,
   "food": 0
 }
-

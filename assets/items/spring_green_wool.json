@@ -1,9 +1,7 @@
 {
   "id": "spring_green_wool",
   "lang": "block.spring_green_wool",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "spring_green_wool",
   "max_stack": 64,

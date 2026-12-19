@@ -1,0 +1,13 @@
+{
+  "id": "farmers_journal",
+  "lang": "item.farmers_journal",
+  "tab": [
+    "books"
+  ],
+  "model": "flat",
+  "texture": "book",
+  "max_stack": 16,
+  "left": "none",
+  "right": "use",
+  "book": "farmers_journal"
+}

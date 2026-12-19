@@ -1,9 +1,7 @@
 {
   "id": "honey_terracotta",
   "lang": "block.honey_terracotta",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "honey_terracotta",
   "max_stack": 64,

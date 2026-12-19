@@ -1,9 +1,7 @@
 {
   "id": "spring_green_bricks",
   "lang": "block.spring_green_bricks",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "spring_green_bricks",
   "max_stack": 64,

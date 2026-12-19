@@ -1,0 +1,11 @@
+{
+  "id": "jungle_planks_slab_from_jungle_planks_vertical_slab",
+  "type": "crafting_shapeless",
+  "ingredients": [
+    "jungle_planks_vertical_slab"
+  ],
+  "result": {
+    "item": "jungle_planks_slab",
+    "count": 1
+  }
+}

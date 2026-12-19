@@ -1,0 +1,17 @@
+{
+  "id": "chest",
+  "type": "crafting_shaped",
+  "pattern": [
+    "PPP",
+    "PIP",
+    "PPP"
+  ],
+  "key": {
+    "P": "#planks",
+    "I": "iron_ingot"
+  },
+  "result": {
+    "item": "chest",
+    "count": 1
+  }
+}

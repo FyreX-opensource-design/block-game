@@ -1,0 +1,14 @@
+{
+  "id": "marble_slab",
+  "type": "stonework_table",
+  "pattern": [
+    "###"
+  ],
+  "key": {
+    "#": "marble"
+  },
+  "result": {
+    "item": "marble_slab",
+    "count": 6
+  }
+}

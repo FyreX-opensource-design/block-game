@@ -1,0 +1,14 @@
+{
+  "id": "redwood_planks_slab",
+  "type": "carpenters_table",
+  "pattern": [
+    "###"
+  ],
+  "key": {
+    "#": "redwood_planks"
+  },
+  "result": {
+    "item": "redwood_planks_slab",
+    "count": 6
+  }
+}

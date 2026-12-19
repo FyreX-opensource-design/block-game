@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_andesite_smooth_andesite_wall",
+  "type": "stonecutter",
+  "ingredient": "andesite",
+  "result": {
+    "item": "smooth_andesite_wall",
+    "count": 1
+  }
+}

@@ -1,9 +1,7 @@
 {
   "id": "persimmon_terracotta",
   "lang": "block.persimmon_terracotta",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "persimmon_terracotta",
   "max_stack": 64,

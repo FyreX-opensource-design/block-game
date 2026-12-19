@@ -1,0 +1,16 @@
+{
+  "id": "andesite_stairs",
+  "type": "stonework_table",
+  "pattern": [
+    "#  ",
+    "## ",
+    "###"
+  ],
+  "key": {
+    "#": "andesite"
+  },
+  "result": {
+    "item": "andesite_stairs",
+    "count": 4
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "id": "planks_slab",
+  "type": "carpenters_table",
+  "pattern": [
+    "###"
+  ],
+  "key": {
+    "#": "planks"
+  },
+  "result": {
+    "item": "planks_slab",
+    "count": 6
+  }
+}

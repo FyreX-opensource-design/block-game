@@ -1,0 +1,16 @@
+{
+  "id": "limestone_vertical_slab",
+  "type": "stonework_table",
+  "pattern": [
+    "#",
+    "#",
+    "#"
+  ],
+  "key": {
+    "#": "limestone_slab"
+  },
+  "result": {
+    "item": "limestone_vertical_slab",
+    "count": 3
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_sandstone_sandstone_wall",
+  "type": "stonecutter",
+  "ingredient": "sandstone",
+  "result": {
+    "item": "sandstone_wall",
+    "count": 1
+  }
+}

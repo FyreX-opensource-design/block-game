@@ -1,0 +1,12 @@
+{
+  "id": "jungle_door",
+  "lang": "item.jungle_door",
+  "tab": "building",
+  "model": "flat",
+  "texture": "jungle_door",
+  "block": "jungle_door",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

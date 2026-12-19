@@ -1,0 +1,18 @@
+{
+  "id": "raspberry",
+  "kind": "bush",
+  "stages": 4,
+  "min_time": 140,
+  "max_time": 260,
+  "needs_water": false,
+  "seeds": "raspberry",
+  "produce": "raspberry",
+  "food": 1,
+  "ground": ["grass", "dirt", "mud", "muddy_grass", "farmland", "podzol"],
+  "wild": {
+    "block": "wild_raspberry",
+    "chance": 0.01,
+    "surfaces": ["grass"],
+    "biomes": ["plains", "lowland_plains"]
+  }
+}

@@ -1,12 +1,13 @@
 {
   "id": "crafting_table",
   "lang": "block.crafting_table",
-  "tab": "building",
+  "tab": "machines",
   "model": "cube",
   "hardness": 2.5,
   "tool": "axe",
   "mining_level": 0,
   "sound": "wood",
+  "catalysts": 2,
   "loot_table": "blocks/crafting_table",
   "textures": {
     "up": "oak_crafting_table_top",

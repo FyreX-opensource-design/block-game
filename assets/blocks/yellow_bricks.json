@@ -1,9 +1,7 @@
 {
   "id": "yellow_bricks",
   "lang": "block.yellow_bricks",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "cube",
   "hardness": 2.0,
   "tool": "pickaxe",

@@ -1,0 +1,12 @@
+{
+  "id": "settlers_notes",
+  "type": "crafting_shapeless",
+  "ingredients": [
+    "plant_fiber",
+    "stick"
+  ],
+  "result": {
+    "item": "settlers_notes",
+    "count": 1
+  }
+}

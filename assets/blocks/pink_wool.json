@@ -1,9 +1,7 @@
 {
   "id": "pink_wool",
   "lang": "block.pink_wool",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "cube",
   "hardness": 0.8,
   "tool": "shears",

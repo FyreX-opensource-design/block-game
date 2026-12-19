@@ -1,0 +1,15 @@
+{
+  "id": "diamond_brick_wall",
+  "type": "stonework_table",
+  "pattern": [
+    "###",
+    "###"
+  ],
+  "key": {
+    "#": "diamond_bricks"
+  },
+  "result": {
+    "item": "diamond_brick_wall",
+    "count": 6
+  }
+}

@@ -1,9 +1,7 @@
 {
   "id": "fluorescent_terracotta",
   "lang": "block.fluorescent_terracotta",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "fluorescent_terracotta",
   "max_stack": 64,

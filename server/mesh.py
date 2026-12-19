@@ -10,9 +10,11 @@ from server.blocks import (
     SECTION_COUNT,
     SUB_CELL_BLOCK,
     _map_uv,
+    block_face_ctm_uvs,
     block_from_index,
     block_palette_index,
     block_palette_indices_grid,
+    block_uses_ctm,
     get_block_ctm_uv,
     get_glass_ctm_uv,
     get_offset_info,
@@ -470,9 +472,9 @@ def _mesh_sub_cell(
     wx, wy, wz,
     x0, y0, z0,
     world, occ, l_grid, grass_grid, shade,
-    extra_vertices, extra_indices, extra_lights, extra_colors,
-    cutout_extra_vert, cutout_extra_ind, cutout_extra_light, cutout_extra_color,
-    translucent_vert, translucent_ind, translucent_light, translucent_color,
+    extra_vertices, extra_indices, extra_lights, extra_colors, extra_fluor, extra_fluor_uv,
+    cutout_extra_vert, cutout_extra_ind, cutout_extra_light, cutout_extra_color, cutout_extra_fluor, cutout_extra_fluor_uv,
+    translucent_vert, translucent_ind, translucent_light, translucent_color, translucent_fluor, translucent_fluor_uv,
     cursor_opaque, cursor_cutout, cursor_translucent,
 ):
     from server.sub_cell import OCTANT_COORDS, full_block_for
@@ -664,7 +666,7 @@ def _mesh_sub_cell(
                     "to": [(bx1 - float(wx)) * 16.0, (by1 - float(wy)) * 16.0, (bz1 - float(wz)) * 16.0],
                 }
                 ctm_mask = _get_glass_face_ctm_mask(world, wx, wy, wz, normal_i, block=mat_block, element=comp_el)
-                base_uvs = get_block_ctm_uv(mat_block, ctm_mask)
+                base_uvs = get_block_ctm_uv(mat_block, ctm_mask, face=normal_i)
 
             uvs = octant_face_uvs(mat_block, normal_i, ox, oy, oz, off_x=off_x, off_y=off_y, off_z=off_z, base_uvs=base_uvs)
             corners = CORNERS[normal_i]
@@ -867,6 +869,73 @@ def _emit_snow_layers(data, occ, l_grid, x0, z0, snow_ids, base_index):
     )
 
 
+def _padded_block_ids(world, cx, cy, cz, data):
+    """Block ids with a one-cell border taken from the neighboring chunks."""
+    pad = np.zeros((data.shape[0] + 2, data.shape[1] + 2, data.shape[2] + 2), dtype=data.dtype)
+    pad[1:-1, 1:-1, 1:-1] = data
+    below = world.chunks.get((cx, cy - 1, cz))
+    above = world.chunks.get((cx, cy + 1, cz))
+    left = world.chunks.get((cx - 1, cy, cz))
+    right = world.chunks.get((cx + 1, cy, cz))
+    near = world.chunks.get((cx, cy, cz - 1))
+    far = world.chunks.get((cx, cy, cz + 1))
+    if below is not None:
+        pad[0, 1:-1, 1:-1] = below.data[-1, :, :]
+    if above is not None:
+        pad[-1, 1:-1, 1:-1] = above.data[0, :, :]
+    if left is not None:
+        pad[1:-1, 1:-1, 0] = left.data[:, :, -1]
+    if right is not None:
+        pad[1:-1, 1:-1, -1] = right.data[:, :, 0]
+    if near is not None:
+        pad[1:-1, 0, 1:-1] = near.data[:, -1, :]
+    if far is not None:
+        pad[1:-1, -1, 1:-1] = far.data[:, 0, :]
+    return pad
+
+
+# Neighbor step in (y, z, x), matching NORMALS 0..5.
+_PAD_STEP = ((0, 0, 1), (0, 0, -1), (1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0))
+
+
+def _translucent_ice_ids(present):
+    ids = []
+    for block_id in present:
+        block = block_from_index(int(block_id))
+        if block is None or not getattr(block, "translucent", False):
+            continue
+        if block.properties.get("ice"):
+            ids.append(int(block_id))
+    return np.asarray(ids, dtype=np.int32)
+
+
+def _drop_joined_ice(faces, data, pad, ice_ids):
+    """Hide a face where the same kind of ice continues through it.
+
+    Those faces are inside the ice. Drawn anyway, they show up as the dark
+    stripes across a frozen surface.
+    """
+    if len(ice_ids) == 0:
+        return faces, sum(len(ys) for ys, _zs, _xs, _normal in faces)
+    kept = []
+    total = 0
+    for ys, zs, xs, normal_i in faces:
+        ids = data[ys, zs, xs]
+        dy, dz, dx = _PAD_STEP[normal_i]
+        neighbor = pad[ys + 1 + dy, zs + 1 + dz, xs + 1 + dx]
+        joined = (neighbor == ids) & np.isin(ids, ice_ids)
+        if not np.any(joined):
+            kept.append((ys, zs, xs, normal_i))
+            total += len(ys)
+            continue
+        stay = ~joined
+        if not np.any(stay):
+            continue
+        kept.append((ys[stay], zs[stay], xs[stay], normal_i))
+        total += int(np.count_nonzero(stay))
+    return kept, total
+
+
 def _build_chunk_mesh_inner(world, cx, cy, cz):
     if (cx, cy, cz) not in world.chunks:
         return None
@@ -886,6 +955,7 @@ def _build_chunk_mesh_inner(world, cx, cy, cz):
     own = occ[1:-1, 1:-1, 1:-1].copy()
     own_see = see[1:-1, 1:-1, 1:-1].copy()
     own_trans = _mask_translucent(chunk.data)
+    ice_ids = _translucent_ice_ids(present)
     if partial_ids:
         partial_mask = np.isin(chunk.data, np.asarray(partial_ids, dtype=chunk.data.dtype))
         own[partial_mask] = False
@@ -894,6 +964,10 @@ def _build_chunk_mesh_inner(world, cx, cy, cz):
     faces, total = _exposed(own, occ)
     cutout_faces, cutout_total = _exposed(own_see, occ, see, glass=glass)
     trans_faces, trans_total = _exposed(own_trans, occ)
+    if trans_total and len(ice_ids):
+        trans_faces, trans_total = _drop_joined_ice(
+            trans_faces, chunk.data, _padded_block_ids(world, cx, cy, cz, chunk.data), ice_ids
+        )
     snow_ids = [
         block_id
         for block_id in partial_ids
@@ -954,7 +1028,7 @@ def _build_chunk_mesh_inner(world, cx, cy, cz):
             positions = (origin[:, None, :] + corners[None, :, :]).reshape(-1, 3)
 
             has_palettes = bool(getattr(block, "palette_face_uvs", None) and len(block.palette_face_uvs) > 1)
-            has_ctm = bool(getattr(block, "ctm", False) and getattr(block, "palette_ctm_uvs", None) and len(block.palette_ctm_uvs) > 0)
+            has_ctm = block_uses_ctm(block)
 
             if has_palettes or has_ctm:
                 wx = np.int64(x0) + xx.astype(np.int64)
@@ -967,9 +1041,10 @@ def _build_chunk_mesh_inner(world, cx, cy, cz):
                 uvs = np.empty((count * 4, 2), dtype=np.float32)
                 for i in range(count):
                     p_idx = int(p_indices[i])
-                    if has_ctm:
+                    tiles = block_face_ctm_uvs(block, p_idx, normal_i) if has_ctm else None
+                    if tiles is not None:
                         ctm_mask = get_block_face_ctm_mask(world, int(wx[i]), int(wy[i]), int(wz[i]), normal_i, block)
-                        b_uv = block.palette_ctm_uvs[p_idx][ctm_mask]
+                        b_uv = tiles[ctm_mask] if tiles[ctm_mask] is not None else block.palette_face_uvs[p_idx][normal_i]
                     else:
                         b_uv = block.palette_face_uvs[p_idx][normal_i]
                     uvs[i * 4 : (i + 1) * 4] = b_uv
@@ -1077,14 +1152,20 @@ def _build_chunk_mesh_inner(world, cx, cy, cz):
                     extra_indices,
                     extra_lights,
                     extra_colors,
+                    extra_fluor,
+                    extra_fluor_uv,
                     cutout_extra_vert,
                     cutout_extra_ind,
                     cutout_extra_light,
                     cutout_extra_color,
+                    cutout_extra_fluor,
+                    cutout_extra_fluor_uv,
                     translucent_vert,
                     translucent_ind,
                     translucent_light,
                     translucent_color,
+                    translucent_fluor,
+                    translucent_fluor_uv,
                     cursor_opaque,
                     cursor_cutout,
                     cursor_translucent,
@@ -1116,6 +1197,14 @@ def _build_chunk_mesh_inner(world, cx, cy, cz):
             from server.pit_kiln import pit_elements
 
             elements = pit_elements(world, wx, wy, wz, block)
+        elif (
+            block.id == "mortar_and_pestle"
+            or getattr(block, "base_id", "") == "mortar_and_pestle"
+            or getattr(block, "station", None) == "mortar"
+        ):
+            from server.mortar import mortar_elements
+
+            elements = mortar_elements(world, wx, wy, wz, block)
         for element in elements:
             el_tint = element.get("tint", getattr(block, "tint", None))
             is_grass_tinted = el_tint == "grass" or getattr(block, "id", "") in ("tall_grass", "fern")
@@ -1216,27 +1305,33 @@ def _build_chunk_mesh_inner(world, cx, cy, cz):
                     parts = _resolve_glass_face_parts(world, wx, wy, wz, ctm_blk, element, normal_i)
                     if not parts:
                         continue
+                    glass_palettes = len(ctm_blk.palette_face_uvs) if getattr(ctm_blk, "palette_face_uvs", None) else 1
+                    glass_palette = block_palette_index(wx, wy, wz, world.seed if world is not None else 0, glass_palettes)
                     if len(parts) == 1 and parts[0][:4] == (0.0, 1.0, 0.0, 1.0):
                         m = parts[0][4]
-                        emit_list.append((element, get_block_ctm_uv(ctm_blk, m, base_spec) or uvs))
+                        emit_list.append((element, get_block_ctm_uv(ctm_blk, m, base_spec, glass_palette, face=normal_i) or uvs))
                     else:
                         for ua, ub, va, vb, pm in parts:
                             sub_el = _get_element_sub_box(element, normal_i, ua, ub, va, vb)
                             m = pm if pm is not None else _get_glass_face_ctm_mask(world, wx, wy, wz, normal_i, block=ctm_blk, element=sub_el)
                             spec_uv = _slice_spec_uv(base_spec, ua, ub, va, vb)
-                            sub_uvs = get_block_ctm_uv(ctm_blk, m, spec_uv) or uvs
+                            sub_uvs = get_block_ctm_uv(ctm_blk, m, spec_uv, glass_palette, face=normal_i) or uvs
                             emit_list.append((sub_el, sub_uvs))
                 else:
-                    if getattr(ctm_blk, "ctm", False) and getattr(ctm_blk, "palette_ctm_uvs", None) and len(ctm_blk.palette_ctm_uvs) > 0:
+                    if block_uses_ctm(ctm_blk):
                         seed = world.seed if world is not None else 0
                         num_p = len(ctm_blk.palette_face_uvs) if getattr(ctm_blk, "palette_face_uvs", None) else 1
                         p_idx = block_palette_index(wx, wy, wz, seed, num_p)
-                        m = get_block_face_ctm_mask(world, wx, wy, wz, normal_i, block=ctm_blk, element=element)
-                        rect = getattr(ctm_blk, "palette_ctm_rects", {}).get((p_idx, m))
-                        if rect is not None:
-                            uvs = _map_uv(rect, base_spec)
-                        elif ctm_blk.palette_ctm_uvs and m < len(ctm_blk.palette_ctm_uvs[p_idx]):
-                            uvs = ctm_blk.palette_ctm_uvs[p_idx][m]
+                        tiles = block_face_ctm_uvs(ctm_blk, p_idx, normal_i)
+                        if tiles is not None:
+                            m = get_block_face_ctm_mask(world, wx, wy, wz, normal_i, block=ctm_blk, element=element)
+                            rect = (getattr(ctm_blk, "palette_ctm_face_rects", None) or {}).get((p_idx, normal_i, m))
+                            if rect is None:
+                                rect = getattr(ctm_blk, "palette_ctm_rects", {}).get((p_idx, m))
+                            if rect is not None:
+                                uvs = _map_uv(rect, base_spec)
+                            elif tiles[m] is not None:
+                                uvs = tiles[m]
                     elif getattr(ctm_blk, "palette_face_uvs", None) and len(ctm_blk.palette_face_uvs) > 1:
                         seed = world.seed if world is not None else 0
                         num_p = len(ctm_blk.palette_face_uvs)
@@ -1349,7 +1444,13 @@ def _build_chunk_mesh_inner(world, cx, cy, cz):
             or getattr(block, "slab", False)
             or block.properties.get("waterlogged")
         )
-        fluid_uvs = (water_block.face_uvs if (is_slab and water_block is not None) else block.face_uvs)
+        if is_slab:
+            fluid_block = BLOCKS.get(fluid_type) if fluid_type else None
+            fluid_uvs = fluid_block.face_uvs if fluid_block is not None and fluid_block.face_uvs else (
+                water_block.face_uvs if water_block is not None else block.face_uvs
+            )
+        else:
+            fluid_uvs = block.face_uvs
         slab_half = block.properties.get("half", getattr(block, "slab_half", None)) if is_slab else None
         poured = porous_types.get((x0 + int(x), y0 + int(y), z0 + int(z)))
         if poured:
@@ -1372,22 +1473,13 @@ def _build_chunk_mesh_inner(world, cx, cy, cz):
             # 1. Top face (normal_i = 2, Up, [0, 1, 0])
             above_h = fluid_h[y + 2, z + 1, x + 1]
             if above_h == 0 and cur_top > cur_base:
-                base = cursor_translucent
                 pts = (
                     (int(x), int(y) + cur_top, int(z) + 1),
                     (int(x) + 1, int(y) + cur_top, int(z) + 1),
                     (int(x) + 1, int(y) + cur_top, int(z)),
                     (int(x), int(y) + cur_top, int(z)),
                 )
-                l_sample = tuple(l_grid[y + 2, z + 1, x + 1])
-                for pt, uv in zip(pts, fluid_uvs[2]):
-                    translucent_vert.extend((pt[0], pt[1], pt[2], 0.0, 1.0, 0.0, uv[0], uv[1], shade))
-                    translucent_light.append(l_sample)
-                    translucent_color.append((1.0, 1.0, 1.0))
-                    translucent_fluor.append(_ZERO_FLUOR)
-                    translucent_fluor_uv.append(_NO_FLUOR_UV)
-                    cursor_translucent += 1
-                translucent_ind.extend((base, base + 1, base + 2, base, base + 2, base + 3))
+                _emit_fluid(pts, (0.0, 1.0, 0.0), fluid_uvs[2], tuple(l_grid[y + 2, z + 1, x + 1]), shade, fluid_color, lava)
 
             # Bottom face of fluid touches top of bottom slab at y + 0.5, so culled.
 
@@ -1397,135 +1489,89 @@ def _build_chunk_mesh_inner(world, cx, cy, cz):
             nbr_h = int(fluid_h[y + 1, z + 1, x + 2])
             y_bot = max(0.5, nbr_h / 16.0)
             if not nbr_occ and y_bot < cur_top:
-                base = cursor_translucent
                 pts = (
                     (int(x) + 1, int(y) + y_bot, int(z) + 1),
                     (int(x) + 1, int(y) + y_bot, int(z)),
                     (int(x) + 1, int(y) + cur_top, int(z)),
                     (int(x) + 1, int(y) + cur_top, int(z) + 1),
                 )
-                uvs = _slice_uv(fluid_uvs[0], y_bot, cur_top)
-                l_sample = tuple(l_grid[y + 1, z + 1, x + 2])
-                for pt, uv in zip(pts, uvs):
-                    translucent_vert.extend((pt[0], pt[1], pt[2], 1.0, 0.0, 0.0, uv[0], uv[1], shade))
-                    translucent_light.append(l_sample)
-                    translucent_color.append((1.0, 1.0, 1.0))
-                    translucent_fluor.append(_ZERO_FLUOR)
-                    translucent_fluor_uv.append(_NO_FLUOR_UV)
-                    cursor_translucent += 1
-                translucent_ind.extend((base, base + 1, base + 2, base, base + 2, base + 3))
+                _emit_fluid(
+                    pts, (1.0, 0.0, 0.0), _slice_uv(fluid_uvs[0], y_bot, cur_top),
+                    tuple(l_grid[y + 1, z + 1, x + 2]), shade, fluid_color, lava,
+                )
 
             # 4. West face (normal_i = 1, -X, [-1, 0, 0])
             nbr_occ = occ[y + 1, z + 1, x]
             nbr_h = int(fluid_h[y + 1, z + 1, x])
             y_bot = max(0.5, nbr_h / 16.0)
             if not nbr_occ and y_bot < cur_top:
-                base = cursor_translucent
                 pts = (
                     (int(x), int(y) + y_bot, int(z)),
                     (int(x), int(y) + y_bot, int(z) + 1),
                     (int(x), int(y) + cur_top, int(z) + 1),
                     (int(x), int(y) + cur_top, int(z)),
                 )
-                uvs = _slice_uv(fluid_uvs[1], y_bot, cur_top)
-                l_sample = tuple(l_grid[y + 1, z + 1, x])
-                for pt, uv in zip(pts, uvs):
-                    translucent_vert.extend((pt[0], pt[1], pt[2], -1.0, 0.0, 0.0, uv[0], uv[1], shade))
-                    translucent_light.append(l_sample)
-                    translucent_color.append((1.0, 1.0, 1.0))
-                    translucent_fluor.append(_ZERO_FLUOR)
-                    translucent_fluor_uv.append(_NO_FLUOR_UV)
-                    cursor_translucent += 1
-                translucent_ind.extend((base, base + 1, base + 2, base, base + 2, base + 3))
+                _emit_fluid(
+                    pts, (-1.0, 0.0, 0.0), _slice_uv(fluid_uvs[1], y_bot, cur_top),
+                    tuple(l_grid[y + 1, z + 1, x]), shade, fluid_color, lava,
+                )
 
             # 5. South face (normal_i = 4, +Z, [0, 0, 1])
             nbr_occ = occ[y + 1, z + 2, x + 1]
             nbr_h = int(fluid_h[y + 1, z + 2, x + 1])
             y_bot = max(0.5, nbr_h / 16.0)
             if not nbr_occ and y_bot < cur_top:
-                base = cursor_translucent
                 pts = (
                     (int(x), int(y) + y_bot, int(z) + 1),
                     (int(x) + 1, int(y) + y_bot, int(z) + 1),
                     (int(x) + 1, int(y) + cur_top, int(z) + 1),
                     (int(x), int(y) + cur_top, int(z) + 1),
                 )
-                uvs = _slice_uv(fluid_uvs[4], y_bot, cur_top)
-                l_sample = tuple(l_grid[y + 1, z + 2, x + 1])
-                for pt, uv in zip(pts, uvs):
-                    translucent_vert.extend((pt[0], pt[1], pt[2], 0.0, 0.0, 1.0, uv[0], uv[1], shade))
-                    translucent_light.append(l_sample)
-                    translucent_color.append((1.0, 1.0, 1.0))
-                    translucent_fluor.append(_ZERO_FLUOR)
-                    translucent_fluor_uv.append(_NO_FLUOR_UV)
-                    cursor_translucent += 1
-                translucent_ind.extend((base, base + 1, base + 2, base, base + 2, base + 3))
+                _emit_fluid(
+                    pts, (0.0, 0.0, 1.0), _slice_uv(fluid_uvs[4], y_bot, cur_top),
+                    tuple(l_grid[y + 1, z + 2, x + 1]), shade, fluid_color, lava,
+                )
 
             # 6. North face (normal_i = 5, -Z, [0, 0, -1])
             nbr_occ = occ[y + 1, z, x + 1]
             nbr_h = int(fluid_h[y + 1, z, x + 1])
             y_bot = max(0.5, nbr_h / 16.0)
             if not nbr_occ and y_bot < cur_top:
-                base = cursor_translucent
                 pts = (
                     (int(x) + 1, int(y) + y_bot, int(z)),
                     (int(x), int(y) + y_bot, int(z)),
                     (int(x), int(y) + cur_top, int(z)),
                     (int(x) + 1, int(y) + cur_top, int(z)),
                 )
-                uvs = _slice_uv(fluid_uvs[5], y_bot, cur_top)
-                l_sample = tuple(l_grid[y + 1, z, x + 1])
-                for pt, uv in zip(pts, uvs):
-                    translucent_vert.extend((pt[0], pt[1], pt[2], 0.0, 0.0, -1.0, uv[0], uv[1], shade))
-                    translucent_light.append(l_sample)
-                    translucent_color.append((1.0, 1.0, 1.0))
-                    translucent_fluor.append(_ZERO_FLUOR)
-                    translucent_fluor_uv.append(_NO_FLUOR_UV)
-                    cursor_translucent += 1
-                translucent_ind.extend((base, base + 1, base + 2, base, base + 2, base + 3))
+                _emit_fluid(
+                    pts, (0.0, 0.0, -1.0), _slice_uv(fluid_uvs[5], y_bot, cur_top),
+                    tuple(l_grid[y + 1, z, x + 1]), shade, fluid_color, lava,
+                )
 
         elif slab_half == "top":
             cur_base = 0.0
             cur_top = min(0.5, cur_top)
             # 1. Top face (normal_i = 2, Up, [0, 1, 0])
             if cur_top < 0.5 and cur_top > 0.0:
-                base = cursor_translucent
                 pts = (
                     (int(x), int(y) + cur_top, int(z) + 1),
                     (int(x) + 1, int(y) + cur_top, int(z) + 1),
                     (int(x) + 1, int(y) + cur_top, int(z)),
                     (int(x), int(y) + cur_top, int(z)),
                 )
-                l_sample = tuple(l_grid[y + 1, z + 1, x + 1])
-                for pt, uv in zip(pts, fluid_uvs[2]):
-                    translucent_vert.extend((pt[0], pt[1], pt[2], 0.0, 1.0, 0.0, uv[0], uv[1], shade))
-                    translucent_light.append(l_sample)
-                    translucent_color.append((1.0, 1.0, 1.0))
-                    translucent_fluor.append(_ZERO_FLUOR)
-                    translucent_fluor_uv.append(_NO_FLUOR_UV)
-                    cursor_translucent += 1
-                translucent_ind.extend((base, base + 1, base + 2, base, base + 2, base + 3))
+                _emit_fluid(pts, (0.0, 1.0, 0.0), fluid_uvs[2], tuple(l_grid[y + 1, z + 1, x + 1]), shade, fluid_color, lava)
 
             # 2. Bottom face (normal_i = 3, Down, [0, -1, 0])
             below_occ = occ[y, z + 1, x + 1]
             below_h = fluid_h[y, z + 1, x + 1]
             if not below_occ and below_h == 0 and cur_top > 0.0:
-                base = cursor_translucent
                 pts = (
                     (int(x), int(y), int(z)),
                     (int(x) + 1, int(y), int(z)),
                     (int(x) + 1, int(y), int(z) + 1),
                     (int(x), int(y), int(z) + 1),
                 )
-                l_sample = tuple(l_grid[y, z + 1, x + 1])
-                for pt, uv in zip(pts, fluid_uvs[3]):
-                    translucent_vert.extend((pt[0], pt[1], pt[2], 0.0, -1.0, 0.0, uv[0], uv[1], shade))
-                    translucent_light.append(l_sample)
-                    translucent_color.append((1.0, 1.0, 1.0))
-                    translucent_fluor.append(_ZERO_FLUOR)
-                    translucent_fluor_uv.append(_NO_FLUOR_UV)
-                    cursor_translucent += 1
-                translucent_ind.extend((base, base + 1, base + 2, base, base + 2, base + 3))
+                _emit_fluid(pts, (0.0, -1.0, 0.0), fluid_uvs[3], tuple(l_grid[y, z + 1, x + 1]), shade, fluid_color, lava)
 
             # Side faces
             # 3. East face (normal_i = 0, +X, [1, 0, 0])
@@ -1533,92 +1579,64 @@ def _build_chunk_mesh_inner(world, cx, cy, cz):
             nbr_h = int(fluid_h[y + 1, z + 1, x + 2])
             y_bot = min(cur_top, nbr_h / 16.0)
             if not nbr_occ and y_bot < cur_top:
-                base = cursor_translucent
                 pts = (
                     (int(x) + 1, int(y) + y_bot, int(z) + 1),
                     (int(x) + 1, int(y) + y_bot, int(z)),
                     (int(x) + 1, int(y) + cur_top, int(z)),
                     (int(x) + 1, int(y) + cur_top, int(z) + 1),
                 )
-                uvs = _slice_uv(fluid_uvs[0], y_bot, cur_top)
-                l_sample = tuple(l_grid[y + 1, z + 1, x + 2])
-                for pt, uv in zip(pts, uvs):
-                    translucent_vert.extend((pt[0], pt[1], pt[2], 1.0, 0.0, 0.0, uv[0], uv[1], shade))
-                    translucent_light.append(l_sample)
-                    translucent_color.append((1.0, 1.0, 1.0))
-                    translucent_fluor.append(_ZERO_FLUOR)
-                    translucent_fluor_uv.append(_NO_FLUOR_UV)
-                    cursor_translucent += 1
-                translucent_ind.extend((base, base + 1, base + 2, base, base + 2, base + 3))
+                _emit_fluid(
+                    pts, (1.0, 0.0, 0.0), _slice_uv(fluid_uvs[0], y_bot, cur_top),
+                    tuple(l_grid[y + 1, z + 1, x + 2]), shade, fluid_color, lava,
+                )
 
             # 4. West face (normal_i = 1, -X, [-1, 0, 0])
             nbr_occ = occ[y + 1, z + 1, x]
             nbr_h = int(fluid_h[y + 1, z + 1, x])
             y_bot = min(cur_top, nbr_h / 16.0)
             if not nbr_occ and y_bot < cur_top:
-                base = cursor_translucent
                 pts = (
                     (int(x), int(y) + y_bot, int(z)),
                     (int(x), int(y) + y_bot, int(z) + 1),
                     (int(x), int(y) + cur_top, int(z) + 1),
                     (int(x), int(y) + cur_top, int(z)),
                 )
-                uvs = _slice_uv(fluid_uvs[1], y_bot, cur_top)
-                l_sample = tuple(l_grid[y + 1, z + 1, x])
-                for pt, uv in zip(pts, uvs):
-                    translucent_vert.extend((pt[0], pt[1], pt[2], -1.0, 0.0, 0.0, uv[0], uv[1], shade))
-                    translucent_light.append(l_sample)
-                    translucent_color.append((1.0, 1.0, 1.0))
-                    translucent_fluor.append(_ZERO_FLUOR)
-                    translucent_fluor_uv.append(_NO_FLUOR_UV)
-                    cursor_translucent += 1
-                translucent_ind.extend((base, base + 1, base + 2, base, base + 2, base + 3))
+                _emit_fluid(
+                    pts, (-1.0, 0.0, 0.0), _slice_uv(fluid_uvs[1], y_bot, cur_top),
+                    tuple(l_grid[y + 1, z + 1, x]), shade, fluid_color, lava,
+                )
 
             # 5. South face (normal_i = 4, +Z, [0, 0, 1])
             nbr_occ = occ[y + 1, z + 2, x + 1]
             nbr_h = int(fluid_h[y + 1, z + 2, x + 1])
             y_bot = min(cur_top, nbr_h / 16.0)
             if not nbr_occ and y_bot < cur_top:
-                base = cursor_translucent
                 pts = (
                     (int(x), int(y) + y_bot, int(z) + 1),
                     (int(x) + 1, int(y) + y_bot, int(z) + 1),
                     (int(x) + 1, int(y) + cur_top, int(z) + 1),
                     (int(x), int(y) + cur_top, int(z) + 1),
                 )
-                uvs = _slice_uv(fluid_uvs[4], y_bot, cur_top)
-                l_sample = tuple(l_grid[y + 1, z + 2, x + 1])
-                for pt, uv in zip(pts, uvs):
-                    translucent_vert.extend((pt[0], pt[1], pt[2], 0.0, 0.0, 1.0, uv[0], uv[1], shade))
-                    translucent_light.append(l_sample)
-                    translucent_color.append((1.0, 1.0, 1.0))
-                    translucent_fluor.append(_ZERO_FLUOR)
-                    translucent_fluor_uv.append(_NO_FLUOR_UV)
-                    cursor_translucent += 1
-                translucent_ind.extend((base, base + 1, base + 2, base, base + 2, base + 3))
+                _emit_fluid(
+                    pts, (0.0, 0.0, 1.0), _slice_uv(fluid_uvs[4], y_bot, cur_top),
+                    tuple(l_grid[y + 1, z + 2, x + 1]), shade, fluid_color, lava,
+                )
 
             # 6. North face (normal_i = 5, -Z, [0, 0, -1])
             nbr_occ = occ[y + 1, z, x + 1]
             nbr_h = int(fluid_h[y + 1, z, x + 1])
             y_bot = min(cur_top, nbr_h / 16.0)
             if not nbr_occ and y_bot < cur_top:
-                base = cursor_translucent
                 pts = (
                     (int(x) + 1, int(y) + y_bot, int(z)),
                     (int(x), int(y) + y_bot, int(z)),
                     (int(x), int(y) + cur_top, int(z)),
                     (int(x) + 1, int(y) + cur_top, int(z)),
                 )
-                uvs = _slice_uv(fluid_uvs[5], y_bot, cur_top)
-                l_sample = tuple(l_grid[y + 1, z, x + 1])
-                for pt, uv in zip(pts, uvs):
-                    translucent_vert.extend((pt[0], pt[1], pt[2], 0.0, 0.0, -1.0, uv[0], uv[1], shade))
-                    translucent_light.append(l_sample)
-                    translucent_color.append((1.0, 1.0, 1.0))
-                    translucent_fluor.append(_ZERO_FLUOR)
-                    translucent_fluor_uv.append(_NO_FLUOR_UV)
-                    cursor_translucent += 1
-                translucent_ind.extend((base, base + 1, base + 2, base, base + 2, base + 3))
+                _emit_fluid(
+                    pts, (0.0, 0.0, -1.0), _slice_uv(fluid_uvs[5], y_bot, cur_top),
+                    tuple(l_grid[y + 1, z, x + 1]), shade, fluid_color, lava,
+                )
 
         else:
             above_h, _other = _linked_h(y, z, x, 1, 0, 0, fluid_type)
@@ -2469,6 +2487,8 @@ def _emit_cutout(world, data, faces, total, x0, y0, z0, l_grid=None, grass_grid=
                     parts = _resolve_glass_face_parts(world, wx, wy, wz, block, None, normal_i)
                     if not parts:
                         continue
+                    glass_palettes = len(block.palette_face_uvs) if getattr(block, "palette_face_uvs", None) else 1
+                    glass_palette = block_palette_index(wx, wy, wz, world.seed if world is not None else 0, glass_palettes)
 
                     sub_quads = []
                     if len(parts) == 1 and parts[0][:4] == (0.0, 1.0, 0.0, 1.0):
@@ -2478,7 +2498,7 @@ def _emit_cutout(world, data, faces, total, x0, y0, z0, l_grid=None, grass_grid=
                             if getattr(block, "id", "") in ("glass", "glass_slab", "glass_vertical_slab")
                             else block.face_uvs[normal_i]
                         ) if 0 <= m < len(GLASS_CTM_UVS) else block.face_uvs[normal_i]
-                        sub_quads.append((positions[i], get_block_ctm_uv(block, m) or default_uv))
+                        sub_quads.append((positions[i], get_block_ctm_uv(block, m, p_idx=glass_palette, face=normal_i) or default_uv))
                     else:
                         pos = positions[i]
                         v0, v1, v2, v3 = pos[0], pos[1], pos[2], pos[3]
@@ -2491,7 +2511,7 @@ def _emit_cutout(world, data, faces, total, x0, y0, z0, l_grid=None, grass_grid=
                                 if getattr(block, "id", "") in ("glass", "glass_slab", "glass_vertical_slab")
                                 else block.face_uvs[normal_i]
                             ) if 0 <= m < len(GLASS_CTM_UVS) else block.face_uvs[normal_i]
-                            uv = get_block_ctm_uv(block, m, [int(round(c)) for c in spec_uv]) or def_uv
+                            uv = get_block_ctm_uv(block, m, [int(round(c)) for c in spec_uv], glass_palette, face=normal_i) or def_uv
                             p0 = (1.0 - ua) * (1.0 - va) * v0 + ua * (1.0 - va) * v1 + ua * va * v2 + (1.0 - ua) * va * v3
                             p1 = (1.0 - ub) * (1.0 - va) * v0 + ub * (1.0 - va) * v1 + ub * va * v2 + (1.0 - ub) * va * v3
                             p2 = (1.0 - ub) * (1.0 - vb) * v0 + ub * (1.0 - vb) * v1 + ub * vb * v2 + (1.0 - ub) * vb * v3

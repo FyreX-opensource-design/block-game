@@ -1,0 +1,16 @@
+{
+  "id": "acacia_chest",
+  "type": "crafting_shaped",
+  "pattern": [
+    "PPP",
+    "P P",
+    "PPP"
+  ],
+  "key": {
+    "P": "acacia_planks"
+  },
+  "result": {
+    "item": "acacia_chest",
+    "count": 1
+  }
+}

@@ -84,7 +84,7 @@ class CowTests(unittest.TestCase):
         dropped = {getattr(entity, "item", "") for entity in world.entities}
         self.assertIn("raw_beef", dropped)
         self.assertIn("cow_leather", dropped)
-        self.assertEqual(smelt_match("raw_beef")[0], "cooked_beef")
+        self.assertEqual(smelt_match("raw_beef", recipe_types=("cooking",))[0], "cooked_beef")
         self.assertEqual(ITEMS["raw_beef"].food, 3)
         self.assertEqual(ITEMS["cooked_beef"].food, 8)
         self.assertEqual(ITEMS["raw_beef"].right, "eat")

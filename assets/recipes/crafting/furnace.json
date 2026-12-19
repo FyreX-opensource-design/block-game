@@ -1,0 +1,18 @@
+{
+  "id": "furnace",
+  "type": "crafting_shaped",
+  "pattern": [
+    "###",
+    "# #",
+    "sss"
+  ],
+  "key": {
+    "#": "cobble",
+    "s": "smooth_stone"
+  },
+  "result": {
+    "item": "furnace",
+    "count": 1
+  }
+}
+

@@ -1,7 +1,7 @@
 {
   "id": "purple_torch",
   "lang": "block.purple_torch",
-  "tab": ["building", "tools"],
+  "tab": "colorful",
   "model": "torch",
   "render": "cutout",
   "solid": false,
@@ -9,13 +9,20 @@
   "tool": "none",
   "mining_level": 0,
   "fluid_breakable": true,
-  "light": {"r": 11, "g": 3, "b": 14, "uv": 12, "ir": 3},
+  "light": {
+    "r": 11,
+    "g": 3,
+    "b": 14,
+    "uv": 12,
+    "ir": 3
+  },
   "properties": {
     "torch": true,
-    "tags": ["torches"]
+    "tags": [
+      "torches"
+    ]
   },
   "textures": {
     "torch": "purple_torch"
   }
 }
-

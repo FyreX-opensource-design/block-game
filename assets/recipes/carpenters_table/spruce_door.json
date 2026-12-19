@@ -1,0 +1,16 @@
+{
+  "id": "spruce_door",
+  "type": "carpenters_table",
+  "pattern": [
+    "##",
+    "##",
+    "##"
+  ],
+  "key": {
+    "#": "spruce_planks"
+  },
+  "result": {
+    "item": "spruce_door",
+    "count": 3
+  }
+}

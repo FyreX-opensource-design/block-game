@@ -1,0 +1,16 @@
+{
+  "id": "jungle_chest",
+  "type": "crafting_shaped",
+  "pattern": [
+    "PPP",
+    "P P",
+    "PPP"
+  ],
+  "key": {
+    "P": "jungle_planks"
+  },
+  "result": {
+    "item": "jungle_chest",
+    "count": 1
+  }
+}
