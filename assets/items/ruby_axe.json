@@ -12,6 +12,9 @@
   "mining_level": 6,
   "mining_speed": 10.0,
   "attack": 9.5,
+  "attack_speed": 1.1,
+  "reach": 6.0,
+  "attack_reach": 3.5,
   "food": 0,
   "repair": "ruby"
 }

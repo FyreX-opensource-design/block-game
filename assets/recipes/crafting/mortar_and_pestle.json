@@ -1,0 +1,17 @@
+{
+  "id": "mortar_and_pestle",
+  "type": "crafting_shaped",
+  "pattern": [
+    " / ",
+    "S S",
+    "SSS"
+  ],
+  "key": {
+    "/": "#sticks",
+    "S": "stone"
+  },
+  "result": {
+    "item": "mortar_and_pestle",
+    "count": 1
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "id": "cut_emerald_wall",
+  "type": "stonework_table",
+  "pattern": [
+    "###",
+    "###"
+  ],
+  "key": {
+    "#": "cut_emerald"
+  },
+  "result": {
+    "item": "cut_emerald_wall",
+    "count": 6
+  }
+}

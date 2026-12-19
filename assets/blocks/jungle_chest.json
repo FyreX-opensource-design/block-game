@@ -1,0 +1,22 @@
+{
+  "id": "jungle_chest",
+  "lang": "block.jungle_chest",
+  "station": "chest",
+  "slots": 15,
+  "tab": "machines",
+  "model": "orientable",
+  "hardness": 2.5,
+  "tool": "axe",
+  "mining_level": 0,
+  "sound": "wood",
+  "loot_table": "blocks/jungle_chest",
+  "properties": {
+    "rotation": "horizontal"
+  },
+  "textures": {
+    "top": "jungle_chest_top",
+    "bottom": "jungle_chest_top",
+    "side": "jungle_chest_side",
+    "front": "jungle_chest_front"
+  }
+}

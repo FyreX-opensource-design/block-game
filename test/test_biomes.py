@@ -68,10 +68,12 @@ class BiomeTests(unittest.TestCase):
         for z in range(-160, 161, 4):
             for x in range(-160, 161, 4):
                 biome = biome_at(x, z, 2, BIOMES)
-                if biome.id in counts:
-                    counts[biome.id][0] += 1
+                # Cool forest climate is birch forest; it should be as wooded as oak forest.
+                key = "forest" if biome.id in ("forest", "birch_forest", "spruce_forest", "redwood_forest") else biome.id
+                if key in counts:
+                    counts[key][0] += 1
                     if tree_at(x, z, 2):
-                        counts[biome.id][1] += 1
+                        counts[key][1] += 1
         plains_rate = counts["plains"][1] / counts["plains"][0]
         forest_rate = counts["forest"][1] / counts["forest"][0]
         self.assertGreater(forest_rate, plains_rate)
@@ -285,7 +287,7 @@ class BiomeTests(unittest.TestCase):
         zs = np.arange(-150, 151, 10)
         xx, zz = np.meshgrid(xs, zs)
         grid, catalog = biome_index_grid(xx, zz, 1, BIOMES)
-        world = World(seed=1, caves=[], ores=[])
+        world = World(seed=1, caves=[], ores=[], features=[])
         checked = 0
         for i in range(xx.shape[0]):
             for j in range(xx.shape[1]):

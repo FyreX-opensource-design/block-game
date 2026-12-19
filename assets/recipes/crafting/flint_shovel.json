@@ -1,0 +1,18 @@
+{
+  "id": "flint_shovel",
+  "type": "crafting_shaped",
+  "pattern": [
+    " F",
+    " X",
+    " S"
+  ],
+  "key": {
+    "F": "knapped_flint",
+    "X": "plant_fiber",
+    "S": "stick"
+  },
+  "result": {
+    "item": "flint_shovel",
+    "count": 1
+  }
+}

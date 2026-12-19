@@ -1,0 +1,7 @@
+{
+  "input": "clay",
+  "logs": "#logs",
+  "fire": "blue_fire",
+  "result": {"item": "brick", "count": 1},
+  "time": 300
+}

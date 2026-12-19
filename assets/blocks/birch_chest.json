@@ -1,0 +1,22 @@
+{
+  "id": "birch_chest",
+  "lang": "block.birch_chest",
+  "station": "chest",
+  "slots": 15,
+  "tab": "machines",
+  "model": "orientable",
+  "hardness": 2.5,
+  "tool": "axe",
+  "mining_level": 0,
+  "sound": "wood",
+  "loot_table": "blocks/birch_chest",
+  "properties": {
+    "rotation": "horizontal"
+  },
+  "textures": {
+    "top": "birch_chest_top",
+    "bottom": "birch_chest_top",
+    "side": "birch_chest_side",
+    "front": "birch_chest_front"
+  }
+}

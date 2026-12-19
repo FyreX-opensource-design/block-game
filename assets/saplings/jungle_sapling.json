@@ -1,0 +1,7 @@
+{
+  "id": "jungle_sapling",
+  "block": "jungle_sapling",
+  "trees": ["jungle", "jungle_canopy"],
+  "min_time": 900,
+  "max_time": 1800
+}

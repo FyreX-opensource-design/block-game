@@ -176,6 +176,22 @@ HTML_CONTENT = """<!DOCTYPE html>
     gap: 16px;
     margin-bottom: 14px;
   }
+  .catalyst-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  .catalyst-caption {
+    font-size: 12px;
+    color: #9ca3af;
+  }
+  .catalyst-col {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(3, 54px);
+    gap: 6px;
+  }
   .arrow {
     font-size: 26px;
     color: #9ca3af;
@@ -210,6 +226,12 @@ HTML_CONTENT = """<!DOCTYPE html>
     width: 100%;
     background: linear-gradient(to top, #ef4444, #f59e0b);
     transition: height 0.1s linear;
+  }
+  .chest-grid {
+    display: grid;
+    gap: 6px;
+    margin-bottom: 14px;
+    justify-content: center;
   }
   .cook-arrow-box {
     width: 36px;
@@ -713,6 +735,23 @@ HTML_CONTENT = """<!DOCTYPE html>
       const area = document.createElement('div');
       area.className = 'crafting-area';
 
+      const catalysts = state.catalysts || [];
+      if (catalysts.length) {
+        const wrap = document.createElement('div');
+        wrap.className = 'catalyst-wrap';
+        const caption = document.createElement('div');
+        caption.className = 'catalyst-caption';
+        caption.textContent = 'Catalysts';
+        wrap.appendChild(caption);
+        const col = document.createElement('div');
+        col.className = 'catalyst-col';
+        catalysts.forEach((stack, idx) => {
+          col.appendChild(createSlot(stack, `table_catalyst:${idx}`));
+        });
+        wrap.appendChild(col);
+        area.appendChild(wrap);
+      }
+
       const grid = document.createElement('div');
       grid.className = 'slot-grid grid-craft-3x3';
       (state.container_craft || []).forEach((stack, idx) => {
@@ -766,6 +805,43 @@ HTML_CONTENT = """<!DOCTYPE html>
       rightCol.appendChild(createSlot(f.output, 'furnace:output'));
       area.appendChild(rightCol);
 
+      topContent.appendChild(area);
+
+    } else if (containerType === 'chest' && state.chest) {
+      panelTitle.textContent = state.container_title || 'Chest';
+      const c = state.chest;
+      const cols = c.cols || 9;
+      const area = document.createElement('div');
+      area.className = 'chest-grid';
+      area.style.gridTemplateColumns = `repeat(${cols}, 54px)`;
+      (c.slots || []).forEach((stack, idx) => {
+        area.appendChild(createSlot(stack, `chest:${idx}`));
+      });
+      topContent.appendChild(area);
+
+    } else if (containerType === 'stonecutter') {
+      panelTitle.textContent = state.container_title || 'Stonecutter';
+      const area = document.createElement('div');
+      area.className = 'crafting-area';
+
+      const inSlot = createSlot((state.container_craft || [])[0], 'stonecutter:input');
+      area.appendChild(inSlot);
+
+      const grid = document.createElement('div');
+      grid.className = 'slot-grid';
+      grid.style.gridTemplateColumns = 'repeat(4, 54px)';
+      (state.stonecutter_recipes || []).forEach((rec, idx) => {
+        grid.appendChild(createSlot(rec, `stonecutter_select:${idx}`, idx === state.stonecutter_selected));
+      });
+      area.appendChild(grid);
+
+      const arrow = document.createElement('div');
+      arrow.className = 'arrow';
+      arrow.innerHTML = '&#10140;';
+      area.appendChild(arrow);
+
+      const resSlot = createSlot(state.table_preview, 'stonecutter:output');
+      area.appendChild(resSlot);
       topContent.appendChild(area);
 
     } else if (state.gamemode === 'creative') {
@@ -935,9 +1011,20 @@ class WebCompanion:
             craft_preview = self._slot_to_dict(getattr(inv, "preview", empty_stack()))
 
             table_craft = [self._slot_to_dict(s) for s in getattr(inv, "container_craft", [])]
+            if container_type == "stonecutter" and hasattr(inv, "_sync_stonecutter_state"):
+                stonecutter_matching = inv._sync_stonecutter_state()
+                stonecutter_list = [
+                    self._slot_to_dict(make_stack(r.result, r.count or 1))
+                    for r in stonecutter_matching
+                ]
+            else:
+                stonecutter_list = []
             table_preview = self._slot_to_dict(getattr(inv, "table_preview", empty_stack()))
+            catalyst_count = int(getattr(inv, "catalyst_count", 0) or 0)
+            catalyst_slots = list(getattr(inv, "container_catalysts", []))[:catalyst_count]
 
             furnace_data = None
+            chest_data = None
             if container_type == "furnace" and inv.furnace is not None:
                 f = inv.furnace
                 b_dur = f.burn_duration if f.burn_duration > 0 else 1.0
@@ -953,6 +1040,15 @@ class WebCompanion:
                     "cook_duration": float(c_dur),
                     "cook_progress": float(max(0.0, min(1.0, f.cook_time / c_dur))),
                     "is_burning": f.burn_time > 0,
+                }
+            if container_type == "chest" and getattr(inv, "chest", None) is not None:
+                from server.chest import chest_grid_shape
+
+                ch = inv.chest
+                cols, _rows = chest_grid_shape(len(ch.slots))
+                chest_data = {
+                    "slots": [self._slot_to_dict(s) for s in ch.slots],
+                    "cols": cols,
                 }
 
             tabs = []
@@ -981,6 +1077,7 @@ class WebCompanion:
                 "game_mode_screen": getattr(self.game, "mode", "play"),
                 "container_type": container_type,
                 "container_block": getattr(inv, "container_block", None),
+                "container_title": BLOCKS[getattr(inv, "container_block", None)].name if getattr(inv, "container_block", None) in BLOCKS else "",
                 "selected": getattr(self.game, "selected", 0),
                 "held": {
                     "id": held_id,
@@ -993,7 +1090,11 @@ class WebCompanion:
                 "craft_preview": craft_preview,
                 "container_craft": table_craft,
                 "table_preview": table_preview,
+                "stonecutter_recipes": stonecutter_list,
+                "stonecutter_selected": int(getattr(inv, "stonecutter_selected", -1)),
+                "catalysts": [self._slot_to_dict(s) for s in catalyst_slots],
                 "furnace": furnace_data,
+                "chest": chest_data,
                 "creative_tabs": tabs,
                 "current_tab": inv.tab,
                 "creative_items": c_items,
@@ -1048,6 +1149,7 @@ class WebCompanion:
                     return jsonify(self._get_state_dict())
 
                 prev_slots = self.game._capture_furnace_slots() if hasattr(self.game, "_capture_furnace_slots") else None
+                prev_chest = self.game._capture_chest_slots() if hasattr(self.game, "_capture_chest_slots") else None
 
                 if action == "clear":
                     self.game.inventory.held = ""
@@ -1163,11 +1265,15 @@ class WebCompanion:
                 # Update previews
                 if hasattr(self.game.inventory, "_preview"):
                     self.game.inventory.preview = self.game.inventory._preview(self.game.craft)
-                if hasattr(self.game.inventory, "_table_preview"):
+                if getattr(self.game.inventory, "container_type", "player") == "stonecutter" and hasattr(self.game.inventory, "_sync_stonecutter_state"):
+                    self.game.inventory._sync_stonecutter_state()
+                elif hasattr(self.game.inventory, "_table_preview"):
                     self.game.inventory.table_preview = self.game.inventory._table_preview(self.game.inventory.container_craft)
 
                 if hasattr(self.game, "_sync_furnace_changes") and prev_slots is not None:
                     self.game._sync_furnace_changes(prev_slots)
+                if hasattr(self.game, "_sync_chest_changes") and prev_chest is not None:
+                    self.game._sync_chest_changes(prev_chest)
 
             return jsonify(self._get_state_dict())
 

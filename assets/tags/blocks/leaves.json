@@ -3,6 +3,16 @@
     "leaves",
     "leaves_persistent",
     "pine_leaves",
-    "pine_leaves_persistent"
+    "pine_leaves_persistent",
+    "acacia_leaves",
+    "acacia_leaves_persistent",
+    "birch_leaves",
+    "birch_leaves_persistent",
+    "spruce_leaves",
+    "spruce_leaves_persistent",
+    "redwood_leaves",
+    "redwood_leaves_persistent",
+    "jungle_leaves",
+    "jungle_leaves_persistent"
   ]
 }

@@ -1,0 +1,20 @@
+{
+  "id": "sapphire_hoe",
+  "lang": "item.sapphire_hoe",
+  "tab": "tools",
+  "model": "flat",
+  "texture": "sapphire_hoe",
+  "tool": "hoe",
+  "max_stack": 1,
+  "left": "mine",
+  "right": "none",
+  "durability": 820,
+  "mining_level": 6,
+  "mining_speed": 10.5,
+  "attack": 7.0,
+  "attack_speed": 1.2,
+  "reach": 6.0,
+  "attack_reach": 3.5,
+  "food": 0,
+  "repair": "sapphire"
+}

@@ -1,9 +1,7 @@
 {
   "id": "conifer_bricks",
   "lang": "block.conifer_bricks",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "conifer_bricks",
   "max_stack": 64,

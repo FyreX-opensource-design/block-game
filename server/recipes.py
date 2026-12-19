@@ -39,6 +39,7 @@ class Recipe:
         source_result=None,
         flowing_fluid=None,
         source_fluid=None,
+        catalysts=(),
     ):
         self.id = recipe_id
         self.shaped = shaped
@@ -60,6 +61,7 @@ class Recipe:
         self.source_result = source_result if source_result is not None else result
         self.flowing_fluid = flowing_fluid
         self.source_fluid = source_fluid
+        self.catalysts = tuple(catalysts)
 
 
 def _trim(rows):
@@ -82,7 +84,11 @@ def _window(ids):
         if grid_size * grid_size != total:
             grid_size = 2
 
-    cells = tuple(ids[r * grid_size : (r + 1) * grid_size] for r in range(grid_size))
+    # Pad to full grid if needed
+    padded = list(ids)
+    while len(padded) < grid_size * grid_size:
+        padded.append("")
+    cells = tuple(padded[r * grid_size : (r + 1) * grid_size] for r in range(grid_size))
     rows = [index for index in range(grid_size) if any(cells[index])]
     cols = [index for index in range(grid_size) if any(cells[row][index] for row in range(grid_size))]
     if not rows or not cols:
@@ -90,13 +96,23 @@ def _window(ids):
     min_r, max_r = min(rows), max(rows)
     min_c, max_c = min(cols), max(cols)
     pattern = tuple(tuple(cells[r][c] for c in range(min_c, max_c + 1)) for r in range(min_r, max_r + 1))
-    forward = [r * grid_size + c for r in range(min_r, max_r + 1) for c in range(min_c, max_c + 1) if ids[r * grid_size + c]]
-    mirrored = [r * grid_size + c for r in range(min_r, max_r + 1) for c in reversed(range(min_c, max_c + 1)) if ids[r * grid_size + c]]
+    forward = [r * grid_size + c for r in range(min_r, max_r + 1) for c in range(min_c, max_c + 1) if padded[r * grid_size + c]]
+    mirrored = [r * grid_size + c for r in range(min_r, max_r + 1) for c in reversed(range(min_c, max_c + 1)) if padded[r * grid_size + c]]
     return pattern, forward, mirrored
 
 
 def _mirror(pattern):
     return tuple(tuple(reversed(row)) for row in pattern)
+
+
+def _cell_name(cell):
+    if isinstance(cell, tuple):
+        return cell[0] if cell else ""
+    return cell
+
+
+def _cell_consume(cell):
+    return bool(cell[1]) if isinstance(cell, tuple) and len(cell) > 1 else False
 
 
 def _pattern_matches(grid_pattern, recipe_pattern):
@@ -108,20 +124,31 @@ def _pattern_matches(grid_pattern, recipe_pattern):
         if len(r_row) != len(g_row):
             return False
         for r_cell, g_cell in zip(r_row, g_row):
-            if not matches_ingredient(r_cell, g_cell):
+            if not matches_ingredient(_cell_name(r_cell), g_cell):
                 return False
     return True
 
 
+def _filled_consumes(pattern):
+    """Grid indexes are not known here. Flags follow the non-empty cells in scan order."""
+    flags = []
+    for row in pattern:
+        for cell in row:
+            if _cell_name(cell):
+                flags.append(_cell_consume(cell))
+    return flags
+
+
 def _shapeless_matches(actual_items, recipe_ingredients):
-    if len(actual_items) != len(recipe_ingredients):
+    names = [_cell_name(ingredient) for ingredient in recipe_ingredients]
+    if len(actual_items) != len(names):
         return False
-    if not any(ing.startswith("#") for ing in recipe_ingredients):
-        return sorted(actual_items) == sorted(recipe_ingredients)
+    if not any(str(name).startswith("#") for name in names):
+        return sorted(actual_items) == sorted(names)
     from server.tags import matches_ingredient
 
     remaining_actual = list(actual_items)
-    for expected in recipe_ingredients:
+    for expected in names:
         matched = False
         for i, actual in enumerate(remaining_actual):
             if matches_ingredient(expected, actual):
@@ -133,32 +160,165 @@ def _shapeless_matches(actual_items, recipe_ingredients):
     return len(remaining_actual) == 0
 
 
-def match_grid(ids, recipes, recipe_types=None):
+def _shapeless_consumes(filled, recipe_ingredients):
+    """Map each filled grid index to whether that ingredient is consumed.
+
+    ``filled`` is ``(index, item id)`` in grid order. Returns None when the
+    ingredients do not match.
+    """
+    if len(filled) != len(recipe_ingredients):
+        return None
+    from server.tags import matches_ingredient
+
+    remaining = list(filled)
+    assigned = {}
+    for ingredient in recipe_ingredients:
+        found = None
+        for place, (index, actual) in enumerate(remaining):
+            if matches_ingredient(_cell_name(ingredient), actual):
+                found = place
+                assigned[index] = _cell_consume(ingredient)
+                break
+        if found is None:
+            return None
+        remaining.pop(found)
+    if remaining:
+        return None
+    return assigned
+
+
+def _catalyst_slot(entry):
+    """(item id, count) for a filled catalyst slot. A bare id counts as one."""
+    if isinstance(entry, tuple):
+        if len(entry) >= 2:
+            return entry[0], int(entry[1])
+        return (entry[0] if entry else ""), 1
+    return entry, 1
+
+
+def _catalyst_slots(required, available):
+    """(slot index, amount) pairs that satisfy a recipe's catalysts, or None.
+
+    Each entry takes its own slot, and that slot must hold at least the count.
+    """
+    if not required:
+        return ()
+    from server.tags import matches_ingredient
+
+    pool = []
+    for index, entry in enumerate(available):
+        item, have = _catalyst_slot(entry)
+        if item and have > 0:
+            pool.append((index, item, have))
+    chosen = []
+    for expected, need, consume in (_catalyst_need(entry) for entry in required):
+        found = None
+        for place, (index, actual, have) in enumerate(pool):
+            if have >= need and matches_ingredient(expected, actual):
+                found = place
+                chosen.append((index, need, consume))
+                break
+        if found is None:
+            return None
+        pool.pop(found)
+    return tuple(chosen)
+
+
+def _uses_tag(recipe):
+    if recipe.shaped:
+        return any(str(_cell_name(cell)).startswith("#") for row in recipe.pattern for cell in row)
+    return any(str(_cell_name(ingredient)).startswith("#") for ingredient in recipe.ingredients)
+
+
+def _catalyst_need(entry):
+    if isinstance(entry, tuple):
+        if len(entry) >= 3:
+            return entry[0], int(entry[1]), bool(entry[2])
+        if len(entry) >= 2:
+            return entry[0], int(entry[1]), False
+        return (entry[0] if entry else ""), 1, False
+    return entry, 1, False
+
+
+def match_grid(ids, recipes, recipe_types=None, catalysts=()):
     norm_ids = tuple(BLOCKS[i].base_id if i in BLOCKS and getattr(BLOCKS[i], "base_id", None) else i for i in ids)
     window = _window(norm_ids)
     filled = [index for index, block_id in enumerate(norm_ids) if block_id]
     allowed_types = set(recipe_types) if recipe_types else set(CRAFTING_TYPES)
+    catalyst_ids = tuple(catalysts or ())
+    # A tag recipe such as "#logs -> planks" matches every wood. Remember it, but
+    # prefer a recipe that names the ingredient exactly, shaped or shapeless.
+    tagged = None
     for recipe in recipes:
         if recipe.type not in allowed_types:
+            continue
+        used = _catalyst_slots(getattr(recipe, "catalysts", ()), catalyst_ids)
+        if used is None:
             continue
         if recipe.shaped:
             if window is None:
                 continue
             pattern, forward, mirrored = window
             if _pattern_matches(pattern, recipe.pattern):
-                return recipe.result, recipe.count, forward
-            if _pattern_matches(pattern, _mirror(recipe.pattern)):
-                return recipe.result, recipe.count, mirrored
+                indexes = forward
+                flags = _filled_consumes(recipe.pattern)
+            elif _pattern_matches(pattern, _mirror(recipe.pattern)):
+                indexes = mirrored
+                flags = _filled_consumes(recipe.pattern)
+            else:
+                continue
+            consumed = tuple(index for index, flag in zip(indexes, flags) if flag)
+            if _uses_tag(recipe):
+                if tagged is None:
+                    tagged = (recipe.result, recipe.count, indexes, used, consumed)
+                continue
+            return recipe.result, recipe.count, indexes, used, consumed
+        paired = _shapeless_consumes([(index, norm_ids[index]) for index in filled], recipe.ingredients)
+        if paired is None:
             continue
-        else:
-            actual_items = [norm_ids[index] for index in filled]
-            if _shapeless_matches(actual_items, recipe.ingredients):
-                return recipe.result, recipe.count, filled
-    return None
+        consumed = tuple(index for index, flag in paired.items() if flag)
+        if _uses_tag(recipe):
+            if tagged is None:
+                tagged = (recipe.result, recipe.count, filled, used, consumed)
+            continue
+        return recipe.result, recipe.count, filled, used, consumed
+    return tagged
 
 
-def craft_match(ids, recipe_types=None):
-    return match_grid(ids, RECIPES, recipe_types=recipe_types)
+def craft_match(ids, recipe_types=None, catalysts=()):
+    return match_grid(ids, RECIPES, recipe_types=recipe_types, catalysts=catalysts)
+
+
+def _ingredient_token(token, recipe_id):
+    """(item id, consume). A bare name damages a tool. ``consume`` uses it up."""
+    consume = False
+    if isinstance(token, dict):
+        consume = bool(token.get("consume", False))
+        token = token.get("item", token.get("id", ""))
+    elif not isinstance(token, str):
+        raise ValueError(f"{recipe_id} ingredient must be an item name")
+    return _block_name(token, recipe_id), consume
+
+
+def _recipe_catalysts(raw, recipe_id):
+    if isinstance(raw, str):
+        raw = [raw]
+    if not isinstance(raw, list) or len(raw) > 6:
+        raise ValueError(f"{recipe_id} catalysts must be a list of up to 6 items")
+    parsed = []
+    for item in raw:
+        if isinstance(item, str):
+            name, consume = _ingredient_token(item, recipe_id)
+            parsed.append((name, 1, consume))
+            continue
+        if not isinstance(item, dict):
+            raise ValueError(f"{recipe_id} catalyst must be an item name or an item and count")
+        name, consume = _ingredient_token(item, recipe_id)
+        count = int(item.get("count", 1))
+        if not 1 <= count <= 64:
+            raise ValueError(f"{recipe_id} catalyst count must be from 1 to 64")
+        parsed.append((name, count, consume))
+    return tuple(parsed)
 
 
 def _block_name(token, recipe_id):
@@ -278,6 +438,7 @@ def recipe_from_mapping(entry, source):
         raise ValueError(f"{recipe_id} needs a result item")
     result_id = _block_name(result["item"], recipe_id)
     count = int(result.get("count", 1))
+    catalysts = _recipe_catalysts(entry.get("catalysts", []), recipe_id)
     if not 1 <= count <= 64:
         raise ValueError(f"{recipe_id} result count must be from 1 to 64")
 
@@ -287,7 +448,7 @@ def recipe_from_mapping(entry, source):
         rows = [str(row) for row in entry.get("pattern", [])]
         if not rows or len(rows) > 3 or any(len(row) > 3 for row in rows):
             raise ValueError(f"{recipe_id} pattern must fit in a 3x3 grid")
-        key = {str(symbol): _block_name(block_id, recipe_id) for symbol, block_id in dict(entry.get("key", {})).items()}
+        key = {str(symbol): _ingredient_token(block_id, recipe_id) for symbol, block_id in dict(entry.get("key", {})).items()}
         width = max(len(row) for row in rows)
         mapped = []
         for row in rows:
@@ -300,14 +461,14 @@ def recipe_from_mapping(entry, source):
                     raise ValueError(f"{recipe_id} pattern uses {symbol}, which is not in its key")
                 cells.append(key[symbol])
             mapped.append(cells)
-        return Recipe(recipe_id, True, _trim(mapped), (), result_id, count, recipe_type)
+        return Recipe(recipe_id, True, _trim(mapped), (), result_id, count, recipe_type, catalysts=catalysts)
     if "ingredients" in entry:
         if "pattern" in entry:
             raise ValueError(f"{recipe_id} must be shaped or shapeless")
-        ingredients = [_block_name(item, recipe_id) for item in entry.get("ingredients", [])]
+        ingredients = [_ingredient_token(item, recipe_id) for item in entry.get("ingredients", [])]
         if not ingredients or len(ingredients) > 9:
             raise ValueError(f"{recipe_id} needs 1 to 9 ingredients")
-        return Recipe(recipe_id, False, (), tuple(sorted(ingredients)), result_id, count, recipe_type)
+        return Recipe(recipe_id, False, (), tuple(sorted(ingredients)), result_id, count, recipe_type, catalysts=catalysts)
     if "ingredient" in entry:
         raw_ing = entry.get("ingredient")
         if isinstance(raw_ing, dict):
@@ -333,10 +494,27 @@ def smelt_match(item_id, recipe_types=None):
     norm = BLOCKS[item_id].base_id if item_id in BLOCKS and getattr(BLOCKS[item_id], "base_id", None) else item_id
     for recipe in RECIPES:
         if recipe.type in allowed_types and not recipe.shaped and len(recipe.ingredients) == 1:
-            ing = recipe.ingredients[0] if recipe.ingredients else ""
+            ing = _cell_name(recipe.ingredients[0]) if recipe.ingredients else ""
             if matches_ingredient(ing, item_id) or matches_ingredient(ing, norm):
                 return recipe.result, recipe.count, recipe.cook_time, recipe.experience
     return None
+
+
+def stonecutter_recipes(item_id, recipe_types=None):
+    """Return all stonecutter recipes matching ``item_id``."""
+    if not item_id:
+        return ()
+    from server.tags import matches_ingredient
+
+    allowed_types = set(recipe_types) if recipe_types else {"stonecutter"}
+    norm = BLOCKS[item_id].base_id if item_id in BLOCKS and getattr(BLOCKS[item_id], "base_id", None) else item_id
+    matched = []
+    for recipe in RECIPES:
+        if recipe.type in allowed_types and not recipe.shaped and len(recipe.ingredients) == 1:
+            ing = _cell_name(recipe.ingredients[0]) if recipe.ingredients else ""
+            if matches_ingredient(ing, item_id) or matches_ingredient(ing, norm):
+                matched.append(recipe)
+    return tuple(matched)
 
 
 def find_block_hit_recipe(item_id, block_id):
@@ -464,13 +642,22 @@ def _load_fuels():
         "charcoal": 80.0,
         "log": 15.0,
         "pine_log": 15.0,
+        "acacia_log": 15.0,
+        "acacia_wood": 15.0,
+        "birch_log": 15.0,
+        "birch_wood": 15.0,
         "planks": 15.0,
         "pine_planks": 15.0,
+        "acacia_planks": 15.0,
+        "birch_planks": 15.0,
         "planks_slab": 7.5,
         "pine_planks_slab": 7.5,
+        "acacia_planks_slab": 7.5,
+        "birch_planks_slab": 7.5,
         "crafting_table": 15.0,
         "furnace": 15.0,
         "wood_pickaxe": 10.0,
+        "wood_hoe": 10.0,
         "stick": 5.0,
     }
     for k, v in defaults.items():
@@ -506,7 +693,7 @@ def _load_recipes():
         return ()
     recipes = []
     seen = set()
-    for path in sorted(folder.glob("*.json")):
+    for path in sorted(folder.rglob("*.json")):
         recipe = _load_one(path)
         if recipe.id in seen:
             raise ValueError(f"duplicate recipe {recipe.id}")

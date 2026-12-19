@@ -1,0 +1,15 @@
+{
+  "id": "smooth_sandstone_wall",
+  "type": "stonework_table",
+  "pattern": [
+    "###",
+    "###"
+  ],
+  "key": {
+    "#": "smooth_sandstone"
+  },
+  "result": {
+    "item": "smooth_sandstone_wall",
+    "count": 6
+  }
+}

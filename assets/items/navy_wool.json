@@ -1,9 +1,7 @@
 {
   "id": "navy_wool",
   "lang": "block.navy_wool",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "navy_wool",
   "max_stack": 64,

@@ -1,9 +1,7 @@
 {
   "id": "lime_terracotta",
   "lang": "block.lime_terracotta",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "cube",
   "hardness": 1.25,
   "tool": "pickaxe",

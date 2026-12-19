@@ -1,0 +1,11 @@
+{
+  "id": "corn",
+  "lang": "item.corn",
+  "tab": "food",
+  "model": "flat",
+  "texture": "corn",
+  "max_stack": 64,
+  "left": "none",
+  "right": "eat",
+  "food": 3
+}

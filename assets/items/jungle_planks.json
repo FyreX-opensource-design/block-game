@@ -1,0 +1,13 @@
+{
+  "id": "jungle_planks",
+  "lang": "block.jungle_planks",
+  "tab": [
+    "building"
+  ],
+  "model": "block",
+  "block": "jungle_planks",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

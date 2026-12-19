@@ -1,9 +1,7 @@
 {
   "id": "mint_bricks",
   "lang": "block.mint_bricks",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "mint_bricks",
   "max_stack": 64,

@@ -1,9 +1,7 @@
 {
   "id": "rotten_flesh",
   "name": "Rotten Flesh",
-  "tab": [
-    "materials"
-  ],
+  "tab": "food",
   "model": "flat",
   "texture": "rotten_flesh",
   "max_stack": 64,
@@ -16,4 +14,3 @@
   "food": 4,
   "lang": "item.rotten_flesh"
 }
-

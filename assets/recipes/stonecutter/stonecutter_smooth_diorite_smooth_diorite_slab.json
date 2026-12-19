@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_smooth_diorite_smooth_diorite_slab",
+  "type": "stonecutter",
+  "ingredient": "smooth_diorite",
+  "result": {
+    "item": "smooth_diorite_slab",
+    "count": 2
+  }
+}

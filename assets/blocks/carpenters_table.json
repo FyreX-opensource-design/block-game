@@ -2,17 +2,20 @@
   "id": "carpenters_table",
   "lang": "block.carpenters_table",
   "station": "crafting_table",
-  "recipe_types": ["carpenters_table"],
-  "tab": "building",
+  "recipe_types": [
+    "carpenters_table"
+  ],
+  "tab": "machines",
   "model": "cube",
   "hardness": 2.5,
   "tool": "axe",
   "mining_level": 0,
+  "sound": "wood",
   "loot_table": "blocks/carpenters_table",
   "textures": {
-    "top": "crafting_table_top",
-    "side": "planks",
+    "top": "carpenters_table_top",
+    "front": "carpenters_table_front",
+    "side": "carpenters_table_side",
     "bottom": "log_top"
   }
 }
-

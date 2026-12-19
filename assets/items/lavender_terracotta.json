@@ -1,9 +1,7 @@
 {
   "id": "lavender_terracotta",
   "lang": "block.lavender_terracotta",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "lavender_terracotta",
   "max_stack": 64,

@@ -8,12 +8,16 @@ from server.biomes import BIOMES, biome_at, biome_index_grid
 from server.blocks import (
     AIR,
     BLOCKS,
+    BRACKISH_WATER,
     CHUNK_SIZE,
     CLAY,
     GRAVEL,
     GRASS,
     LOAD_RADIUS,
+    MUD,
+    MUDDY_GRASS,
     SALT_WATER,
+    SAND,
     SECTION_COUNT,
     STONE,
     UNLOAD_RADIUS,
@@ -41,6 +45,7 @@ from server.noise import (
     fbm3_grid,
     fbm_grid,
     hash2,
+    hash2_grid,
     terrain_grid,
     terrain_height,
 )
@@ -127,27 +132,36 @@ def tree_at(x, z, seed=0):
     return _tree_site(x, z, height, seed, BIOMES, lambda px, pz: terrain_height(px, pz, seed)) is not None
 
 
-def _tree_site(x, z, height, seed, biomes, height_at):
-    biome = biome_at(x, z, seed, biomes)
-    if not biome.trees or hash2(x, z, seed) > biome.tree_chance or height <= WATER_LEVEL:
-        return None
+def _column_surface(biome, height):
+    """Block that ends up on top of a column, including an island beach."""
+    beach = (getattr(biome, "island", None) or {}).get("beach")
+    if beach and height <= WATER_LEVEL + int(beach["margin"]):
+        return beach["surface"]
+    return biome.surface
+
+
+def _supports_tree(tree, surface_id):
     from server.tags import has_block_tag
 
-    allowed = False
-    for tree in biome.trees:
-        valid_b = getattr(tree, "valid_blocks", ("grass", "dirt", "muddy_grass", "mud"))
-        for vb in valid_b:
-            if vb.startswith("#"):
-                if has_block_tag(biome.surface, vb[1:]):
-                    allowed = True
-                    break
-            elif biome.surface == vb:
-                allowed = True
-                break
-        if allowed or biome.surface in ("grass", "dirt", "muddy_grass", "mud"):
-            allowed = True
-            break
-    if not allowed:
+    valid_b = getattr(tree, "valid_blocks", ("grass", "dirt", "muddy_grass", "mud"))
+    for vb in valid_b:
+        if str(vb).startswith("#"):
+            if has_block_tag(surface_id, vb[1:]):
+                return True
+        elif surface_id == vb:
+            return True
+    return surface_id in ("grass", "dirt", "muddy_grass", "mud")
+
+
+def _tree_site(x, z, height, seed, biomes, height_at):
+    biome = biome_at(x, z, seed, biomes)
+    if not biome.trees or hash2(x, z, seed) > biome.tree_chance or height < WATER_LEVEL:
+        return None
+    choice = int(hash2(x + 3, z + 5, seed) * len(biome.trees))
+    tree = biome.trees[min(choice, len(biome.trees) - 1)]
+    # The beach replaces the biome surface, so a mushroom must not be sited
+    # there. Neighbor chunks would otherwise keep the cap and drop the stem.
+    if not _supports_tree(tree, _column_surface(biome, height)):
         return None
     for dz in (-1, 0, 1):
         for dx in (-1, 0, 1):
@@ -155,8 +169,21 @@ def _tree_site(x, z, height, seed, biomes, height_at):
                 continue
             if abs(height_at(x + dx, z + dz) - height) > 1:
                 return None
-    choice = int(hash2(x + 3, z + 5, seed) * len(biome.trees))
-    return biome.trees[min(choice, len(biome.trees) - 1)]
+    return tree
+
+
+def _block_is_snow(block_id):
+    block = BLOCKS.get(block_id) if not isinstance(block_id, int) else block_from_index(block_id)
+    if block is None:
+        return False
+    return bool((block.properties or {}).get("snow_layers"))
+
+
+def _trunk_can_replace(stored, leaves_index):
+    """Trunks replace air, leaves, and snow so a layer does not erase the bottom log."""
+    if stored == 0 or stored == leaves_index:
+        return True
+    return _block_is_snow(stored)
 
 
 def tree_blocks(tree, x, ground, z, seed):
@@ -177,7 +204,7 @@ def tree_blocks(tree, x, ground, z, seed):
 
     shape = getattr(tree, "shape", "blob").lower()
 
-    if shape in ("conifer", "pine", "spruce", "cone"):
+    if shape in ("conifer", "pine", "cone"):
         # Conifer / Pine shape: tall trunk with tiered tapering foliage
         for i in range(1, trunk + 1):
             set_trunk(x, ground + i, z, tree.trunk)
@@ -197,6 +224,51 @@ def tree_blocks(tree, x, ground, z, seed):
                     if dx == 0 and dz == 0:
                         continue
                     if cur_r > 1 and abs(dx) == cur_r and abs(dz) == cur_r:
+                        continue
+                    set_air(x + dx, y, z + dz, tree.leaves)
+
+    elif shape == "spruce":
+        # Fuller than pine: drooping shelves that shrink toward a bare tip.
+        for i in range(1, trunk + 1):
+            set_trunk(x, ground + i, z, tree.trunk)
+        set_air(x, ground + trunk + 1, z, tree.leaves)
+        leaf_start = ground + max(2, trunk - tree.leaf_down)
+        for y in range(leaf_start, ground + trunk + 1):
+            dy_from_top = (ground + trunk) - y
+            if dy_from_top == 0:
+                cur_r = 1
+            else:
+                cur_r = max(1, tree.radius - (dy_from_top // 3))
+                if dy_from_top % 3 != 1:
+                    cur_r = max(1, cur_r - 1)
+            for dz in range(-cur_r, cur_r + 1):
+                for dx in range(-cur_r, cur_r + 1):
+                    if dx == 0 and dz == 0:
+                        continue
+                    if cur_r > 1 and abs(dx) == cur_r and abs(dz) == cur_r:
+                        continue
+                    set_air(x + dx, y, z + dz, tree.leaves)
+
+    elif shape in ("redwood", "giant"):
+        # 2x2 trunk. (x, z) is the north-west corner; foliage is centered on the trunk.
+        columns = ((0, 0), (1, 0), (0, 1), (1, 1))
+        for i in range(1, trunk + 1):
+            for dx, dz in columns:
+                set_trunk(x + dx, ground + i, z + dz, tree.trunk)
+        top = ground + trunk
+        for dx, dz in columns:
+            set_air(x + dx, top + 1, z + dz, tree.leaves)
+        leaf_start = ground + max(4, trunk - tree.leaf_down)
+        for y in range(leaf_start, top + 1):
+            dy_from_top = top - y
+            cur_r = 2 if dy_from_top <= 1 else min(tree.radius, 2 + dy_from_top // 3)
+            for dz in range(-cur_r + 1, cur_r + 1):
+                for dx in range(-cur_r + 1, cur_r + 1):
+                    if (dx, dz) in columns:
+                        continue
+                    if max(abs(dx - 0.5), abs(dz - 0.5)) > cur_r:
+                        continue
+                    if cur_r > 2 and abs(dx - 0.5) > cur_r - 1 and abs(dz - 0.5) > cur_r - 1:
                         continue
                     set_air(x + dx, y, z + dz, tree.leaves)
 
@@ -288,6 +360,23 @@ def tree_blocks(tree, x, ground, z, seed):
                         continue
                     set_air(x + dx, top + dy, z + dz, tree.leaves)
 
+    elif shape in ("mushroom", "toadstool"):
+        # A stalk with a flat cap. The underside is only the rim, so the stalk stays visible.
+        for i in range(1, trunk + 1):
+            set_trunk(x, ground + i, z, tree.trunk)
+        top = ground + trunk
+        for dy in range(-tree.leaf_down, tree.leaf_up + 1):
+            cur_r = tree.radius if dy <= 0 else max(1, tree.radius - dy)
+            for dz in range(-cur_r, cur_r + 1):
+                for dx in range(-cur_r, cur_r + 1):
+                    if dx == 0 and dz == 0 and dy <= 0:
+                        continue
+                    if abs(dx) == cur_r and abs(dz) == cur_r:
+                        continue
+                    if dy < 0 and max(abs(dx), abs(dz)) < max(1, cur_r - 1):
+                        continue
+                    set_air(x + dx, top + dy, z + dz, tree.leaves)
+
     else:
         # Default "blob" / standard oak shape
         for i in range(1, trunk + 1):
@@ -374,16 +463,20 @@ def _label_mask(mask):
 
 
 class World:
-    def __init__(self, seed=0, store=None, caves=None, biomes=None, ores=None, day_time=1000.0, features=None, spawn_point=None):
+    def __init__(self, seed=0, store=None, caves=None, biomes=None, ores=None, day_time=1000.0, features=None, spawn_point=None, underground_biomes=None, load_entities=True):
         self.seed = int(seed)
         self.store = store
         self.day_time = float(day_time)
+        self.weather = None
+        self.weather_at = 0.0
         self.caves = load_caves() if caves is None else tuple(caves)
         self.biomes = BIOMES if biomes is None else tuple(biomes)
         self.ores = load_ores() if ores is None else tuple(ores)
         from server.features import FEATURES, load_features
+        from server.underground_biomes import load_underground_biomes
 
         self.features = FEATURES if features is None else tuple(features)
+        self.underground_biomes = load_underground_biomes() if underground_biomes is None else tuple(underground_biomes)
         self.chunks = {}
         self.dirty = set()
         self.modified = set()
@@ -396,7 +489,9 @@ class World:
         self.columns = set()
         self.column_max = {}
         self.players = {}
+        self.remote_players = {}
         self.entities = []
+        self.pending_hurts = []
         # Optional hook so a host (the multiplayer server) can announce new
         # entities as soon as they are created, regardless of which phase of
         # the tick spawned them.
@@ -423,7 +518,30 @@ class World:
         from server.saplings import SaplingGrowthSystem
 
         self.saplings = SaplingGrowthSystem(self)
+        from server.crops import CropGrowthSystem
+
+        self.crops = CropGrowthSystem(self)
+        from server.lichen import LichenGrowthSystem
+
+        self.lichen = LichenGrowthSystem(self)
+        from server.fire import FireSystem
+
+        self.fire = FireSystem(self)
+        from server.pit_kiln import PitKilnSystem
+
+        self.pit_kilns = PitKilnSystem(self)
+        from server.mortar import MortarSystem
+
+        self.mortars = MortarSystem(self)
+        from server.chest import ChestSystem
+
+        self.chests = ChestSystem(self)
+        from server.snow import SnowSystem
+
+        self.snow = SnowSystem(self)
         self._singleplayer_player = None
+        if load_entities and self.store is not None:
+            self.load_entities()
 
     def advance_time(self, dt):
         """Advance world time by dt seconds (20 ticks per second, 24000 ticks per day cycle)."""
@@ -496,17 +614,35 @@ class World:
             self.furnaces[key].block_id = str(block_id)
         return self.furnaces[key]
 
+    def update_pit_kilns(self, dt):
+        kilns = getattr(self, "pit_kilns", None)
+        if kilns is not None:
+            kilns.update(dt)
+
     def update_furnaces(self, dt):
         for furnace in list(self.furnaces.values()):
             was_lit = furnace.is_lit
             furnace.tick(dt)
             if furnace.is_lit != was_lit and getattr(self, "lighting", None) is not None:
-                self.lighting.on_block_changed(furnace.x, furnace.y, furnace.z, was_emitter=True)
+                self.lighting.on_block_changed(
+                    furnace.x, furnace.y, furnace.z,
+                    was_emitter=True,
+                    light_decreased=not furnace.is_lit,
+                )
 
     def update_fluids(self, dt):
-        if getattr(self, "fluid", None) is not None:
-            return self.fluid.update(dt)
-        return []
+        fluid = getattr(self, "fluid", None)
+        if fluid is None:
+            return []
+        lighting = getattr(self, "lighting", None)
+        if lighting is not None:
+            lighting.begin_batch()
+        try:
+            return fluid.update(dt)
+        finally:
+            if lighting is not None:
+                lighting.end_batch()
+                lighting.drain_pending_light(1)
 
     def update_leaves(self, dt):
         if getattr(self, "leaf_decay", None) is not None:
@@ -518,15 +654,61 @@ class World:
             return self.transformations.update(dt)
         return []
 
+    def update_snow(self, dt):
+        snow = getattr(self, "snow", None)
+        if snow is None:
+            return []
+        return snow.update(dt)
+
     def update_saplings(self, dt):
         if getattr(self, "saplings", None) is not None:
             return self.saplings.update(dt)
         return []
 
+    def update_crops(self, dt):
+        if getattr(self, "crops", None) is not None:
+            return self.crops.update(dt)
+        return []
+
+    def update_lichen(self, dt):
+        lichen = getattr(self, "lichen", None)
+        if lichen is None:
+            return []
+        return lichen.update(dt)
+
+    def update_fire(self, dt):
+        fire = getattr(self, "fire", None)
+        if fire is None:
+            return []
+        lighting = getattr(self, "lighting", None)
+        if lighting is not None:
+            lighting.begin_batch()
+        # One tree can turn dozens of leaves into flames. Recomputing light on
+        # every cell is the hitch; the batch relights each section once.
+        self._fire_light_batch = True
+        try:
+            return fire.update(dt)
+        finally:
+            self._fire_light_batch = False
+            if lighting is not None:
+                lighting.end_batch()
+                lighting.drain_pending_light(1)
+
     def _notify_entity_spawn(self, entity):
         callback = getattr(self, "on_entity_spawn", None)
         if callback is not None:
             callback(entity)
+
+    def harvest_bush(self, x, y, z):
+        """Pick a ripe bush. Returns the dropped (item, count) pairs."""
+        crops = getattr(self, "crops", None)
+        if crops is None or not hasattr(crops, "harvest"):
+            return ()
+        drops = crops.harvest(x, y, z)
+        for item_id, count in drops:
+            if item_id and count > 0:
+                self.spawn_item(item_id, count=count, pos=(x + 0.5, y + 0.45, z + 0.5), vel=(0.0, 2.2, 0.0), pickup_delay=0.2)
+        return drops
 
     def spawn_item(self, item, count=1, pos=None, vel=None, despawn_timer=300.0, pickup_delay=0.0, damage=0):
         from server.entity import ItemEntity
@@ -544,25 +726,63 @@ class World:
         self._notify_entity_spawn(entity)
         return entity
 
-    def spawn_mob(self, mob_or_type, pos=None, vel=None, yaw=0.0, pitch=0.0):
-        from server.entity import Mob, Pig, Sheep, Zombie
+    def spawn_mob(self, mob_or_type, pos=None, vel=None, yaw=0.0, pitch=0.0, baby=False, after_init=None):
+        from server.entity import AssetMob, Cow, DesertSkeleton, DesertSpider, DesertZombie, Mob, Pig, Sheep, Skeleton, Spider, Zombie
+        from server.mobs import MOBS
 
-        if isinstance(mob_or_type, (Mob, Pig, Sheep, Zombie)):
+        if isinstance(mob_or_type, (Mob, Pig, Sheep, Zombie, Spider, Cow)):
             mob = mob_or_type
             if pos is not None:
                 mob.pos = list(pos)
         elif str(mob_or_type) == "pig":
             mob = Pig(pos=pos, vel=vel, yaw=yaw, pitch=pitch)
+        elif str(mob_or_type) == "cow":
+            mob = Cow(pos=pos, vel=vel, yaw=yaw, pitch=pitch)
         elif str(mob_or_type) == "sheep":
             mob = Sheep(pos=pos, vel=vel, yaw=yaw, pitch=pitch)
         elif str(mob_or_type) == "zombie":
             mob = Zombie(pos=pos, vel=vel, yaw=yaw, pitch=pitch)
+        elif str(mob_or_type) == "desert_zombie":
+            mob = DesertZombie(pos=pos, vel=vel, yaw=yaw, pitch=pitch)
+        elif str(mob_or_type) == "spider":
+            mob = Spider(pos=pos, vel=vel, yaw=yaw, pitch=pitch)
+        elif str(mob_or_type) == "desert_spider":
+            mob = DesertSpider(pos=pos, vel=vel, yaw=yaw, pitch=pitch)
+        elif str(mob_or_type) == "skeleton":
+            mob = Skeleton(pos=pos, vel=vel, yaw=yaw, pitch=pitch)
+        elif str(mob_or_type) == "desert_skeleton":
+            mob = DesertSkeleton(pos=pos, vel=vel, yaw=yaw, pitch=pitch)
+        elif str(mob_or_type) in MOBS:
+            mob = AssetMob(str(mob_or_type), pos=pos, vel=vel, yaw=yaw, pitch=pitch)
         else:
-            mob = Mob(mob_type=str(mob_or_type), pos=pos, vel=vel, yaw=yaw, pitch=pitch)
+            return None
+        if after_init is not None:
+            after_init(mob)
+        if baby and hasattr(mob, "make_baby"):
+            mob.make_baby()
         mob.world = self
         self.entities.append(mob)
         self._notify_entity_spawn(mob)
         return mob
+
+    def spawn_arrow(self, arrow_id, pos=None, vel=None, damage=1.0, power=1.0, gravity=12.0, effects=(), owner="", age=0.0, recoverable=True):
+        from server.entity import ArrowEntity
+
+        entity = ArrowEntity(
+            arrow_id,
+            pos=pos,
+            vel=vel,
+            damage=damage,
+            power=power,
+            gravity=gravity,
+            effects=effects,
+            owner=owner,
+            age=age,
+            recoverable=recoverable,
+        )
+        self.entities.append(entity)
+        self._notify_entity_spawn(entity)
+        return entity
 
     def hit_block_with_item(self, x, y, z, item_id, rng=None):
         import random
@@ -723,6 +943,16 @@ class World:
         block = block_from_index(chunk.data[ly, lz, lx])
         return block.id if block is not None else AIR
 
+    def get_block_obj(self, x, y, z):
+        """Return the Block object at (x, y, z), or None if chunk missing."""
+        chunk = self.chunk_at(x, y, z)
+        if chunk is None:
+            return None
+        lx = x - chunk.cx * CHUNK_SIZE
+        ly = y - chunk.cy * CHUNK_SIZE
+        lz = z - chunk.cz * CHUNK_SIZE
+        return block_from_index(chunk.data[ly, lz, lx])
+
     def get_sub_cell(self, x, y, z):
         """Return the SubCell at (x, y, z), or None."""
         cx, cy, cz = self.chunk_key(x, y, z)
@@ -791,7 +1021,11 @@ class World:
             return self.set_block(x, y, z, SUB_CELL_BLOCK)
 
         if getattr(self, "lighting", None) is not None:
-            self.lighting.on_block_changed(x, y, z, was_emitter=was_lit_furnace)
+            self.lighting.on_block_changed(
+                x, y, z,
+                was_emitter=was_lit_furnace,
+                light_decreased=was_lit_furnace,
+            )
         if getattr(self, "on_block_set", None) is not None:
             self.on_block_set(x, y, z, SUB_CELL_BLOCK)
         return True
@@ -847,6 +1081,12 @@ class World:
                 # Open front and sides allow water flow
                 return False
 
+        from server.fluid import lets_fluid_through
+
+        dx, dy, dz = flow_dir if flow_dir is not None else (0, 0, 0)
+        if lets_fluid_through(self, x, y, z, dx, dy, dz):
+            return False
+
         return True
 
     def blocks_movement(self, x, y, z):
@@ -886,6 +1126,11 @@ class World:
         b_obj = BLOCKS.get(block_id)
         if b_obj is None or not b_obj.solid:
             return []
+
+        layers = int((b_obj.properties or {}).get("snow_layers") or 0)
+        if layers > 0:
+            height = min(1.0, layers / 8.0)
+            return [(float(x), float(y), float(z), float(x + 1), float(y) + height, float(z + 1))]
 
         from server.blocks import (
             door_bounds,
@@ -960,9 +1205,12 @@ class World:
         if is_wall(b_obj):
             return wall_collision_boxes(self, x, y, z)
 
-        from server.blocks import is_stairs, stair_collision_boxes
+        from server.blocks import is_stairs, stair_collision_boxes, is_dripstone, dripstone_collision_boxes
         if is_stairs(b_obj):
             return stair_collision_boxes(self, x, y, z, b_obj)
+
+        if is_dripstone(b_obj):
+            return dripstone_collision_boxes(self, x, y, z, b_obj)
 
         return [(float(x), float(y), float(z), float(x + 1), float(y + 1), float(z + 1))]
 
@@ -1006,6 +1254,14 @@ class World:
             return terrain_height(x, z, self.seed, self.biomes)
         return 0
 
+    def get_biome(self, x, y=None, z=None):
+        """Return the biome at (x, z) or 3D biome at (x, y, z)."""
+        if z is None:
+            x, z, y = x, y, None
+        return biome_at(
+            x, z, self.seed, self.biomes, y=y, underground_biomes=self.underground_biomes
+        )
+
     def set_block(self, x, y, z, block_id, simulate=None):
         if simulate is None:
             simulate = getattr(self, "simulate_blocks", True)
@@ -1047,6 +1303,22 @@ class World:
                         scnt = stack_count(stack)
                         if sid and scnt > 0:
                             self.spawn_item(sid, count=scnt, pos=(x + 0.5, y + 0.5, z + 0.5))
+        if old_block is not None and old_block.id == "pit_kiln" and getattr(self, "pit_kilns", None) is not None:
+            self.pit_kilns.break_at(x, y, z, spawn=bool(simulate))
+        if (
+            old_block is not None
+            and (
+                old_block.id == "mortar_and_pestle"
+                or getattr(old_block, "base_id", "") == "mortar_and_pestle"
+                or getattr(old_block, "station", None) == "mortar"
+            )
+            and getattr(self, "mortars", None) is not None
+        ):
+            self.mortars.break_at(x, y, z, spawn=bool(simulate))
+        from server.chest import is_chest_block
+
+        if old_block is not None and is_chest_block(old_block) and getattr(self, "chests", None) is not None:
+            self.chests.break_at(x, y, z, spawn=bool(simulate))
         if simulate and old_block and getattr(old_block, "fluid_breakable", False):
             from server.fluid import is_fluid, is_water
 
@@ -1079,8 +1351,29 @@ class World:
             old_em = em_lut[old_idx]
             new_em = em_lut[stored]
             if was_lit_furnace or op_lut[old_idx] != op_lut[stored] or np.any(old_em != new_em):
-                was_emitter = bool(was_lit_furnace or np.any(old_em > 0) or np.any(new_em > 0))
-                self.lighting.on_block_changed(x, y, z, was_emitter=was_emitter)
+                light_decreased = bool(was_lit_furnace or np.any(old_em > new_em))
+                was_emitter = bool(light_decreased or np.any(old_em > 0) or np.any(new_em > 0))
+                opacity_delta = int(op_lut[stored]) - int(op_lut[old_idx])
+                # Fluids only nudge opacity. Rebuilding every lit section for
+                # that nudge is what stuttered while lava spread.
+                full_relight = light_decreased or abs(opacity_delta) > 2
+                if getattr(self, "_fire_light_batch", False):
+                    # New flames relight the edited section only. A flame going
+                    # out has to clear the neighborhood, or the glow stays in
+                    # the chunks it spilled into.
+                    self.lighting.on_block_changed(
+                        x, y, z,
+                        was_emitter=True,
+                        light_decreased=light_decreased,
+                        full_relight=light_decreased,
+                    )
+                else:
+                    self.lighting.on_block_changed(
+                        x, y, z,
+                        was_emitter=was_emitter,
+                        light_decreased=light_decreased,
+                        full_relight=full_relight,
+                    )
         if getattr(self, "on_block_set", None) is not None:
             self.on_block_set(x, y, z, block_id if block_id not in ("", None) else AIR)
         if not simulate:
@@ -1088,16 +1381,27 @@ class World:
         is_furnace = block_id == "furnace" or (block_id in BLOCKS and (getattr(BLOCKS[block_id], "base_id", "") == "furnace" or getattr(BLOCKS[block_id], "station", None) == "furnace"))
         if is_furnace:
             self.get_or_create_furnace(x, y, z)
+        if is_chest_block(block_id) and getattr(self, "chests", None) is not None:
+            self.chests.get_or_create(x, y, z, block_id=block_id)
         if getattr(self, "fluid", None) is not None:
             self.fluid.schedule(x, y, z)
         if getattr(self, "leaf_decay", None) is not None and old_block:
             from server.tags import has_block_tag
+            new_props = getattr(BLOCKS.get(block_id), "properties", None) or {}
+            became_fire = bool(new_props.get("fire"))
             if has_block_tag(old_block.id, "logs") or "log" in old_block.id:
                 self.leaf_decay.schedule_neighbors(x, y, z, radius=5)
-            elif has_block_tag(old_block.id, "leaves") or "leaves" in old_block.id:
+            elif (
+                not became_fire
+                and (has_block_tag(old_block.id, "leaves") or "leaves" in old_block.id)
+            ):
                 self.leaf_decay.schedule_neighbors(x, y, z, radius=2)
         if getattr(self, "saplings", None) is not None:
             self.saplings.on_block_set(x, y, z, block_id if block_id not in ("", None) else AIR)
+        if getattr(self, "crops", None) is not None:
+            self.crops.on_block_set(x, y, z, block_id if block_id not in ("", None) else AIR)
+        if getattr(self, "fire", None) is not None:
+            self.fire.on_block_set(x, y, z, block_id if block_id not in ("", None) else AIR)
         if simulate and old_block:
             from server.blocks import get_door_info, get_tall_plant_info
             old_d_info = get_door_info(old_block)
@@ -1130,8 +1434,16 @@ class World:
         self.notify_neighbors_falling(x, y, z)
         self.check_plant_support(x, y + 1, z)
         self.check_door_support(x, y + 1, z)
-        for tx, ty, tz in ((x, y + 1, z), (x + 1, y, z), (x - 1, y, z), (x, y, z + 1), (x, y, z - 1)):
+        for tx, ty, tz in (
+            (x, y + 1, z),
+            (x, y - 1, z),
+            (x + 1, y, z),
+            (x - 1, y, z),
+            (x, y, z + 1),
+            (x, y, z - 1),
+        ):
             self.check_torch_support(tx, ty, tz)
+            self.check_vine_support(tx, ty, tz)
         return True
 
     def check_door_support(self, x, y, z):
@@ -1150,6 +1462,27 @@ class World:
                     if count > 0:
                         self.spawn_item(drop_id, count=count, pos=(x + 0.5, y + 0.5, z + 0.5))
                 self.set_block(x, y, z, AIR)
+
+    def check_vine_support(self, x, y, z):
+        if y <= 0 or y >= WORLD_HEIGHT:
+            return
+        from server.blocks import BLOCKS, vine_block_id, vine_info, vine_supported_mask
+        from server.loot import get_block_drops
+
+        info = vine_info(self.get_block(x, y, z))
+        if info is None or info["mask"] == 0:
+            return
+        kept = vine_supported_mask(self, x, y, z, info["mask"])
+        if kept == info["mask"]:
+            return
+        if kept == 0:
+            drops = get_block_drops(BLOCKS.get(info["base_id"]))
+            for drop_id, count in drops:
+                if count > 0:
+                    self.spawn_item(drop_id, count=count, pos=(x + 0.5, y + 0.2, z + 0.5))
+            self.set_block(x, y, z, AIR)
+            return
+        self.set_block(x, y, z, vine_block_id(info["base_id"], kept))
 
     def check_torch_support(self, x, y, z):
         if y <= 0 or y >= WORLD_HEIGHT:
@@ -1372,6 +1705,7 @@ class World:
                         self.biomes,
                         self.ores,
                         self.features,
+                        self.underground_biomes,
                     ),
                 )
             except Exception:
@@ -1527,6 +1861,38 @@ class World:
         self.dirty.discard(key)
         self._note_evicted(chunk.cx, chunk.cy, chunk.cz)
 
+    def load_entities(self):
+        if self.store is None or not hasattr(self.store, "read_meta"):
+            return
+        from server.entity import entity_from_dict
+
+        data = self.store.read_meta("entities.json")
+        if isinstance(data, list):
+            self.entities = []
+            for ed in data:
+                if not isinstance(ed, dict):
+                    continue
+                try:
+                    ent = entity_from_dict(ed)
+                    if ent is not None:
+                        ent.world = self
+                        self.entities.append(ent)
+                except Exception:
+                    pass
+
+    def save_entities(self):
+        if self.store is None or not hasattr(self.store, "write_meta"):
+            return
+        data = [
+            e.to_dict()
+            for e in self.entities
+            if getattr(e, "alive", True)
+            and getattr(e, "count", 1) > 0
+            and getattr(e, "despawn_timer", 1.0) > 0
+            and hasattr(e, "to_dict")
+        ]
+        self.store.write_meta("entities.json", data)
+
     def flush(self):
         if self.store is not None:
             for key in list(self.modified):
@@ -1534,8 +1900,17 @@ class World:
                 if chunk is not None:
                     self.store.write_chunk(chunk)
                 self.modified.discard(key)
+            self.save_entities()
         if getattr(self, "saplings", None) is not None:
             self.saplings.save()
+        if getattr(self, "crops", None) is not None:
+            self.crops.save()
+        if getattr(self, "pit_kilns", None) is not None:
+            self.pit_kilns.save()
+        if getattr(self, "mortars", None) is not None:
+            self.mortars.save()
+        if getattr(self, "chests", None) is not None:
+            self.chests.save()
 
     def commit_chunk(self, chunk):
         if chunk is None:
@@ -1594,7 +1969,53 @@ class World:
         stone_mask = filled & ((levels == 0) | (levels < sub_top))
         top_mask = filled & (levels == tops) & (levels != 0)
         cover_mask = filled & ~stone_mask & ~top_mask
-        data[stone_mask] = stone
+
+        # Elevation coordinates for 3D strata and underground biomes
+        ys = np.arange(y0, y0 + CHUNK_SIZE, dtype=np.float64).reshape(CHUNK_SIZE, 1, 1)
+        zs = np.arange(z0, z0 + CHUNK_SIZE, dtype=np.float64).reshape(1, CHUNK_SIZE, 1)
+        xs = np.arange(x0, x0 + CHUNK_SIZE, dtype=np.float64).reshape(1, 1, CHUNK_SIZE)
+
+        andesite = block_index("andesite") or stone
+        diorite = block_index("diorite") or stone
+        granite = block_index("granite") or stone
+        marble = block_index("marble") or stone
+
+        strata_noise = fbm3_grid(xs * 0.04, ys * 0.04, zs * 0.04, 1, self.seed + 109)
+        eff_y = ys + (strata_noise - 0.5) * 8.0
+
+        stone_data = np.full(data.shape, stone, dtype=data.dtype)
+        stone_data[(eff_y >= 44) & ((ys % 4) < 2)] = andesite
+        stone_data[(eff_y >= 30) & (eff_y < 44) & ((ys % 5) < 2)] = diorite
+        stone_data[(eff_y >= 16) & (eff_y < 30) & ((ys % 4) < 2)] = granite
+        stone_data[(eff_y < 16) & ((ys % 3) == 0)] = marble
+
+        # 3D Underground Biomes
+        ub_active = self._get_active_underground_biomes(x0, y0, z0, xs, ys, zs)
+        for ub_id, (ub, ub_mask) in ub_active.items():
+            st_idx = block_index(ub.default_stone) or stone
+            stone_data[ub_mask] = st_idx
+            if ub.stone_layers:
+                for layer in ub.stone_layers:
+                    ly_min = layer.get("min_y", 0)
+                    ly_max = layer.get("max_y", WORLD_HEIGHT)
+                    l_st = layer.get("stone", ub.default_stone)
+                    l_idx = block_index(l_st)
+                    if l_idx is not None:
+                        l_mask = ub_mask & (ys >= ly_min) & (ys <= ly_max)
+                        stone_data[l_mask] = l_idx
+            elif getattr(ub, "stone_types", None) and len(ub.stone_types) > 1:
+                st_indices = [block_index(st) for st in ub.stone_types if block_index(st) is not None]
+                if len(st_indices) > 1:
+                    st_noise = fbm3_grid(xs * 0.05, ys * 0.05, zs * 0.05, 1, self.seed + ub.seed_offset + 503)
+                    st_choice = (st_noise * len(st_indices)).astype(np.int32) % len(st_indices)
+                    for idx, s_idx in enumerate(st_indices):
+                        stone_data[ub_mask & (st_choice == idx)] = s_idx
+
+        # Bedrock/floor of the world (y == 0) is always solid base STONE
+        if y0 == 0:
+            stone_data[0, :, :] = stone
+
+        data[stone_mask] = stone_data[stone_mask]
         for index, biome in enumerate(catalog):
             columns = here == index
             if not np.any(columns):
@@ -1602,23 +2023,69 @@ class World:
             data[cover_mask & columns & (levels >= soil_top)] = block_index(biome.soil)
             data[cover_mask & columns & (levels < soil_top)] = block_index(biome.subsoil)
             data[top_mask & columns] = block_index(biome.surface)
+            if getattr(biome, "precipitation", "rain") == "snow":
+                sy = surface - y0 + 1
+                cover = columns & (surface > WATER_LEVEL) & (sy >= 0) & (sy < CHUNK_SIZE)
+                if np.any(cover):
+                    lz, lx = np.nonzero(cover)
+                    data[np.asarray(sy[lz, lx], dtype=np.intp), lz, lx] = block_index("snow_layer")
 
         chunk_xx = xx[margin : margin + CHUNK_SIZE, margin : margin + CHUNK_SIZE]
         chunk_zz = zz[margin : margin + CHUNK_SIZE, margin : margin + CHUNK_SIZE]
         patch = fbm_grid(chunk_xx * 0.08 + 15.0, chunk_zz * 0.08 - 25.0, 2, self.seed + 313)
         patch_3d = patch.reshape(1, CHUNK_SIZE, CHUNK_SIZE)
         submerged = tops < WATER_LEVEL
-        clay_mask = (top_mask | cover_mask) & submerged & (patch_3d > 0.62)
-        gravel_mask = (top_mask | cover_mask) & submerged & (patch_3d < 0.38)
-        data[clay_mask] = block_index(CLAY)
-        data[gravel_mask] = block_index(GRAVEL)
-
-        ocean_water = block_index(SALT_WATER)
         water_mask = (levels > tops) & (levels <= WATER_LEVEL)
-        data[water_mask] = ocean_water
+        has_submerged = np.any(submerged)
+        has_water = np.any(water_mask)
+        near_water_edge = np.any((surface >= WATER_LEVEL) & (surface <= WATER_LEVEL + 1))
 
-        self._place_ores(data, x0, y0, z0)
-        self._carve_caves(data, x0, y0, z0, heights, sub_top=sub_top)
+        if has_submerged or has_water or near_water_edge:
+            from server.biomes import climate_grid
+            chunk_clim = climate_grid(chunk_xx, chunk_zz, self.seed, self.biomes)
+
+            from server.rivers import is_river_channel_grid
+            in_river = is_river_channel_grid(chunk_xx, chunk_zz, self.seed, chunk_clim)
+
+            if has_submerged:
+                from server.rivers import river_bed_material_grid
+                river_cols = submerged[0] & in_river
+                if np.any(river_cols):
+                    bed_mat = river_bed_material_grid(chunk_xx, chunk_zz, self.seed)
+                    sand_idx = block_index(SAND)
+                    mud_idx = block_index(MUD)
+                    bed_idx_2d = np.where(bed_mat == MUD, mud_idx, sand_idx).astype(data.dtype)
+                    bed_idx_3d = np.broadcast_to(bed_idx_2d.reshape(1, CHUNK_SIZE, CHUNK_SIZE), data.shape)
+                    river_bed_mask = (top_mask | cover_mask) & river_cols.reshape(1, CHUNK_SIZE, CHUNK_SIZE)
+                    data[river_bed_mask] = bed_idx_3d[river_bed_mask]
+
+            clay_mask = (top_mask | cover_mask) & submerged & (patch_3d > 0.62)
+            gravel_mask = (top_mask | cover_mask) & submerged & (patch_3d < 0.38)
+            data[clay_mask] = block_index(CLAY)
+            data[gravel_mask] = block_index(GRAVEL)
+
+            # River edges: grass at the edge of the river becomes muddy_grass
+            river_edge = in_river & (surface >= WATER_LEVEL) & (surface <= WATER_LEVEL + 1)
+            if np.any(river_edge):
+                grass_idx = block_index(GRASS)
+                muddy_grass_idx = block_index(MUDDY_GRASS)
+                edge_mask_3d = top_mask & river_edge.reshape(1, CHUNK_SIZE, CHUNK_SIZE)
+                data[edge_mask_3d & (data == grass_idx)] = muddy_grass_idx
+
+            if has_water:
+                from server.rivers import river_water_type_grid
+                water_types = river_water_type_grid(chunk_xx, chunk_zz, self.seed, chunk_clim, surface)
+                w_idx_2d = np.full((CHUNK_SIZE, CHUNK_SIZE), block_index(SALT_WATER), dtype=data.dtype)
+                water_idx = block_index(WATER)
+                brackish_idx = block_index(BRACKISH_WATER)
+                w_idx_2d[water_types == WATER] = water_idx
+                w_idx_2d[water_types == BRACKISH_WATER] = brackish_idx
+                w_idx_3d = np.broadcast_to(w_idx_2d, data.shape)
+                data[water_mask] = w_idx_3d[water_mask]
+
+        self._lay_island_beaches(data, catalog, here, levels, tops, surface)
+        self._place_ores(data, x0, y0, z0, ub_active=ub_active)
+        self._carve_caves(data, x0, y0, z0, heights, sub_top=sub_top, ub_active=ub_active)
         self._place_features(data, x0, y0, z0, heights, sample)
 
         blocked_below = np.zeros((CHUNK_SIZE, CHUNK_SIZE), dtype=bool)
@@ -1657,7 +2124,81 @@ class World:
             self._remember(chunk)
         return chunk
 
-    def _place_ores(self, data, x0, y0, z0, exclude_mask=None):
+    def _get_active_underground_biomes(self, x0, y0, z0, xs, ys, zs):
+        active = {}
+        if not getattr(self, "underground_biomes", None):
+            return active
+        y1 = y0 + CHUNK_SIZE - 1
+        locked = []
+        for ub in self.underground_biomes:
+            if not ub.enabled or y0 > ub.max_y or y1 < ub.min_y:
+                continue
+            if getattr(ub, "surface_biomes", ()):
+                locked.append(ub)
+                continue
+            noise = fbm3_grid(
+                xs * ub.scale,
+                ys * ub.scale,
+                zs * ub.scale,
+                ub.octaves,
+                self.seed + ub.seed_offset,
+            )
+            mask = (noise >= ub.threshold) & (ys >= ub.min_y) & (ys <= ub.max_y)
+            if np.any(mask):
+                active[ub.id] = (ub, mask)
+        # A surface-locked biome replaces whatever noise biome was under that island.
+        for ub in locked:
+            from server.biomes import biome_index_grid
+
+            span = np.arange(CHUNK_SIZE)
+            zz, xx = np.meshgrid(z0 + span, x0 + span, indexing="ij")
+            indices, catalog = biome_index_grid(xx, zz, self.seed, self.biomes)
+            wanted = np.zeros(indices.shape, dtype=bool)
+            allowed = set(ub.surface_biomes)
+            for index, biome in enumerate(catalog):
+                if biome.id in allowed:
+                    wanted |= indices == index
+            if not np.any(wanted):
+                continue
+            columns = wanted.reshape(1, CHUNK_SIZE, CHUNK_SIZE)
+            mask = columns & (ys >= ub.min_y) & (ys <= ub.max_y)
+            if not ub.always:
+                noise = fbm3_grid(
+                    xs * ub.scale,
+                    ys * ub.scale,
+                    zs * ub.scale,
+                    ub.octaves,
+                    self.seed + ub.seed_offset,
+                )
+                mask = mask & (noise >= ub.threshold)
+            if np.any(mask):
+                active[ub.id] = (ub, mask)
+        return active
+
+    def _lay_island_beaches(self, data, catalog, here, levels, tops, surface):
+        """Swap the low rim of an island for the beach blocks named in its asset."""
+        for index, biome in enumerate(catalog):
+            beach = (getattr(biome, "island", None) or {}).get("beach")
+            if not beach:
+                continue
+            shore = (here == index) & (surface <= (WATER_LEVEL + int(beach["margin"])))
+            if not np.any(shore):
+                continue
+            depth = int(beach["soil_depth"])
+            sub_depth = int(beach["subsoil_depth"])
+            sand = block_index(beach["surface"])
+            soil = block_index(beach["soil"])
+            sub = block_index(beach["subsoil"])
+            col = shore.reshape(1, CHUNK_SIZE, CHUNK_SIZE)
+            sand_floor = tops - depth
+            sub_floor = sand_floor - sub_depth
+            filled = levels <= tops
+            data[col & (levels == tops) & (levels > 0)] = sand
+            data[col & filled & (levels < tops) & (levels >= sand_floor) & (levels > 0)] = soil
+            if sub_depth:
+                data[col & filled & (levels < sand_floor) & (levels >= sub_floor) & (levels > 0)] = sub
+
+    def _place_ores(self, data, x0, y0, z0, exclude_mask=None, ub_active=None):
         if not self.ores:
             return
         y1 = y0 + CHUNK_SIZE - 1
@@ -1714,13 +2255,102 @@ class World:
             else:
                 data[mask] = ore_index
 
-    def _carve_caves(self, data, x0, y0, z0, heights, sub_top=None):
-        if not self.caves:
+        # Custom ores defined in underground biomes
+        if ub_active:
+            water = block_index(WATER)
+            salt_water = block_index(SALT_WATER)
+            for ub_id, (ub, ub_mask) in ub_active.items():
+                if not getattr(ub, "ores", None):
+                    continue
+                def_st = ub.default_stone
+                def_st_idx = block_index(def_st)
+                for ore_entry in ub.ores:
+                    if isinstance(ore_entry, str):
+                        ore_b_idx = block_index(ore_entry)
+                        target_indices = [def_st_idx] if def_st_idx is not None else []
+                        scale = 0.12
+                        threshold = 0.60
+                        octaves = 2
+                        s_offset = (abs(hash(ore_entry)) % 5000)
+                        ore_min_y = ub.min_y
+                        ore_max_y = ub.max_y
+                        matching_ores = [
+                            o for o in self.ores
+                            if not o.id.startswith(("0", "1", "2", "3", "4", "5", "6", "7", "8", "9"))
+                            and (
+                                o.id in ore_entry
+                                or ore_entry.endswith(f"_{o.id}")
+                                or ore_entry.endswith(f"_{o.id}_ore")
+                                or (getattr(o, "block", "") and o.block in ore_entry)
+                            )
+                        ]
+                        matching_ores.sort(key=lambda o: len(o.id), reverse=True)
+                        if matching_ores:
+                            m_ore = matching_ores[0]
+                            if ore_b_idx is None:
+                                if getattr(m_ore, "target_blocks", None) and def_st in m_ore.target_blocks:
+                                    ore_b_idx = block_index(m_ore.target_blocks[def_st])
+                                else:
+                                    ore_b_idx = block_index(m_ore.block)
+                                scale = m_ore.scale
+                                threshold = m_ore.threshold
+                                octaves = m_ore.octaves
+                                s_offset = m_ore.seed_offset
+                            ore_min_y = max(ub.min_y, getattr(m_ore, "min_y", ub.min_y))
+                            ore_max_y = min(ub.max_y, getattr(m_ore, "max_y", ub.max_y))
+                        if ore_b_idx is None:
+                            continue
+                        in_range = ub_mask & (data != 0) & (data != water) & (data != salt_water) & (ys >= ore_min_y) & (ys <= ore_max_y)
+                        if target_indices:
+                            in_range &= np.isin(data, target_indices)
+                        if not np.any(in_range):
+                            continue
+                        noise = fbm3_grid(
+                            xs * scale,
+                            ys * scale,
+                            zs * scale,
+                            octaves,
+                            self.seed + ub.seed_offset + s_offset,
+                        )
+                        mask = in_range & (noise > threshold)
+                        if np.any(mask):
+                            data[mask] = ore_b_idx
+                    elif isinstance(ore_entry, dict):
+                        b_name = ore_entry.get("block")
+                        ore_b_idx = block_index(b_name) if b_name else None
+                        if ore_b_idx is None:
+                            continue
+                        t_name = ore_entry.get("target", def_st)
+                        t_list = t_name if isinstance(t_name, (list, tuple)) else [t_name]
+                        target_indices = [block_index(t) for t in t_list if block_index(t) is not None]
+                        scale = float(ore_entry.get("scale", 0.12))
+                        threshold = float(ore_entry.get("threshold", 0.60))
+                        octaves = int(ore_entry.get("octaves", 2))
+                        s_offset = int(ore_entry.get("seed_offset", 101))
+                        d_min_y = max(ub.min_y, ore_entry.get("min_y", ub.min_y))
+                        d_max_y = min(ub.max_y, ore_entry.get("max_y", ub.max_y))
+                        in_range = ub_mask & (data != 0) & (data != water) & (data != salt_water) & (ys >= d_min_y) & (ys <= d_max_y)
+                        if target_indices:
+                            in_range &= np.isin(data, target_indices)
+                        if not np.any(in_range):
+                            continue
+                        noise = fbm3_grid(
+                            xs * scale,
+                            ys * scale,
+                            zs * scale,
+                            octaves,
+                            self.seed + ub.seed_offset + s_offset,
+                        )
+                        mask = in_range & (noise > threshold)
+                        if np.any(mask):
+                            data[mask] = ore_b_idx
+
+    def _carve_caves(self, data, x0, y0, z0, heights, sub_top=None, ub_active=None):
+        has_ub_caves = bool(ub_active and any(getattr(ub, "cave_generation", None) for ub, _ in ub_active.values()))
+        if not self.caves and not has_ub_caves:
             return
         y1 = y0 + CHUNK_SIZE - 1
         active = [cave for cave in self.caves if cave.enabled and cave.max_y >= y0 and cave.min_y <= y1]
-        if not active:
-            return
         ys = np.arange(y0, y0 + CHUNK_SIZE, dtype=np.float64).reshape(CHUNK_SIZE, 1, 1)
         zs = np.arange(z0, z0 + CHUNK_SIZE, dtype=np.float64).reshape(1, CHUNK_SIZE, 1)
         xs = np.arange(x0, x0 + CHUNK_SIZE, dtype=np.float64).reshape(1, 1, CHUNK_SIZE)
@@ -1732,6 +2362,7 @@ class World:
         if sub_top is not None:
             safe_stone_ceiling = sub_top - 2
             needs_safe_depth = is_water_col | (tops <= WATER_LEVEL + 4)
+        total_opened = np.zeros(data.shape, dtype=bool)
         for cave in active:
             noise = fbm3_grid(
                 xs * cave.horizontal_scale,
@@ -1770,7 +2401,206 @@ class World:
                 )
                 safe_mask = needs_safe_depth if sub_top is not None else is_water_col
                 opened &= ~near_surface | ((breach > cave.breach_threshold) & ~safe_mask)
-            data[opened & (data != 0) & (data != water) & (data != salt_water)] = 0
+
+            # Cave threshold modifier from underground biomes
+            if ub_active:
+                for ub_id, (ub, ub_mask) in ub_active.items():
+                    if getattr(ub, "cave_generation", None) and isinstance(ub.cave_generation, dict):
+                        c_mod = ub.cave_generation.get("carve_threshold_modifier")
+                        if c_mod:
+                            if cave.style == "tunnel":
+                                extra_thick = -float(c_mod) * 0.1
+                                opened |= ub_mask & (np.abs(noise - 0.5) < (cave.thickness + extra_thick)) & (ys > 0) & (ys <= max_y)
+                            else:
+                                opened |= ub_mask & (noise > (cave.threshold + float(c_mod))) & (ys > 0) & (ys <= max_y)
+
+            carve_mask = opened & (data != 0) & (data != water) & (data != salt_water)
+            data[carve_mask] = 0
+            total_opened |= carve_mask
+
+        # Custom cave generators defined in underground biomes
+        if ub_active:
+            for ub_id, (ub, ub_mask) in ub_active.items():
+                if not getattr(ub, "cave_generation", None):
+                    continue
+                gens = ub.cave_generation if isinstance(ub.cave_generation, (list, tuple)) else [ub.cave_generation]
+                for cg in gens:
+                    if not isinstance(cg, dict):
+                        continue
+                    cg_style = cg.get("style", "cavern")
+                    h_scale = float(cg.get("horizontal_scale", cg.get("scale", 0.03)))
+                    v_scale = float(cg.get("vertical_scale", cg.get("scale", 0.035)))
+                    octaves = int(cg.get("octaves", 2))
+                    s_off = int(cg.get("seed_offset", 71))
+                    cg_min_y = int(cg.get("min_y", ub.min_y))
+                    cg_max_y = int(cg.get("max_y", ub.max_y))
+                    c_noise = fbm3_grid(
+                        xs * h_scale,
+                        ys * v_scale,
+                        zs * h_scale,
+                        octaves,
+                        self.seed + ub.seed_offset + s_off,
+                    )
+                    if cg_style == "tunnel":
+                        thick = float(cg.get("thickness", 0.03))
+                        ub_opened = np.abs(c_noise - 0.5) < thick
+                    else:
+                        thresh = float(cg.get("threshold", 0.52))
+                        ub_opened = c_noise > thresh
+
+                    ub_opened &= ub_mask & (ys > 0) & (ys >= cg_min_y) & (ys <= cg_max_y)
+                    ub_opened &= (ys <= (tops - 4))
+                    carve_mask = ub_opened & (data != 0) & (data != water) & (data != salt_water)
+                    data[carve_mask] = 0
+                    total_opened |= carve_mask
+
+        if ub_active and np.any(total_opened):
+            self._decorate_cave_features(data, x0, y0, z0, total_opened, ub_active)
+
+    def _decorate_cave_features(self, data, x0, y0, z0, opened, ub_active):
+        water = block_index(WATER)
+        salt_water = block_index(SALT_WATER)
+        for ub_id, (ub, ub_mask) in ub_active.items():
+            opened_in_biome = opened & ub_mask
+            if not np.any(opened_in_biome):
+                continue
+
+            # Cave fill (floors / ceilings)
+            if ub.cave_fill:
+                fl_block = ub.cave_fill.get("floor")
+                if fl_block:
+                    fl_idx = block_index(fl_block)
+                    if fl_idx is not None:
+                        for ly in range(1, CHUNK_SIZE):
+                            if y0 + ly - 1 == 0:
+                                continue
+                            is_fl = opened_in_biome[ly] & (data[ly - 1] != 0) & (data[ly - 1] != water) & (data[ly - 1] != salt_water)
+                            if np.any(is_fl):
+                                data[ly - 1, is_fl] = fl_idx
+
+                cl_block = ub.cave_fill.get("ceiling")
+                if cl_block:
+                    cl_idx = block_index(cl_block)
+                    if cl_idx is not None:
+                        for ly in range(0, CHUNK_SIZE - 1):
+                            is_cl = opened_in_biome[ly] & (data[ly + 1] != 0) & (data[ly + 1] != water) & (data[ly + 1] != salt_water)
+                            if np.any(is_cl):
+                                data[ly + 1, is_cl] = cl_idx
+
+            # Cave features
+            for feat in ub.features:
+                feat_type = feat.get("type")
+                chance = feat.get("chance", 0.08)
+                if feat_type == "stalactite":
+                    st_idx = block_index(feat.get("block", "limestone_stalactite"))
+                    if st_idx is None:
+                        continue
+                    max_len = feat.get("max_length", 2)
+                    for ly in range(CHUNK_SIZE - 2, -1, -1):
+                        is_ceil = (data[ly] == 0) & (data[ly + 1] != 0) & opened_in_biome[ly]
+                        if not np.any(is_ceil):
+                            continue
+                        f_hash = hash2_grid(
+                            np.int64(x0) + np.arange(CHUNK_SIZE, dtype=np.int64)[None, :],
+                            np.int64(z0) + np.arange(CHUNK_SIZE, dtype=np.int64)[:, None],
+                            int(self.seed + ly * 31 + 401),
+                        )
+                        place_mask = is_ceil & (f_hash < chance)
+                        data[ly, place_mask] = st_idx
+                        if max_len > 1 and ly > 0:
+                            tip_mask = place_mask & (data[ly - 1] == 0) & (f_hash < chance * 0.4)
+                            data[ly - 1, tip_mask] = st_idx
+
+                elif feat_type == "stalagmite":
+                    sm_idx = block_index(feat.get("block", "limestone_stalagmite"))
+                    if sm_idx is None:
+                        continue
+                    max_len = feat.get("max_length", 2)
+                    for ly in range(1, CHUNK_SIZE - 1):
+                        is_fl = (data[ly] == 0) & (data[ly - 1] != 0) & opened_in_biome[ly]
+                        if not np.any(is_fl):
+                            continue
+                        f_hash = hash2_grid(
+                            np.int64(x0) + np.arange(CHUNK_SIZE, dtype=np.int64)[None, :],
+                            np.int64(z0) + np.arange(CHUNK_SIZE, dtype=np.int64)[:, None],
+                            int(self.seed + ly * 29 + 509),
+                        )
+                        place_mask = is_fl & (f_hash < chance)
+                        data[ly, place_mask] = sm_idx
+                        if max_len > 1 and ly < CHUNK_SIZE - 1:
+                            tip_mask = place_mask & (data[ly + 1] == 0) & (f_hash < chance * 0.4)
+                            data[ly + 1, tip_mask] = sm_idx
+
+                elif feat_type == "crystal":
+                    cr_blocks = [block_index(b) for b in feat.get("blocks", []) if block_index(b) is not None]
+                    if not cr_blocks:
+                        continue
+                    num_cr = len(cr_blocks)
+                    for ly in range(1, CHUNK_SIZE - 1):
+                        is_mount = (data[ly] == 0) & ((data[ly - 1] != 0) | (data[ly + 1] != 0)) & opened_in_biome[ly]
+                        if not np.any(is_mount):
+                            continue
+                        f_hash = hash2_grid(
+                            np.int64(x0) + np.arange(CHUNK_SIZE, dtype=np.int64)[None, :],
+                            np.int64(z0) + np.arange(CHUNK_SIZE, dtype=np.int64)[:, None],
+                            int(self.seed + ly * 37 + 719),
+                        )
+                        place_mask = is_mount & (f_hash < chance)
+                        if np.any(place_mask):
+                            zs_idx, xs_idx = np.nonzero(place_mask)
+                            for pz, px in zip(zs_idx, xs_idx):
+                                chosen_cr = cr_blocks[int(f_hash[pz, px] * 1000) % num_cr]
+                                data[ly, pz, px] = chosen_cr
+
+                elif feat_type == "floor_patch":
+                    p_idx = block_index(feat.get("block"))
+                    if p_idx is None:
+                        continue
+                    for ly in range(1, CHUNK_SIZE):
+                        if y0 + ly - 1 == 0:
+                            continue
+                        is_fl = opened_in_biome[ly] & (data[ly - 1] != 0) & (data[ly - 1] != water) & (data[ly - 1] != salt_water)
+                        if not np.any(is_fl):
+                            continue
+                        f_hash = hash2_grid(
+                            np.int64(x0) + np.arange(CHUNK_SIZE, dtype=np.int64)[None, :],
+                            np.int64(z0) + np.arange(CHUNK_SIZE, dtype=np.int64)[:, None],
+                            int(self.seed + ly * 43 + 613),
+                        )
+                        place_mask = is_fl & (f_hash < chance)
+                        data[ly - 1, place_mask] = p_idx
+
+                elif feat_type == "ceiling_attachment":
+                    att_idx = block_index(feat.get("block"))
+                    if att_idx is None:
+                        continue
+                    for ly in range(0, CHUNK_SIZE - 1):
+                        is_ceil = (data[ly] == 0) & (data[ly + 1] != 0) & opened_in_biome[ly]
+                        if not np.any(is_ceil):
+                            continue
+                        f_hash = hash2_grid(
+                            np.int64(x0) + np.arange(CHUNK_SIZE, dtype=np.int64)[None, :],
+                            np.int64(z0) + np.arange(CHUNK_SIZE, dtype=np.int64)[:, None],
+                            int(self.seed + ly * 47 + 823),
+                        )
+                        place_mask = is_ceil & (f_hash < chance)
+                        data[ly, place_mask] = att_idx
+
+                elif feat_type == "floor_attachment":
+                    att_idx = block_index(feat.get("block"))
+                    if att_idx is None:
+                        continue
+                    for ly in range(1, CHUNK_SIZE):
+                        is_fl = (data[ly] == 0) & (data[ly - 1] != 0) & opened_in_biome[ly]
+                        if not np.any(is_fl):
+                            continue
+                        f_hash = hash2_grid(
+                            np.int64(x0) + np.arange(CHUNK_SIZE, dtype=np.int64)[None, :],
+                            np.int64(z0) + np.arange(CHUNK_SIZE, dtype=np.int64)[:, None],
+                            int(self.seed + ly * 53 + 937),
+                        )
+                        place_mask = is_fl & (f_hash < chance)
+                        data[ly, place_mask] = att_idx
 
     def _place_features(self, data, x0, y0, z0, heights, sample):
         if not self.features:
@@ -1872,11 +2702,164 @@ class World:
                                         data[shore_y - y0, lz, lx] = block_index(shore)
                                         if y0 <= shore_y - 1 < y0 + CHUNK_SIZE:
                                             data[shore_y - 1 - y0, lz, lx] = block_index("mud")
+            elif feat.type == "pool":
+                if feat.chance > 0:
+                    self._place_surface_pool(data, x0, y0, z0, feat, sample)
+                if feat.underground_chance > 0:
+                    self._place_underground_pool(data, x0, y0, z0, feat, sample)
+
+    def _feature_salt(self, feat):
+        return sum(ord(ch) for ch in feat.id) * 131
+
+    def _place_surface_pool(self, data, x0, y0, z0, feat, sample):
+        fluid_idx = block_index(feat.fluid)
+        if fluid_idx is None:
+            return
+        salt = self._feature_salt(feat)
+        cx = x0 // CHUNK_SIZE
+        cz = z0 // CHUNK_SIZE
+        for ncz in (cz - 1, cz, cz + 1):
+            for ncx in (cx - 1, cx, cx + 1):
+                orig_x = ncx * CHUNK_SIZE
+                orig_z = ncz * CHUNK_SIZE
+                roll = hash2(orig_x + 17, orig_z - 29, self.seed + salt)
+                if roll > feat.chance:
+                    continue
+                rel_cx = 4 + int(hash2(orig_x + 3, orig_z + 7, self.seed + salt + 1) * 8)
+                rel_cz = 4 + int(hash2(orig_x + 11, orig_z - 13, self.seed + salt + 2) * 8)
+                center_wx = orig_x + rel_cx
+                center_wz = orig_z + rel_cz
+                center_y = terrain_height(center_wx, center_wz, self.seed, self.biomes)
+                if center_y <= WATER_LEVEL + 1 or center_y >= WORLD_HEIGHT - 10:
+                    continue
+                biome = biome_at(center_wx, center_wz, self.seed, self.biomes)
+                if feat.biomes and biome.id not in feat.biomes:
+                    continue
+                span = max(0, feat.radius_max - feat.radius_min)
+                radius = feat.radius_min + int(hash2(center_wx + 5, center_wz - 5, self.seed + salt) * (span + 1))
+                radius = max(1, radius)
+                samples = [
+                    terrain_height(center_wx + dx, center_wz + dz, self.seed, self.biomes)
+                    for dx, dz in ((0, 0), (radius, 0), (-radius, 0), (0, radius), (0, -radius))
+                ]
+                if max(samples) - min(samples) > 3:
+                    continue
+                self._fill_pool_columns(
+                    data, x0, y0, z0, feat, sample, center_wx, center_wz, min(samples), radius, fluid_idx, salt, surface=True
+                )
+
+    def _place_underground_pool(self, data, x0, y0, z0, feat, sample):
+        fluid_idx = block_index(feat.fluid)
+        if fluid_idx is None:
+            return
+        salt = self._feature_salt(feat) + 9000
+        roll = hash2(x0 + 3, z0 - 5, self.seed + salt + y0)
+        if roll > feat.underground_chance:
+            return
+        span = max(0, feat.radius_max - feat.radius_min)
+        radius = max(1, feat.radius_min + int(hash2(x0, z0, self.seed + salt) * (span + 1)))
+        inset = radius + 1
+        if inset >= CHUNK_SIZE - inset:
+            return
+        floors = []
+        for ly in range(1, CHUNK_SIZE - 1):
+            wy = y0 + ly
+            for lz in range(inset, CHUNK_SIZE - inset):
+                for lx in range(inset, CHUNK_SIZE - inset):
+                    if int(data[ly, lz, lx]) != 0:
+                        continue
+                    below = int(data[ly - 1, lz, lx])
+                    if below == 0:
+                        continue
+                    ground = sample(lx, lz)
+                    if wy >= ground - 5 or wy < 4:
+                        continue
+                    floors.append((lx, ly, lz))
+        if not floors:
+            return
+        lx, ly, lz = floors[int(hash2(x0 + ly, z0, self.seed + salt) * len(floors)) % len(floors)]
+        self._fill_pool_columns(
+            data,
+            x0,
+            y0,
+            z0,
+            feat,
+            sample,
+            x0 + lx,
+            z0 + lz,
+            y0 + ly - 1,
+            radius,
+            fluid_idx,
+            salt,
+            surface=False,
+        )
+
+    def _fill_pool_columns(self, data, x0, y0, z0, feat, sample, center_wx, center_wz, surface_y, radius, fluid_idx, salt, surface):
+        from server.fluid import is_fluid
+
+        depth = max(1, int(feat.depth))
+        beds = feat.bed_blocks or ("stone",)
+        shores = feat.shore_blocks or ("stone",)
+        for lz in range(CHUNK_SIZE):
+            wz = z0 + lz
+            dz = wz - center_wz
+            for lx in range(CHUNK_SIZE):
+                wx = x0 + lx
+                dx = wx - center_wx
+                dist = math.sqrt(dx * dx + dz * dz) / max(1, radius)
+                if dist > 1.35:
+                    continue
+                if surface:
+                    local_g = sample(lx, lz)
+                    if dist <= 1.0:
+                        bowl = max(1, round(depth * (1.0 - dist * dist)))
+                        floor_y = surface_y - bowl
+                        top_fill = min(surface_y, local_g)
+                        for y in range(floor_y, top_fill + 1):
+                            if y0 <= y < y0 + CHUNK_SIZE:
+                                data[y - y0, lz, lx] = fluid_idx
+                        for y in range(top_fill + 1, local_g + 2):
+                            if y0 <= y < y0 + CHUNK_SIZE:
+                                data[y - y0, lz, lx] = 0
+                        bed_y = floor_y - 1
+                        if y0 <= bed_y < y0 + CHUNK_SIZE:
+                            bed = beds[int(hash2(wx, wz, self.seed + salt) * len(beds)) % len(beds)]
+                            bed_idx = block_index(bed)
+                            if bed_idx is not None:
+                                data[bed_y - y0, lz, lx] = bed_idx
+                    else:
+                        shore_y = local_g
+                        if y0 <= shore_y < y0 + CHUNK_SIZE:
+                            shore = shores[int(hash2(wx, wz, self.seed + salt + 4) * len(shores)) % len(shores)]
+                            shore_idx = block_index(shore)
+                            if shore_idx is not None:
+                                data[shore_y - y0, lz, lx] = shore_idx
+                    continue
+                bowl = max(1, round(depth * (1.0 - min(1.0, dist) * min(1.0, dist)))) if dist <= 1.0 else 0
+                if bowl <= 0:
+                    continue
+                for step in range(bowl):
+                    y = surface_y - step
+                    if y0 <= y < y0 + CHUNK_SIZE:
+                        current = block_from_index(int(data[y - y0, lz, lx]))
+                        if current is not None and is_fluid(current.id) and current.id != feat.fluid:
+                            continue
+                        data[y - y0, lz, lx] = fluid_idx
+                bed_y = surface_y - bowl
+                if y0 <= bed_y < y0 + CHUNK_SIZE:
+                    bed = beds[int(hash2(wx, wz, self.seed + salt) * len(beds)) % len(beds)]
+                    bed_idx = block_index(bed)
+                    if bed_idx is not None:
+                        current = block_from_index(int(data[bed_y - y0, lz, lx]))
+                        if current is None or not is_fluid(current.id):
+                            data[bed_y - y0, lz, lx] = bed_idx
 
     def _remember(self, chunk):
         key = (chunk.cx, chunk.cy, chunk.cz)
         self.chunks[key] = chunk
         self.dirty.add(key)
+        if getattr(self, "fire", None) is not None:
+            self.fire.scan_chunk(chunk)
         column = (chunk.cx, chunk.cz)
         self.columns.add(column)
         if chunk.cy > self.column_max.get(column, -1):
@@ -1895,6 +2878,8 @@ class World:
                 self.mark_dirty(*b_key)
         if getattr(self, "saplings", None) is not None:
             self.saplings.scan_chunk(key)
+        if getattr(self, "crops", None) is not None:
+            self.crops.scan_chunk(key)
         self._reconcile_tall_plant_seams(chunk)
 
     def _tall_plant_index_maps(self):
@@ -1979,6 +2964,11 @@ class World:
         )
         if decorator is None:
             return None
+        # A redwood's other three trunk columns have to stay in this chunk.
+        if str(getattr(decorator, "shape", "")).lower() == "redwood" and (
+            x % CHUNK_SIZE == CHUNK_SIZE - 1 or z % CHUNK_SIZE == CHUNK_SIZE - 1
+        ):
+            return None
         if any(cave.opens(x, height, z, height, self.seed) for cave in self.caves):
             return None
         return decorator
@@ -1987,21 +2977,13 @@ class World:
         if 0 <= lx < CHUNK_SIZE and 0 <= lz < CHUNK_SIZE and y0 <= ground < y0 + CHUNK_SIZE:
             under = int(data[ground - y0, lz, lx])
             under_b = block_from_index(under)
-            under_id = under_b.id if under_b else ""
-            valid_b = getattr(tree, "valid_blocks", ("grass", "dirt", "muddy_grass", "mud"))
-            from server.tags import has_block_tag
-
-            is_valid = False
-            for vb in valid_b:
-                if vb.startswith("#"):
-                    if has_block_tag(under_id, vb[1:]):
-                        is_valid = True
-                        break
-                elif under_id == vb:
-                    is_valid = True
-                    break
-            if not is_valid and under_id not in ("grass", "dirt", "muddy_grass", "mud"):
-                return
+            surface_id = under_b.id if under_b else ""
+        else:
+            # The stem stands in another chunk. Judge the same surface that
+            # chunk will see, or its cap is left behind with nothing under it.
+            surface_id = _column_surface(biome_at(wx, wz, self.seed, self.biomes), ground)
+        if not _supports_tree(tree, surface_id):
+            return
 
         x0 = wx - lx
         z0 = wz - lz
@@ -2025,7 +3007,7 @@ class World:
                 continue
             if replace:
                 cur = int(data[by - y0, z, x])
-                if cur == 0 or cur == leaves_index:
+                if _trunk_can_replace(cur, leaves_index):
                     data[by - y0, z, x] = block_index(block_id)
             elif data[by - y0, z, x] == 0:
                 data[by - y0, z, x] = block_index(block_id)
@@ -2045,7 +3027,7 @@ class World:
                 return
             current = self.get_block(bx, by, bz)
             if replace:
-                if current not in (AIR, leaves_id):
+                if current not in (AIR, leaves_id) and not _block_is_snow(current):
                     return
             elif current != AIR:
                 return
@@ -2057,7 +3039,7 @@ class World:
         return changed
 
     def _place_decorations(self, data, x0, y0, z0, sample, blocked_below=None, blocked_above=None):
-        from server.blocks import get_tall_plant_info
+        from server.blocks import get_tall_plant_info, is_vine
 
         for lz in range(CHUNK_SIZE):
             wz = z0 + lz
@@ -2068,7 +3050,7 @@ class World:
                 is_upper_boundary = dec_y + 1 == y0
                 if not is_upper_boundary and (dec_y < y0 or dec_y >= y0 + CHUNK_SIZE):
                     continue
-                if gy <= WATER_LEVEL:
+                if gy < WATER_LEVEL:
                     continue
                 if is_upper_boundary:
                     if data[0, lz, lx] != 0:
@@ -2153,6 +3135,35 @@ class World:
                         if upper_chunk is not None and upper_chunk.data[0, lz, lx] not in (0, upper_idx):
                             continue
                         data[dec_y - y0, lz, lx] = b_idx
+                elif is_vine(chosen):
+                    from server.blocks import vine_bit_for_normal, vine_block_id
+
+                    carpet = block_index(vine_block_id(chosen, 32))
+                    if carpet is not None and y0 <= dec_y < y0 + CHUNK_SIZE and data[dec_y - y0, lz, lx] == 0:
+                        data[dec_y - y0, lz, lx] = carpet
+                    # A drop beside the column gets a sheet on that exposed face.
+                    for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        nx = lx + dx
+                        nz = lz + dz
+                        if nx < 0 or nz < 0 or nx >= CHUNK_SIZE or nz >= CHUNK_SIZE:
+                            continue
+                        if sample(nx, nz) >= gy:
+                            continue
+                        if y0 <= gy < y0 + CHUNK_SIZE and data[gy - y0, nz, nx] == 0:
+                            sheet = block_index(vine_block_id(chosen, vine_bit_for_normal((dx, 0, dz))))
+                            if sheet is not None:
+                                data[gy - y0, nz, nx] = sheet
+                                break
+                elif chosen == "cactus":
+                    c_height = 1 + int(hash2(wx, wz, self.seed + 777) * 3)
+                    c_height = min(3, max(1, c_height))
+                    for ch in range(c_height):
+                        cy = dec_y + ch
+                        if cy < y0 + CHUNK_SIZE:
+                            if data[cy - y0, lz, lx] == 0:
+                                data[cy - y0, lz, lx] = b_idx
+                            else:
+                                break
                 else:
                     data[dec_y - y0, lz, lx] = b_idx
 
@@ -2224,7 +3235,7 @@ class World:
 
     def _valid_spawn_biome_and_height(self, x, z):
         height = terrain_height(x, z, self.seed, self.biomes)
-        if height <= WATER_LEVEL:
+        if height < WATER_LEVEL:
             return False
         biome = biome_at(x, z, self.seed, self.biomes)
         if not getattr(biome, "valid_spawn", True):
@@ -2367,6 +3378,33 @@ class World:
                                                 for cy in (0, 1):
                                                     for cz in (0, 1):
                                                         processed_indices.add(cy * 4 + cz * 2 + sox)
+
+                                # Check vertical offset blocks (Y axis) before treating a
+                                # same-material cell as a grid-aligned full cube. Stacked
+                                # cobble offsets fill all 8 octants but still straddle y+0.5.
+                                for soy in (0, 1):
+                                    mat0 = sub.get_octant(0, soy, 0)
+                                    if mat0 and all(sub.get_octant(cx, soy, cz) == mat0 for cx in (0, 1) for cz in (0, 1)):
+                                        if all(soy * 4 + cz * 2 + cx not in processed_indices for cx in (0, 1) for cz in (0, 1)):
+                                            adj_y = y + (1 if soy == 1 else -1)
+                                            adj_sub = self.get_sub_cell(x, adj_y, z)
+                                            target_oy = 0 if soy == 1 else 1
+                                            if adj_sub is not None and all(
+                                                adj_sub.get_octant(cx, target_oy, cz) == mat0 for cx in (0, 1) for cz in (0, 1)
+                                            ):
+                                                by0 = float(y) + (0.5 if soy == 1 else -0.5)
+                                                boxes.append(
+                                                    (
+                                                        x,
+                                                        y,
+                                                        z,
+                                                        f"sub_offy_{soy}",
+                                                        (float(x), by0, float(z), float(x + 1), by0 + 1.0, float(z + 1)),
+                                                    )
+                                                )
+                                                for cx in (0, 1):
+                                                    for cz in (0, 1):
+                                                        processed_indices.add(soy * 4 + cz * 2 + cx)
 
                                 # Check if cell is completely full of a single material and not paired
                                 if len(processed_indices) == 0 and all(sub.octants[i] == sub.octants[0] and sub.octants[i] != "" for i in range(8)):
@@ -2677,6 +3715,9 @@ class World:
                         elif (from_blocks := __import__('server.blocks', fromlist=['is_stairs', 'stair_raycast_boxes'])).is_stairs(b_obj):
                             for r_box in from_blocks.stair_raycast_boxes(self, x, y, z, b_obj):
                                 boxes.append(r_box)
+                        elif (from_drip := __import__('server.blocks', fromlist=['is_dripstone', 'dripstone_raycast_boxes'])).is_dripstone(b_obj):
+                            for r_box in from_drip.dripstone_raycast_boxes(self, x, y, z, b_obj):
+                                boxes.append(r_box)
                         elif b_obj is not None and b_obj.properties.get("torch") and b_obj.elements:
                             el = b_obj.elements[0]
                             fx0, fy0, fz0 = el["from"]
@@ -2816,7 +3857,7 @@ class World:
                                     oz = int(pts[2])
                                 elif "offx" in pts[1] or "vslabx" in pts[1]:
                                     ox = int(pts[2])
-                                elif "slaby" in pts[1]:
+                                elif "offy" in pts[1] or "slaby" in pts[1]:
                                     oy = int(pts[2])
                                 hit_info["octant"] = (ox, oy, oz)
                             else:
@@ -2920,7 +3961,7 @@ class World:
 _worker_world = None
 
 
-def _init_world_gen_worker(seed, store_folder=None, caves=None, biomes=None, ores=None, features=None):
+def _init_world_gen_worker(seed, store_folder=None, caves=None, biomes=None, ores=None, features=None, underground_biomes=None):
     global _worker_world
     store = None
     if store_folder is not None:
@@ -2933,6 +3974,8 @@ def _init_world_gen_worker(seed, store_folder=None, caves=None, biomes=None, ore
         biomes=biomes,
         ores=ores,
         features=features,
+        underground_biomes=underground_biomes,
+        load_entities=False,
     )
     _worker_world.simulate_blocks = False
 

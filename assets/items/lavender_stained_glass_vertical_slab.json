@@ -1,9 +1,7 @@
 {
   "id": "lavender_stained_glass_vertical_slab",
   "lang": "block.lavender_stained_glass_vertical_slab",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "lavender_stained_glass_vertical_slab",
   "max_stack": 64,

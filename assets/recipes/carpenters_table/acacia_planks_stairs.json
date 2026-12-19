@@ -1,0 +1,16 @@
+{
+  "id": "acacia_planks_stairs",
+  "type": "carpenters_table",
+  "pattern": [
+    "#  ",
+    "## ",
+    "###"
+  ],
+  "key": {
+    "#": "acacia_planks"
+  },
+  "result": {
+    "item": "acacia_planks_stairs",
+    "count": 4
+  }
+}

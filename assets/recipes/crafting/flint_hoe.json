@@ -1,0 +1,18 @@
+{
+  "id": "flint_hoe",
+  "type": "crafting_shaped",
+  "pattern": [
+    "FF",
+    " X",
+    " S"
+  ],
+  "key": {
+    "F": "knapped_flint",
+    "X": "plant_fiber",
+    "S": "stick"
+  },
+  "result": {
+    "item": "flint_hoe",
+    "count": 1
+  }
+}

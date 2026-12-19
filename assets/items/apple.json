@@ -1,9 +1,7 @@
 {
   "id": "apple",
   "lang": "item.apple",
-  "tab": [
-    "materials"
-  ],
+  "tab": "food",
   "model": "flat",
   "texture": "apple",
   "max_stack": 64,

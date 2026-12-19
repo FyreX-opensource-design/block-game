@@ -1,0 +1,14 @@
+{
+  "id": "andesite_slab",
+  "type": "stonework_table",
+  "pattern": [
+    "###"
+  ],
+  "key": {
+    "#": "andesite"
+  },
+  "result": {
+    "item": "andesite_slab",
+    "count": 6
+  }
+}

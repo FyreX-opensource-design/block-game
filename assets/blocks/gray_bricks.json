@@ -1,9 +1,7 @@
 {
   "id": "gray_bricks",
   "lang": "block.gray_bricks",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "cube",
   "hardness": 2.0,
   "tool": "pickaxe",

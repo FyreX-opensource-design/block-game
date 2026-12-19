@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_sapphire_brick_slab_sapphire_brick_vertical_slab",
+  "type": "stonecutter",
+  "ingredient": "sapphire_brick_slab",
+  "result": {
+    "item": "sapphire_brick_vertical_slab",
+    "count": 1
+  }
+}

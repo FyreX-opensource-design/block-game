@@ -1,0 +1,9 @@
+{
+  "id": "grinding_coffeeground",
+  "type": "grinding",
+  "ingredient": "coffee_beans",
+  "result": {
+    "item": "ground_coffee",
+    "count": 1
+  }
+}

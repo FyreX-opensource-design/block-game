@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_smooth_marble_large_marble_brick_stairs",
+  "type": "stonecutter",
+  "ingredient": "smooth_marble",
+  "result": {
+    "item": "large_marble_brick_stairs",
+    "count": 1
+  }
+}

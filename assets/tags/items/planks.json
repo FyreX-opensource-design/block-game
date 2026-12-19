@@ -3,6 +3,11 @@
     "planks",
     "pine_planks",
     "vertical_planks",
-    "vertical_pine_planks"
+    "vertical_pine_planks",
+    "acacia_planks",
+    "birch_planks",
+    "spruce_planks",
+    "redwood_planks",
+    "jungle_planks"
   ]
 }

@@ -1,9 +1,7 @@
 {
   "id": "rose_wool",
   "lang": "block.rose_wool",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "rose_wool",
   "max_stack": 64,

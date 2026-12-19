@@ -1,0 +1,16 @@
+{
+  "id": "rice_bread",
+  "name": "Rice Bread",
+  "lang": "item.rice_bread",
+  "tab": "food",
+  "model": "flat",
+  "texture": "rice_bread",
+  "max_stack": 64,
+  "left": "none",
+  "right": "eat",
+  "durability": 0,
+  "mining_level": 0,
+  "mining_speed": 1,
+  "attack": 1,
+  "food": 5
+}

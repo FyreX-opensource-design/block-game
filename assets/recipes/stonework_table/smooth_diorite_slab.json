@@ -1,0 +1,14 @@
+{
+  "id": "smooth_diorite_slab",
+  "type": "stonework_table",
+  "pattern": [
+    "###"
+  ],
+  "key": {
+    "#": "smooth_diorite"
+  },
+  "result": {
+    "item": "smooth_diorite_slab",
+    "count": 6
+  }
+}

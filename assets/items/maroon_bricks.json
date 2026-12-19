@@ -1,9 +1,7 @@
 {
   "id": "maroon_bricks",
   "lang": "block.maroon_bricks",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "maroon_bricks",
   "max_stack": 64,

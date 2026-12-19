@@ -1,0 +1,15 @@
+{
+  "id": "chiseled_stone_brick_wall",
+  "type": "stonework_table",
+  "pattern": [
+    "###",
+    "###"
+  ],
+  "key": {
+    "#": "chiseled_stone_bricks"
+  },
+  "result": {
+    "item": "chiseled_stone_brick_wall",
+    "count": 6
+  }
+}

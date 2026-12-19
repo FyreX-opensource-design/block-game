@@ -1,0 +1,15 @@
+{
+  "id": "berry_jam",
+  "lang": "item.berry_jam",
+  "tab": "food",
+  "model": "flat",
+  "texture": "berry_jam",
+  "max_stack": 64,
+  "left": "none",
+  "right": "none",
+  "durability": 0,
+  "mining_level": 0,
+  "mining_speed": 1,
+  "attack": 1,
+  "food": 3
+}

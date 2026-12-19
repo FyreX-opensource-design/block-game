@@ -1,9 +1,7 @@
 {
   "id": "light_blue_bricks",
   "lang": "block.light_blue_bricks",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "light_blue_bricks",
   "max_stack": 64,

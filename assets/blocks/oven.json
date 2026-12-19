@@ -1,0 +1,23 @@
+{
+  "id": "oven",
+  "lang": "block.oven",
+  "station": "furnace",
+  "recipe_types": ["cooking"],
+  "cook_speed": 1.0,
+  "tab": "machines",
+  "model": "orientable",
+  "hardness": 3.5,
+  "tool": "pickaxe",
+  "mining_level": 1,
+  "sound": "stone",
+  "loot_table": "blocks/oven",
+  "properties": {
+    "rotation": "horizontal"
+  },
+  "textures": {
+    "top": "oven_top",
+    "bottom": "oven_top",
+    "side": "oven_side",
+    "front": "oven_front"
+  }
+}

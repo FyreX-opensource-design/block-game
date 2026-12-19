@@ -1,0 +1,16 @@
+{
+  "id": "flint_from_gravel_and_sticks",
+  "type": "crafting_shaped",
+  "pattern": [
+    "FF",
+    "FS"
+  ],
+  "key": {
+    "F": "#gravels",
+    "S": "#sticks"
+  },
+  "result": {
+    "item": "flint",
+    "count": 3
+  }
+}

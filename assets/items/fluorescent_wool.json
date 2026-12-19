@@ -1,9 +1,7 @@
 {
   "id": "fluorescent_wool",
   "lang": "block.fluorescent_wool",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "fluorescent_wool",
   "max_stack": 64,

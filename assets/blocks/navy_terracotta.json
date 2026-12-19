@@ -1,9 +1,7 @@
 {
   "id": "navy_terracotta",
   "lang": "block.navy_terracotta",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "cube",
   "hardness": 1.25,
   "tool": "pickaxe",

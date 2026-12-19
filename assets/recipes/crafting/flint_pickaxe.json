@@ -1,0 +1,18 @@
+{
+  "id": "flint_pickaxe",
+  "type": "crafting_shaped",
+  "pattern": [
+    "FXF",
+    " S ",
+    " S "
+  ],
+  "key": {
+    "F": "knapped_flint",
+    "X": "plant_fiber",
+    "S": "stick"
+  },
+  "result": {
+    "item": "flint_pickaxe",
+    "count": 1
+  }
+}

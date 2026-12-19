@@ -1,9 +1,7 @@
 {
   "id": "lavender_wool",
   "lang": "block.lavender_wool",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "lavender_wool",
   "max_stack": 64,

@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_granite_granite_wall",
+  "type": "stonecutter",
+  "ingredient": "granite",
+  "result": {
+    "item": "granite_wall",
+    "count": 1
+  }
+}

@@ -46,6 +46,7 @@ Defines climate noise thresholds, terrain heights, surface/subsurface layers, tr
 - `trees` (list of strings): Tree IDs available in this biome (e.g. `["oak", "pine"]`).
 - `decorations` (list): Decoration features or IDs (e.g. `["tall_grass", "fern", "rose"]`).
 - `grass_color` (string or array): Hex color (`"#83b749"`) or `[r, g, b]` (0-255 or 0-1) for grass tinting.
+- `rainfall` (float, optional): How much moisture this biome feeds the clouds, from 0 to 2. Omitted biomes use `1`. Deserts sit near 0 and oceans above 1. The weather process reads this. See `docs/MULTIPLAYER.md` for where that process runs.
 - `height_offset` (float, optional): Added terrain elevation offset.
 - `height_scale` (float, optional): Multiplier on terrain elevation noise.
 - `cliff` (bool, optional): Enable cliff edge terrace effects.
@@ -191,6 +192,9 @@ Defines 3D blocks, hitboxes, models, hardness, and visual characteristics.
 - `hardness` (float): Break time multiplier (0.0 = instant, e.g. tall grass).
 - `tool` (string): Effective harvest tool (`"shovel"`, `"pickaxe"`, `"axe"`, `"none"`).
 - `mining_level` (int): Required tool tier (0 = hand/wood, 1 = stone, 2 = iron).
+- `station` (string, optional): Workstation this block opens. `"crafting_table"`, `"furnace"`, `"stonecutter"`, `"mortar"`, or a storage grid (`"chest"`, `"storage"`, or `"container"`).
+- `slots` (int, optional): Inventory size for storage stations. Defaults to `27`. Wood chests use `15`.
+- `recipe_types` (string or array, optional): Recipe types a furnace/table station accepts. Furnaces default to `"smelting"`; ovens set `["cooking"]`.
 - `loot_table` (string): Loot table path (relative to `assets/loot/`).
 - `tint` (string, optional): Set to `"grass"` to receive biome grass coloring.
 - `light` / `emission` (int, list, or dict): Light emission levels:
@@ -223,6 +227,38 @@ Defines 3D blocks, hitboxes, models, hardness, and visual characteristics.
   "textures": {"top": "sandstone", "side": "sandstone", "bottom": "sandstone"}
 }
 ```
+
+### Example Storage Container (`oak_chest.json`)
+
+Any block with `station` set to `"chest"`, `"storage"`, or `"container"` is a
+custom storage box. Contents persist in `chests.json`. The built-in wood chests
+are 15 slots and craft from that wood's planks; the iron-banded `chest` is 27
+slots.
+
+```json
+{
+  "id": "oak_chest",
+  "lang": "block.oak_chest",
+  "station": "chest",
+  "slots": 15,
+  "tab": "building",
+  "model": "orientable",
+  "hardness": 2.5,
+  "tool": "axe",
+  "mining_level": 0,
+  "sound": "wood",
+  "loot_table": "blocks/oak_chest",
+  "properties": {"rotation": "horizontal"},
+  "textures": {
+    "top": "oak_chest_top",
+    "bottom": "oak_chest_top",
+    "side": "oak_chest_side",
+    "front": "oak_chest_front"
+  }
+}
+```
+
+A 9-slot crate is the same shape with `"station": "container"` and `"slots": 9`.
 
 ### Example Slab (`sandstone_slab.json`)
 ```json
@@ -293,6 +329,9 @@ Defines inventory items, hand models, and tool behaviors.
 - `tool_type` (string, optional): `"pickaxe"`, `"axe"`, `"shovel"`.
 - `mining_level` (int, optional): Tool material tier.
 - `mining_speed` (float, optional): Breaking speed multiplier.
+- `attack_speed` (float, optional): Attacks per second while holding the item (default `1.0`). Both the client and the server drop clicks that come faster than this.
+- `reach` (float, optional): Block targeting distance in blocks for the aim ray (default `6.0`).
+- `attack_reach` (float, optional): Entity attack distance in blocks (default `3.5`). The server enforces this for melee attacks on mobs and players.
 - `durability` (int, optional): Uses before breaking.
 - `food` (int, optional): Health points restored by the item when eaten (e.g. `4` for an apple). Defaults to `0` for inedible items. Items set their right-click action to `eat` to be edible.
 
@@ -333,7 +372,12 @@ Tags group multiple blocks or items together under a single `#tag_name` identifi
 
 ## 6. Recipes (`assets/recipes/`)
 
-Defines shaped crafting, shapeless crafting, furnace smelting, and block-hit reactions.
+Recipe JSON files can sit in `assets/recipes/` or in subfolders such as
+`assets/recipes/stonecutter/` and `assets/recipes/crafting/`. The file name
+must still match the recipe `id`.
+
+Defines shaped crafting, shapeless crafting, furnace smelting, oven cooking,
+stonecutter cuts, and block-hit reactions.
 
 ### A. Shaped Recipe
 ```json
@@ -381,7 +425,41 @@ Defines shaped crafting, shapeless crafting, furnace smelting, and block-hit rea
 }
 ```
 
-### D. Block-Hit Recipe (In-World Right-Click / Strike)
+Pit kiln conversions are separate from these recipes. They live in
+`assets/pit_kiln/` and are described in [section 13](#13-pit-kilns).
+
+### D. Cooking Recipe (Oven)
+
+Cooking recipes only match stations whose `recipe_types` include `"cooking"`
+(the oven). Wheat flour and rice flour each bake into a loaf.
+
+```json
+{
+  "type": "cooking",
+  "ingredient": "wheat_flour",
+  "result": {
+    "item": "bread",
+    "count": 1
+  },
+  "cookingtime": 10.0,
+  "experience": 0.1
+}
+```
+
+### E. Stonecutter Recipe
+```json
+{
+  "type": "stonecutter",
+  "ingredient": "stone",
+  "result": {
+    "item": "stone_slab",
+    "count": 2
+  }
+}
+```
+A stonecutter spends one input item and lists every matching cut in its selector. Slabs come out two at a time; stairs, walls, and full blocks come out one at a time.
+
+### F. Block-Hit Recipe (In-World Right-Click / Strike)
 ```json
 {
   "type": "block_hit",
@@ -597,4 +675,87 @@ at their personal spawn point (`/spawnpoint`), then the world spawn.
   "message": "suffocated in a block"
 }
 ```
+
+---
+
+## 13. Pit Kilns
+
+A pit kiln is a dug hole, not a placed station. The hole is one air block with a
+solid floor, soil blocks on all four sides, and air above. The soil tag is
+`assets/tags/blocks/soil.json` (dirt, grass, mud, muddy grass, and podzol). Snow
+layers are solid, and they do not count. Right-clicking it
+packs in fiber, logs, and one item stack. Fiber is the only thing an empty hole
+accepts; logs and the item stack go in after the first fiber. Lighting the open
+top cooks that stack.
+Shift-right-click still places a block into the hole instead.
+
+While the pit is short of an ingredient, the straw bed and each log are drawn
+inside the hole. Once the fiber, the logs, and the item stack are all in, the
+pit fills the whole block, and it stays filled through the firing until the
+result is taken. Breaking the pit drops whatever is still inside. The crosshair
+lists the counts.
+
+`assets/pit_kiln.json` is the shared setup:
+
+- `block` (string): Block id that occupies the hole once anything has been added. Default `pit_kiln`.
+- `fiber` (list of item ids): Items that count toward the fiber. Wheat and plant fiber both qualify. The `#fiber` item tag is also accepted.
+- `fiber_count` (int): How many fiber items the pit takes. Default `8`.
+- `log_count` (int): How many logs, all of the same wood. Default `3`. A different wood is refused until those slots are full; further logs can be the item stack.
+- `walls` (string): Block tag for the four sides. Default `#soil`. The floor only has to be solid.
+- `time` (float): Seconds a recipe takes when it does not set its own `time`.
+- `igniters` (object): Item id to the fire it lights.
+  - `fire` (string): A fire type from `assets/fire/`. `fire` is ordinary fire. `blue_fire` is the blue flame.
+  - `consume` (bool): Use up one of the item. Fire sticks do this.
+  - `damage` (int): Durability spent per lighting. Flint and steel and sulfuric steel do this.
+
+Each file in `assets/pit_kiln/` is one conversion. The filename is the id unless
+`id` is set. `count` is how many result items each item in the stack becomes.
+
+- `input` (string): Item id or `#tag` for the stack being converted.
+- `logs` (string): Log id or `#tag` for the fuel wood. An exact id outranks a tag.
+- `fire` (string): Fire type, or `*` for any fire. An exact type outranks `*`.
+- `result` (object): `item` and `count`.
+- `time` (float, optional): Seconds this firing takes. Falls back to the shared `time`.
+
+When more than one recipe matches, the closer one wins: a named input beats a
+tag, a named log beats `#logs`, and a named fire beats `*`. Birch fuel with
+ordinary fire makes more charcoal than any log, and blue fire makes more still.
+Clay becomes bricks. Sand becomes glass. Each recipe sets its own time.
+
+### Example (`assets/pit_kiln/charcoal.json`)
+```json
+{
+  "input": "#logs",
+  "logs": "#logs",
+  "fire": "fire",
+  "result": {"item": "charcoal", "count": 1},
+  "time": 20
+}
+```
+
+The starters are ordinary shaped recipes in `assets/recipes/crafting/`:
+
+- `fire_stick`: `#fiber` over `#sticks`, four sticks. Early game. Lights `fire` and is used up.
+- `flint_and_steel`: knapped flint and an iron ingot. Later game. Lights `fire` and spends durability.
+- `sulfuric_steel`: sulfur and an iron ingot. Lights `blue_fire` and spends durability.
+
+### Fire types (`assets/fire/` and `assets/fire.json`)
+
+A pit recipe's `fire` field names a file in `assets/fire/`. Lava lights the same
+types: a fluid's `lava` property is the fire id it starts. `assets/fire.json`
+limits the simulation (`tick_interval`, `max_new_flames`, `flame_cap`,
+`lava_per_tick`). Each fire file tunes that flame:
+
+- `priority` (int): When two fires touch a body, the higher one wins.
+- `life`, `spread_life`, `ignite_life`, `brief_life` (pair of seconds): How long a new flame, a spread flame, a lava-lit flame, and the short flame left in a burned block last.
+- `spread_chance`, `extinguish_chance` (0 to 1): Chance per tick to spread, and to go out after the burn window.
+- `burn_window` (seconds): How long a flame keeps burning the blocks it touches before it is likely to die.
+- `cooldown` (seconds): A cell that just went out cannot be lit again until this passes.
+- `hold_life` (seconds): Life restored each tick while the flame is still on fuel inside the burn window.
+- `body_burn` (seconds): How long a player keeps burning after stepping out of this fire or the lava that lights it. Water puts the burn out.
+
+Burn times for logs, planks, and leaves are the `times` object in
+`assets/tags/blocks/burnable.json`. Plants are not solid, so a flame replaces
+them immediately. A pit kiln's own flame stays in place for the firing and does
+not spread.
 

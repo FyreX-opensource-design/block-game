@@ -1,9 +1,7 @@
 {
   "id": "purple_stained_glass_vertical_slab",
   "lang": "block.purple_stained_glass_vertical_slab",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "purple_stained_glass_vertical_slab",
   "max_stack": 64,

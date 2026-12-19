@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_malachite_bricks_malachite_brick_stairs",
+  "type": "stonecutter",
+  "ingredient": "malachite_bricks",
+  "result": {
+    "item": "malachite_brick_stairs",
+    "count": 1
+  }
+}

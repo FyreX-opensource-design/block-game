@@ -1,0 +1,16 @@
+{
+  "id": "smooth_granite_stairs",
+  "type": "stonework_table",
+  "pattern": [
+    "#  ",
+    "## ",
+    "###"
+  ],
+  "key": {
+    "#": "smooth_granite"
+  },
+  "result": {
+    "item": "smooth_granite_stairs",
+    "count": 4
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "id": "jungle_leaves",
+  "lang": "block.jungle_leaves",
+  "tab": [
+    "natural"
+  ],
+  "model": "block",
+  "block": "jungle_leaves",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

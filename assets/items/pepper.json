@@ -1,0 +1,11 @@
+{
+  "id": "pepper",
+  "lang": "item.pepper",
+  "tab": "food",
+  "model": "flat",
+  "texture": "pepper",
+  "max_stack": 64,
+  "left": "none",
+  "right": "eat",
+  "food": 1
+}

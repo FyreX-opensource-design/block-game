@@ -17,7 +17,7 @@ TITLE = (244, 240, 230, 255)
 
 
 class LabelSpec:
-    def __init__(self, text, x, y, size=18, anchor_x="left", anchor_y="center", color=INK):
+    def __init__(self, text, x, y, size=18, anchor_x="left", anchor_y="center", color=INK, bold=False, italic=False):
         self.text = text
         self.x = x
         self.y = y
@@ -25,6 +25,8 @@ class LabelSpec:
         self.anchor_x = anchor_x
         self.anchor_y = anchor_y
         self.color = color
+        self.bold = bool(bold)
+        self.italic = bool(italic)
 
 
 class HitBox:
@@ -49,8 +51,8 @@ class Frame:
     def rect(self, x, y, w, h, color):
         self.rects.append((x, y, w, h, color))
 
-    def label(self, text, x, y, size=18, anchor_x="left", anchor_y="center", color=INK):
-        self.labels.append(LabelSpec(text, x, y, size, anchor_x, anchor_y, color))
+    def label(self, text, x, y, size=18, anchor_x="left", anchor_y="center", color=INK, bold=False, italic=False):
+        self.labels.append(LabelSpec(text, x, y, size, anchor_x, anchor_y, color, bold, italic))
 
     def hit(self, x, y, w, h, action, enabled=True):
         self.hits.append(HitBox(x, y, w, h, action, enabled))

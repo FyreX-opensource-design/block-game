@@ -1,0 +1,18 @@
+{
+  "id": "rice",
+  "stages": 8,
+  "min_time": 180,
+  "max_time": 340,
+  "needs_water": true,
+  "water_radius": 8,
+  "water_vertical": 1,
+  "seeds": "rice_seeds",
+  "produce": "rice",
+  "food": 2,
+  "wild": {
+    "block": "wild_rice",
+    "chance": 0.012,
+    "surfaces": ["grass", "mud", "muddy_grass"],
+    "biomes": ["plains", "lowland_plains"]
+  }
+}

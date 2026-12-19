@@ -1,0 +1,11 @@
+{
+  "id": "miners_manual",
+  "type": "crafting_shapeless",
+  "ingredients": [
+    "knapped_flint"
+  ],
+  "result": {
+    "item": "miners_manual",
+    "count": 1
+  }
+}

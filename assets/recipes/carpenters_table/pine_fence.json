@@ -1,0 +1,16 @@
+{
+  "id": "pine_fence",
+  "type": "carpenters_table",
+  "pattern": [
+    "#S#",
+    "#S#"
+  ],
+  "key": {
+    "#": "pine_planks",
+    "S": "#sticks"
+  },
+  "result": {
+    "item": "pine_fence",
+    "count": 3
+  }
+}

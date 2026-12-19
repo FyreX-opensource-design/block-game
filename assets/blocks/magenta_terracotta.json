@@ -1,9 +1,7 @@
 {
   "id": "magenta_terracotta",
   "lang": "block.magenta_terracotta",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "cube",
   "hardness": 1.25,
   "tool": "pickaxe",

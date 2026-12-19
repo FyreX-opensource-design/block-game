@@ -1,9 +1,7 @@
 {
   "id": "maroon_wool",
   "lang": "block.maroon_wool",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "maroon_wool",
   "max_stack": 64,

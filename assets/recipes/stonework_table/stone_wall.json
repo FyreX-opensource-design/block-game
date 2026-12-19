@@ -1,0 +1,15 @@
+{
+  "id": "stone_wall",
+  "type": "stonework_table",
+  "pattern": [
+    "###",
+    "###"
+  ],
+  "key": {
+    "#": "stone"
+  },
+  "result": {
+    "item": "stone_wall",
+    "count": 6
+  }
+}

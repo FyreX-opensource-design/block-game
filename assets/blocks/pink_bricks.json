@@ -1,9 +1,7 @@
 {
   "id": "pink_bricks",
   "lang": "block.pink_bricks",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "cube",
   "hardness": 2.0,
   "tool": "pickaxe",

@@ -1,3 +1,4 @@
+import time
 import unittest
 from unittest.mock import MagicMock
 
@@ -125,14 +126,15 @@ class TestToolCombatAndDurability(unittest.TestCase):
     def test_combat_damage_with_tool_vs_bare_hands_on_mob(self):
         from server.entity import Pig
 
-        pig = Pig(pos=[10.0, 86.0, 10.0], health=10.0)
+        # Place entities in open air at y=92 to avoid terrain raycast occlusion
+        pig = Pig(pos=[10.0, 92.0, 10.0], health=10.0)
         self.world.entities.append(pig)
 
         game = Game.__new__(Game)
         game.world = self.world
         game.gamemode = "survival"
         game.player = Player(self.world)
-        game.player.pos = [10.0, 86.0, 8.5]
+        game.player.pos = [10.0, 92.0, 8.5]
         game.player.eye = 1.6
         game.player.yaw = 0.0  # looking towards +Z
         game.player.pitch = 0.0
@@ -142,7 +144,7 @@ class TestToolCombatAndDurability(unittest.TestCase):
         game.other_players = {}
 
         # 1. Attack mob with wood pickaxe (attack: 2)
-        target = game._raycast_attack_target(10.0, 86.5, 8.5, 0.0, 0.0, 1.0, max_dist=3.5)
+        target = game._raycast_attack_target(10.0, 92.5, 8.5, 0.0, 0.0, 1.0, max_dist=3.5)
         self.assertIsNotNone(target)
         self.assertEqual(target[0], "mob")
 
@@ -217,6 +219,184 @@ class TestToolCombatAndDurability(unittest.TestCase):
         hurt_pkts = [p for p in broadcasted if p.get("type") == "player_hurt"]
         self.assertTrue(len(hurt_pkts) > 0)
         self.assertEqual(hurt_pkts[0]["uuid"], "p2")
+
+
+    def test_entity_attack_out_of_range_rejected(self):
+        from server.entity import Pig
+
+        server = MultiplayerServer(world=self.world)
+
+        # Pig's near face is ~4 blocks past the 3.5 melee attack reach.
+        pig = Pig(pos=[10.0, 64.0, 14.5], health=10.0)
+        self.world.entities.append(pig)
+
+        client = MagicMock(spec=RemoteClient)
+        client.alive = True
+        client.uuid = "p1"
+        client.username = "Attacker"
+        client.pos = [10.0, 64.0, 10.0]
+        client.held_item = "wood_pickaxe"
+        client.last_attack_time = 0.0
+
+        server.clients["p1"] = client
+        broadcasted = []
+        server.broadcast = lambda pkt: broadcasted.append(pkt)
+
+        server._handle_packet(client, {
+            "type": "attack_entity",
+            "id": pig.id,
+            "item": "wood_pickaxe",
+        })
+
+        # No damage, no broadcast, and the cooldown was not consumed.
+        self.assertEqual(pig.health, 10.0)
+        self.assertEqual(broadcasted, [])
+        self.assertEqual(client.last_attack_time, 0.0)
+
+    def test_entity_attack_cooldown_limits_rate(self):
+        from server.entity import Pig
+
+        server = MultiplayerServer(world=self.world)
+
+        # Pig is ~0.9 blocks from the attacker's eye: comfortably in reach.
+        pig = Pig(pos=[10.0, 64.0, 11.0], health=10.0)
+        self.world.entities.append(pig)
+
+        client = MagicMock(spec=RemoteClient)
+        client.alive = True
+        client.uuid = "p1"
+        client.username = "Attacker"
+        client.pos = [10.0, 64.0, 10.0]
+        client.held_item = "wood_pickaxe"
+        client.last_attack_time = 0.0
+
+        server.clients["p1"] = client
+        server.broadcast = lambda pkt: None
+
+        packet = {
+            "type": "attack_entity",
+            "id": pig.id,
+            "item": "wood_pickaxe",
+        }
+
+        # 1. First attack lands (wood pickaxe deals 2.0).
+        server._handle_packet(client, dict(packet))
+        self.assertEqual(pig.health, 8.0)
+        self.assertGreater(client.last_attack_time, 0.0)
+        first_attack_time = client.last_attack_time
+
+        # 2. An immediate second attack is dropped by the cooldown gate.
+        server._handle_packet(client, dict(packet))
+        self.assertEqual(pig.health, 8.0)
+        self.assertEqual(client.last_attack_time, first_attack_time)
+
+        # 3. Once the cooldown elapses (wood pickaxe: 1 / 0.9 s), the next
+        # attack lands again.
+        client.last_attack_time = time.monotonic() - 1.2
+        pig.hurt_time = 0.0  # simulate the entity tick decaying hurt_time
+        server._handle_packet(client, dict(packet))
+        self.assertEqual(pig.health, 6.0)
+
+    def test_pvp_attack_out_of_range_rejected(self):
+        server = MultiplayerServer(world=self.world)
+
+        client_attacker = MagicMock(spec=RemoteClient)
+        client_attacker.alive = True
+        client_attacker.uuid = "p1"
+        client_attacker.username = "Attacker"
+        client_attacker.pos = [10.0, 64.0, 10.0]
+        client_attacker.held_item = "wood_pickaxe"
+        client_attacker.last_attack_time = 0.0
+
+        # Victim stands ~4.2 blocks away, outside the 3.5 melee attack reach.
+        client_victim = MagicMock(spec=RemoteClient)
+        client_victim.alive = True
+        client_victim.uuid = "p2"
+        client_victim.username = "Victim"
+        client_victim.pos = [10.0, 64.0, 14.5]
+        client_victim.vel = [0.0, 0.0, 0.0]
+        victim_sent = []
+        client_victim.send = lambda pkt: victim_sent.append(pkt)
+
+        player_victim = Player(self.world)
+        player_victim.gamemode = "survival"
+        player_victim.health = 20.0
+        player_victim.max_health = 20.0
+
+        server.clients["p1"] = client_attacker
+        server.clients["p2"] = client_victim
+        self.world.players["p2"] = player_victim
+
+        broadcasted = []
+        server.broadcast = lambda pkt: broadcasted.append(pkt)
+
+        server._handle_packet(client_attacker, {
+            "type": "attack_player",
+            "uuid": "p2",
+            "item": "wood_pickaxe",
+        })
+
+        # No damage, no knockback, and the cooldown was not consumed.
+        self.assertEqual(player_victim.health, 20.0)
+        self.assertEqual(victim_sent, [])
+        self.assertEqual(broadcasted, [])
+        self.assertEqual(client_attacker.last_attack_time, 0.0)
+
+    def test_pvp_attack_cooldown_limits_rate(self):
+        server = MultiplayerServer(world=self.world)
+
+        client_attacker = MagicMock(spec=RemoteClient)
+        client_attacker.alive = True
+        client_attacker.uuid = "p1"
+        client_attacker.username = "Attacker"
+        client_attacker.pos = [10.0, 64.0, 10.0]
+        client_attacker.held_item = "wood_pickaxe"
+        client_attacker.last_attack_time = 0.0
+
+        client_victim = MagicMock(spec=RemoteClient)
+        client_victim.alive = True
+        client_victim.uuid = "p2"
+        client_victim.username = "Victim"
+        client_victim.pos = [10.0, 64.0, 11.5]
+        client_victim.vel = [0.0, 0.0, 0.0]
+        victim_sent = []
+        client_victim.send = lambda pkt: victim_sent.append(pkt)
+
+        player_victim = Player(self.world)
+        player_victim.gamemode = "survival"
+        player_victim.health = 20.0
+        player_victim.max_health = 20.0
+
+        server.clients["p1"] = client_attacker
+        server.clients["p2"] = client_victim
+        self.world.players["p2"] = player_victim
+        server.broadcast = lambda pkt: None
+
+        packet = {
+            "type": "attack_player",
+            "uuid": "p2",
+            "item": "wood_pickaxe",
+        }
+
+        # 1. First attack lands (wood pickaxe deals 2.0).
+        server._handle_packet(client_attacker, dict(packet))
+        self.assertEqual(player_victim.health, 18.0)
+        self.assertGreater(client_attacker.last_attack_time, 0.0)
+        first_attack_time = client_attacker.last_attack_time
+
+        # 2. An immediate second attack is dropped by the cooldown gate
+        #    (hurt_time reset so only the cooldown can block it).
+        player_victim.hurt_time = 0.0
+        server._handle_packet(client_attacker, dict(packet))
+        self.assertEqual(player_victim.health, 18.0)
+        self.assertEqual(client_attacker.last_attack_time, first_attack_time)
+
+        # 3. Once the cooldown elapses (wood pickaxe: 1 / 0.9 s), the next
+        # attack lands again.
+        client_attacker.last_attack_time = time.monotonic() - 1.2
+        player_victim.hurt_time = 0.0
+        server._handle_packet(client_attacker, dict(packet))
+        self.assertEqual(player_victim.health, 16.0)
 
 
 if __name__ == "__main__":

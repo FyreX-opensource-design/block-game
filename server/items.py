@@ -31,6 +31,9 @@ class Item:
         tabs,
         tool=None,
         saturation=None,
+        attack_speed=1.0,
+        reach=6.0,
+        attack_reach=3.5,
     ):
         self.id = item_id
         self.name = name
@@ -49,6 +52,13 @@ class Item:
         self.repair = repair
         self.tabs = tabs
         self.tool = str(tool).lower() if tool and tool != "none" else None
+        # attack_speed: attacks per second while holding this item.
+        self.attack_speed = float(attack_speed)
+        # reach: block targeting distance for aim rays.
+        self.reach = float(reach)
+        # attack_reach: entity attack distance (melee).
+        self.attack_reach = float(attack_reach)
+        self.book = None
         self.icon = (0.0, 0.0, 1.0, 1.0)
 
 
@@ -93,7 +103,13 @@ def creative_items(tab_id):
         for item in ITEMS.values()
         if not item.block and tab_id in item.tabs and item.id not in seen
     )
-    return tuple(ordered + extras)
+    # Seeds and other items that place a block under a different id.
+    placed = sorted(
+        item.id
+        for item in ITEMS.values()
+        if item.block and item.id != item.block and tab_id in item.tabs and item.id not in seen
+    )
+    return tuple(ordered + extras + placed)
 
 
 def _load_items():
@@ -112,6 +128,16 @@ def _load_items():
             raise ValueError(f"{path.name} must be named {item_id}.json")
         if item_id in seen:
             raise ValueError(f"duplicate item {item_id}")
+        seen.add(item_id)
+        prepared.append((entry, _block_name(entry, lang)))
+    from server.crop_data import item_entries
+
+    for entry in item_entries():
+        item_id = str(entry.get("id", ""))
+        if item_id in seen:
+            continue
+        if _ID.fullmatch(item_id) is None:
+            raise ValueError(f"item id {item_id!r} must be a lowercase name")
         seen.add(item_id)
         prepared.append((entry, _block_name(entry, lang)))
     items = {}
@@ -164,9 +190,19 @@ def _item_from_entry(entry, name, tab_ids):
         raise ValueError(f"{item_id} stack, durability, and mining level must stay positive")
     mining_speed = _number(entry.get("mining_speed", 1), item_id, "mining_speed")
     attack = _number(entry.get("attack", 1), item_id, "attack")
+    attack_speed = _number(entry.get("attack_speed", 1.0), item_id, "attack_speed")
+    reach = _number(entry.get("reach", 6.0), item_id, "reach")
+    attack_reach = _number(entry.get("attack_reach", 3.5), item_id, "attack_reach")
     food = _whole(entry.get("food", 0), item_id, "food")
-    if mining_speed <= 0 or attack < 0 or food < 0:
-        raise ValueError(f"{item_id} speed, attack, and food must stay usable")
+    if (
+        mining_speed <= 0
+        or attack < 0
+        or food < 0
+        or attack_speed <= 0
+        or reach <= 0
+        or attack_reach <= 0
+    ):
+        raise ValueError(f"{item_id} speed, attack, and reach must stay usable")
     raw_tabs = entry.get("tab", [])
     if isinstance(raw_tabs, str):
         raw_tabs = [raw_tabs]
@@ -184,7 +220,9 @@ def _item_from_entry(entry, name, tab_ids):
             tool = "axe"
         elif "shovel" in item_id:
             tool = "shovel"
-    return Item(
+        elif "hoe" in item_id:
+            tool = "hoe"
+    item = Item(
         item_id,
         name,
         model,
@@ -202,7 +240,18 @@ def _item_from_entry(entry, name, tab_ids):
         tuple(tabs),
         tool=tool,
         saturation=entry.get("saturation"),
+        attack_speed=attack_speed,
+        reach=reach,
+        attack_reach=attack_reach,
     )
+    book = entry.get("book")
+    if book not in (None, ""):
+        from server.books import BOOKS
+
+        if not isinstance(book, str) or book not in BOOKS:
+            raise ValueError(f"{item_id} book {book!r} is not a written book")
+        item.book = book
+    return item
 
 
 def _picture(entry, item):

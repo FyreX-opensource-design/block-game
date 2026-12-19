@@ -1,0 +1,16 @@
+{
+  "id": "granite_stairs",
+  "type": "stonework_table",
+  "pattern": [
+    "#  ",
+    "## ",
+    "###"
+  ],
+  "key": {
+    "#": "granite"
+  },
+  "result": {
+    "item": "granite_stairs",
+    "count": 4
+  }
+}

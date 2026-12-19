@@ -17,6 +17,8 @@ SANDSTONE = "sandstone"
 SMOOTH_SANDSTONE = "smooth_sandstone"
 LOG = "log"
 LEAVES = "leaves"
+MUD = "mud"
+MUDDY_GRASS = "muddy_grass"
 WATER = "water"
 SALT_WATER = "salt_water"
 BRACKISH_WATER = "brackish_water"
@@ -28,7 +30,10 @@ COAL_ORE = "coal_ore"
 COPPER_ORE = "copper_ore"
 IRON_ORE = "iron_ore"
 CHUNK_SIZE = 16
-WORLD_HEIGHT = 128
+WORLD_HEIGHT = 256
+# Terrain stops short of the ceiling so a peak can meet the clouds
+# without filling the top of the world.
+TERRAIN_LIMIT = WORLD_HEIGHT - 8
 SECTION_COUNT = WORLD_HEIGHT // CHUNK_SIZE
 LOAD_RADIUS = 3
 UNLOAD_RADIUS = 5
@@ -102,6 +107,7 @@ class Block:
         station=None,
         recipe_types=None,
         cook_speed=1.0,
+        slots=None,
         slab=False,
         slab_half=None,
         waterlogged=False,
@@ -113,10 +119,13 @@ class Block:
         palette_face_uvs=None,
         palette_ctm_uvs=None,
         palette_ctm_rects=None,
+        palette_ctm_face_uvs=None,
+        palette_ctm_face_rects=None,
         palette_texture_rects=None,
         translucent=False,
+        light_opacity=None,
     ):
-        from server.lighting import parse_light_levels
+        from server.lighting import parse_fluorescence, parse_light_levels
 
         self.id = block_id
         self.name = name
@@ -129,7 +138,23 @@ class Block:
         self.opacity = opacity
         self.tabs = tuple(tabs)
         self.properties = dict(properties or {})
+        raw_catalysts = self.properties.get("catalysts", 0)
+        try:
+            self.catalysts = max(0, int(raw_catalysts))
+        except (TypeError, ValueError):
+            self.catalysts = 0
+        lo = light_opacity if light_opacity is not None else self.properties.get("light_opacity")
+        self.light_opacity = int(lo) if lo is not None else None
+        if self.light_opacity is not None:
+            self.properties["light_opacity"] = self.light_opacity
         self.base_id = base_id or block_id
+        self.ctm_group = self.properties.get("ctm_group") or self.base_id or self.id
+        self._is_glass = bool(
+            getattr(self, "glass", False)
+            or self.properties.get("glass", False)
+            or self.id in ("glass", "glass_slab", "glass_vertical_slab")
+            or self.base_id in ("glass", "glass_slab", "glass_vertical_slab")
+        )
         self.is_variant = is_variant
         self.hardness = float(hardness)
         self.tool = str(tool).lower() if tool and tool != "none" else None
@@ -175,6 +200,10 @@ class Block:
                 actual_station = "crafting_table"
             elif block_id == "furnace" or self.base_id == "furnace":
                 actual_station = "furnace"
+            elif block_id == "stonecutter" or self.base_id == "stonecutter":
+                actual_station = "stonecutter"
+            elif block_id == "mortar_and_pestle" or self.base_id == "mortar_and_pestle":
+                actual_station = "mortar"
         self.station = str(actual_station).lower() if actual_station else None
         if self.station:
             self.properties["station"] = self.station
@@ -186,6 +215,10 @@ class Block:
             self.recipe_types = ("crafting_shaped", "crafting_shapeless")
         elif self.station == "furnace":
             self.recipe_types = ("smelting",)
+        elif self.station == "stonecutter":
+            self.recipe_types = ("stonecutter",)
+        elif self.station == "mortar":
+            self.recipe_types = ("grinding",)
         else:
             self.recipe_types = None
         if self.recipe_types:
@@ -195,13 +228,30 @@ class Block:
         self.cook_speed = float(c_speed)
         if self.cook_speed != 1.0:
             self.properties["cook_speed"] = self.cook_speed
+        slots_raw = slots if slots is not None else self.properties.get("slots", self.properties.get("inventory_slots"))
+        chest_station = self.station in ("chest", "storage", "container")
+        if slots_raw is not None:
+            try:
+                self.slots = max(1, int(slots_raw))
+            except (TypeError, ValueError):
+                self.slots = 27 if chest_station else 0
+        elif chest_station:
+            self.slots = 27
+        else:
+            self.slots = 0
+        if self.slots:
+            self.properties["slots"] = self.slots
         self.emission = parse_light_levels(light if light is not None else emission)
         self.light = self.emission
+        self.fluorescence = parse_fluorescence(self.properties.get("fluorescence"))
+        self.fluor_face_uvs = None
         self.ctm = bool(ctm or self.properties.get("ctm", False))
         self.palettes = tuple(palettes) if palettes else ()
         self.palette_face_uvs = tuple(palette_face_uvs) if palette_face_uvs else (tuple(face_uvs),)
         self.palette_ctm_uvs = tuple(palette_ctm_uvs) if palette_ctm_uvs else ()
         self.palette_ctm_rects = dict(palette_ctm_rects) if palette_ctm_rects else {}
+        self.palette_ctm_face_uvs = tuple(palette_ctm_face_uvs) if palette_ctm_face_uvs else ()
+        self.palette_ctm_face_rects = dict(palette_ctm_face_rects) if palette_ctm_face_rects else {}
         self.palette_texture_rects = dict(palette_texture_rects) if palette_texture_rects else {}
 
         source = (face_uvs[FACE_INDEX["up"]] if face_uvs else None) or next((uv for uv in (face_uvs or ()) if uv is not None), None)
@@ -346,6 +396,8 @@ def is_sub_cell(block_or_id):
 def is_glass(block_or_id):
     if not block_or_id:
         return False
+    if hasattr(block_or_id, "_is_glass"):
+        return block_or_id._is_glass
     block = BLOCKS.get(block_or_id) if isinstance(block_or_id, str) else block_or_id
     if block is None:
         return isinstance(block_or_id, str) and (
@@ -400,17 +452,93 @@ def get_glass_ctm_uv(mask, model_uv=(0, 0, 16, 16)):
     return None
 
 
-def get_block_ctm_uv(block, mask, model_uv=(0, 0, 16, 16), p_idx=0):
+def _mapped_ctm_uv(block, mask, model_uv, p_idx, face):
+    if face is not None:
+        tiles = block_face_ctm_uvs(block, p_idx, face)
+        if tiles is None:
+            return None
+        rects = getattr(block, "palette_ctm_face_rects", None) or {}
+        rect = rects.get((p_idx, face, mask))
+        if rect is None:
+            rect = (getattr(block, "palette_ctm_rects", None) or {}).get((p_idx, mask))
+        if rect is not None:
+            return _map_uv(rect, model_uv)
+        if 0 <= mask < len(tiles) and tiles[mask] is not None:
+            return tiles[mask]
+        return None
+    rects = getattr(block, "palette_ctm_rects", None)
+    if rects and (p_idx, mask) in rects:
+        return _map_uv(rects[(p_idx, mask)], model_uv)
+    ctm_uvs = getattr(block, "palette_ctm_uvs", None)
+    if ctm_uvs and p_idx < len(ctm_uvs) and 0 <= mask < len(ctm_uvs[p_idx]):
+        uv = ctm_uvs[p_idx][mask]
+        if uv is not None:
+            return uv
+    return None
+
+
+def get_block_ctm_uv(block, mask, model_uv=(0, 0, 16, 16), p_idx=0, face=None):
     if block is not None:
-        rects = getattr(block, "palette_ctm_rects", None)
-        if rects and (p_idx, mask) in rects:
-            return _map_uv(rects[(p_idx, mask)], model_uv)
-        ctm_uvs = getattr(block, "palette_ctm_uvs", None)
-        if ctm_uvs and p_idx < len(ctm_uvs) and 0 <= mask < len(ctm_uvs[p_idx]):
-            uv = ctm_uvs[p_idx][mask]
-            if uv is not None:
-                return uv
-    return get_glass_ctm_uv(mask, model_uv)
+        if isinstance(block, str):
+            from server.sub_cell import full_block_for
+            f_id = full_block_for(block)
+            block = (BLOCKS.get(f_id) if f_id else None) or BLOCKS.get(block)
+        if block is None:
+            return None
+        mapped = _mapped_ctm_uv(block, mask, model_uv, p_idx, face)
+        if mapped is not None:
+            return mapped
+        if face is not None and (getattr(block, "palette_ctm_face_uvs", None) or ()):
+            return None
+
+        from server.sub_cell import full_block_for
+        candidates = []
+        b_id = getattr(block, "id", "")
+        if b_id:
+            candidates.append(full_block_for(b_id))
+        props = getattr(block, "properties", {})
+        for prop_key in ("offset_base", "top_slab", "bottom", "positive_block", "negative_block"):
+            val = props.get(prop_key)
+            if val:
+                candidates.append(val)
+                candidates.append(full_block_for(val))
+        base_id = getattr(block, "base_id", None)
+        if base_id:
+            candidates.append(base_id)
+            candidates.append(full_block_for(base_id))
+
+        for cand_id in candidates:
+            if cand_id and "BLOCKS" in globals() and cand_id in BLOCKS and cand_id != b_id:
+                mapped = _mapped_ctm_uv(BLOCKS[cand_id], mask, model_uv, p_idx, face)
+                if mapped is not None:
+                    return mapped
+
+        is_stained = (
+            "stained_glass" in b_id
+            or props.get("stained_glass")
+            or getattr(block, "translucent", False)
+            or any("stained_glass" in c for c in candidates if c)
+        )
+        if is_stained:
+            target_blk = block
+            for cand_id in candidates:
+                if cand_id and cand_id in BLOCKS and "stained_glass" in cand_id:
+                    target_blk = BLOCKS[cand_id]
+                    break
+            if getattr(target_blk, "palette_texture_rects", None) and (p_idx, 0) in target_blk.palette_texture_rects:
+                return _map_uv(target_blk.palette_texture_rects[(p_idx, 0)], model_uv)
+            if getattr(target_blk, "face_uvs", None) and target_blk.face_uvs[0] is not None:
+                u0_f, v0_f = target_blk.face_uvs[0][0]
+                u1_f, v1_f = target_blk.face_uvs[0][2]
+                left = u0_f + (float(model_uv[0]) / 16.0) * (u1_f - u0_f)
+                right = u0_f + (float(model_uv[2]) / 16.0) * (u1_f - u0_f)
+                bottom = v0_f + (float(model_uv[1]) / 16.0) * (v1_f - v0_f)
+                top = v0_f + (float(model_uv[3]) / 16.0) * (v1_f - v0_f)
+                return ((left, bottom), (right, bottom), (right, top), (left, top))
+
+    if block is None or getattr(block, "id", "") in ("glass", "glass_slab", "glass_vertical_slab") or "glass" in getattr(block, "id", ""):
+        return get_glass_ctm_uv(mask, model_uv)
+    return None
 
 
 def block_palette_index(x, y, z, seed=0, num_palettes=1):
@@ -561,6 +689,36 @@ def get_vertical_slab_info(block_or_id):
         "waterlogged": waterlogged,
         "level": level,
     }
+
+
+def fluid_logged_block_id(waterlogged_id, fluid):
+    """The block id of a slab holding `fluid`. Water keeps the waterlogged ids."""
+    if not waterlogged_id or not fluid or fluid == "water":
+        return waterlogged_id
+    return waterlogged_id.replace("_waterlogged", f"_{fluid}_logged", 1)
+
+
+def get_fluidlogged_vertical_slab(block_or_id, level=8, fluid="water"):
+    """Vertical slab filled with `fluid` at this level, or None."""
+    base = get_waterlogged_vertical_slab(block_or_id, level)
+    if not base:
+        return None
+    logged = fluid_logged_block_id(base, fluid)
+    if logged in BLOCKS:
+        return logged
+    return base if fluid in (None, "", "water") else None
+
+
+def get_fluidlogged_slab(base_id, half="bottom", level=8, fluid="water"):
+    """Horizontal slab filled with `fluid` at this level."""
+    base = get_waterlogged_slab(base_id, half, level)
+    logged = fluid_logged_block_id(base, fluid)
+    if logged in BLOCKS:
+        return logged
+    dry = f"{get_slab_info(base_id)['base_id'] if get_slab_info(base_id) else base_id}"
+    if half == "top":
+        dry = f"{dry}_top"
+    return base if fluid in (None, "", "water") else (dry if dry in BLOCKS else base)
 
 
 def get_waterlogged_vertical_slab(block_or_id, level=8):
@@ -1843,6 +2001,173 @@ def get_wall_elements(world, wx, wy, wz, block):
     return elements
 
 
+def is_stalactite(block_or_id):
+    """Return True if block_or_id is a stalactite (hanging downwards from ceiling)."""
+    if not block_or_id:
+        return False
+    blocks_dict = globals().get("BLOCKS")
+    block = blocks_dict.get(block_or_id) if blocks_dict and isinstance(block_or_id, str) else block_or_id
+    if block is None:
+        b_id = str(block_or_id)
+    else:
+        props = getattr(block, "properties", {})
+        if props.get("stalactite"):
+            return True
+        b_id = getattr(block, "id", "")
+    return "stalactite" in b_id
+
+
+def is_stalagmite(block_or_id):
+    """Return True if block_or_id is a stalagmite (pointing upwards from floor)."""
+    if not block_or_id:
+        return False
+    blocks_dict = globals().get("BLOCKS")
+    block = blocks_dict.get(block_or_id) if blocks_dict and isinstance(block_or_id, str) else block_or_id
+    if block is None:
+        b_id = str(block_or_id)
+    else:
+        props = getattr(block, "properties", {})
+        if props.get("stalagmite"):
+            return True
+        b_id = getattr(block, "id", "")
+    return "stalagmite" in b_id
+
+
+def is_dripstone(block_or_id):
+    """Return True if block_or_id is a stalactite or stalagmite."""
+    return is_stalactite(block_or_id) or is_stalagmite(block_or_id)
+
+
+def get_dripstone_elements(world, wx, wy, wz, block):
+    """Return model elements for a stalactite or stalagmite at (wx, wy, wz),
+    dynamically connecting with adjacent dripstone above and below."""
+    variants = getattr(block, "dripstone_variants", None)
+    if not variants:
+        return block.elements
+    if world is None:
+        return block.elements
+
+    above = world.get_block(wx, wy + 1, wz)
+    below = world.get_block(wx, wy - 1, wz)
+
+    is_stala = is_stalactite(block)
+    is_stalag = is_stalagmite(block)
+
+    if is_stala:
+        has_above_same = is_stalactite(above)
+        has_below_same = is_stalactite(below)
+        has_below_opp = is_stalagmite(below)
+
+        if has_above_same:
+            if has_below_same or has_below_opp:
+                variant = "middle"
+            else:
+                variant = "tip"
+        else:
+            if has_below_same or has_below_opp:
+                variant = "base"
+            else:
+                variant = "single"
+
+        return variants.get(variant, block.elements)
+
+    elif is_stalag:
+        has_below_same = is_stalagmite(below)
+        has_above_same = is_stalagmite(above)
+        has_above_opp = is_stalactite(above)
+
+        if has_below_same:
+            if has_above_same or has_above_opp:
+                variant = "middle"
+            else:
+                variant = "tip"
+        else:
+            if has_above_same or has_above_opp:
+                variant = "base"
+            else:
+                variant = "single"
+
+        return variants.get(variant, block.elements)
+
+    return block.elements
+
+
+def dripstone_collision_boxes(world, x, y, z, block=None):
+    """World-space collision boxes for a stalactite or stalagmite at (x, y, z)."""
+    fx = float(x)
+    fy = float(y)
+    fz = float(z)
+
+    if block is None and world is not None:
+        block = world.get_block(int(x), int(y), int(z))
+
+    is_stala = is_stalactite(block)
+    is_stalag = is_stalagmite(block)
+
+    part = None
+    if block is not None:
+        props = getattr(block, "properties", {})
+        part = props.get("dripstone_part")
+        if not part:
+            b_id = getattr(block, "id", str(block))
+            for p in ("base", "middle", "tip", "single"):
+                if f"_{p}" in b_id or b_id.endswith(p):
+                    part = p
+                    break
+
+    if part is None and world is not None:
+        ix, iy, iz = int(x), int(y), int(z)
+        above = world.get_block(ix, iy + 1, iz)
+        below = world.get_block(ix, iy - 1, iz)
+        if is_stala:
+            has_above_same = is_stalactite(above)
+            has_below_same = is_stalactite(below)
+            has_below_opp = is_stalagmite(below)
+            if has_above_same:
+                part = "middle" if (has_below_same or has_below_opp) else "tip"
+            else:
+                part = "base" if (has_below_same or has_below_opp) else "single"
+        elif is_stalag:
+            has_below_same = is_stalagmite(below)
+            has_above_same = is_stalagmite(above)
+            has_above_opp = is_stalactite(above)
+            if has_below_same:
+                part = "middle" if (has_above_same or has_above_opp) else "tip"
+            else:
+                part = "base" if (has_above_same or has_above_opp) else "single"
+
+    if part is None:
+        part = "single"
+
+    if is_stalag:
+        if part == "tip":
+            return [(fx + 5.0 / 16.0, fy, fz + 5.0 / 16.0, fx + 11.0 / 16.0, fy + 11.0 / 16.0, fz + 11.0 / 16.0)]
+        elif part == "single":
+            return [(fx + 4.0 / 16.0, fy, fz + 4.0 / 16.0, fx + 12.0 / 16.0, fy + 12.0 / 16.0, fz + 12.0 / 16.0)]
+        elif part == "base":
+            return [(fx + 2.0 / 16.0, fy, fz + 2.0 / 16.0, fx + 14.0 / 16.0, fy + 1.0, fz + 14.0 / 16.0)]
+        else:
+            return [(fx + 3.0 / 16.0, fy, fz + 3.0 / 16.0, fx + 13.0 / 16.0, fy + 1.0, fz + 13.0 / 16.0)]
+    elif is_stala:
+        if part == "tip":
+            return [(fx + 5.0 / 16.0, fy + 5.0 / 16.0, fz + 5.0 / 16.0, fx + 11.0 / 16.0, fy + 1.0, fz + 11.0 / 16.0)]
+        elif part == "single":
+            return [(fx + 4.0 / 16.0, fy + 4.0 / 16.0, fz + 4.0 / 16.0, fx + 12.0 / 16.0, fy + 1.0, fz + 12.0 / 16.0)]
+        elif part == "base":
+            return [(fx + 2.0 / 16.0, fy, fz + 2.0 / 16.0, fx + 14.0 / 16.0, fy + 1.0, fz + 14.0 / 16.0)]
+        else:
+            return [(fx + 3.0 / 16.0, fy, fz + 3.0 / 16.0, fx + 13.0 / 16.0, fy + 1.0, fz + 13.0 / 16.0)]
+
+    return [(fx + 3.0 / 16.0, fy, fz + 3.0 / 16.0, fx + 13.0 / 16.0, fy + 1.0, fz + 13.0 / 16.0)]
+
+
+def dripstone_raycast_boxes(world, x, y, z, block=None):
+    """World-space selection/raycast boxes for a dripstone block at (x, y, z)."""
+    boxes = dripstone_collision_boxes(world, x, y, z, block)
+    ix, iy, iz = int(x), int(y), int(z)
+    return [(ix, iy, iz, "dripstone", b) for b in boxes]
+
+
 _STAIR_STEP_QUADRANTS = {
     ("north", "straight"): ("NW", "NE"),
     ("north", "outer_left"): ("NW",),
@@ -2545,10 +2870,102 @@ def can_support_torch(block_or_id, mount="up"):
     return bool(block.full_cube)
 
 
+# A vine sheet sits against the supporting neighbor. The bit name matches the
+# torch mount: "east" hangs on the east side of the block to the west.
+VINE_BITS = (
+    (1, "east", (-1, 0, 0), (0.0, 0.0, 0.0), (1.0, 16.0, 16.0)),
+    (2, "west", (1, 0, 0), (15.0, 0.0, 0.0), (16.0, 16.0, 16.0)),
+    (4, "south", (0, 0, -1), (0.0, 0.0, 0.0), (16.0, 16.0, 1.0)),
+    (8, "north", (0, 0, 1), (0.0, 0.0, 15.0), (16.0, 16.0, 16.0)),
+    (16, "up", (0, 1, 0), (0.0, 15.0, 0.0), (16.0, 16.0, 16.0)),
+    (32, "down", (0, -1, 0), (0.0, 0.0, 0.0), (16.0, 1.0, 16.0)),
+)
+
+
+def is_vine(block_or_id):
+    if hasattr(block_or_id, "properties"):
+        block = block_or_id
+    else:
+        block = BLOCKS.get(block_or_id)
+    return bool(block is not None and block.properties.get("vine"))
+
+
+def vine_info(block_or_id):
+    if hasattr(block_or_id, "properties"):
+        block = block_or_id
+    else:
+        block = BLOCKS.get(block_or_id)
+    if block is None or not block.properties.get("vine"):
+        return None
+    return {
+        "base_id": getattr(block, "base_id", block.id),
+        "mask": int(block.properties.get("vine_mask") or 0),
+    }
+
+
+def vine_block_id(base_id, mask):
+    mask = int(mask)
+    if mask <= 0:
+        return base_id
+    return f"{base_id}_v{mask}"
+
+
+def vine_bit_for_normal(normal):
+    nx, ny, nz = normal
+    if nx > 0:
+        return 1
+    if nx < 0:
+        return 2
+    if nz > 0:
+        return 4
+    if nz < 0:
+        return 8
+    if ny < 0:
+        return 16
+    if ny > 0:
+        return 32
+    return 0
+
+
+def _vine_bit_supported(world, x, y, z, bit):
+    for flag, name, offset, _origin, _extent in VINE_BITS:
+        if flag != bit:
+            continue
+        dx, dy, dz = offset
+        support = world.get_block(x + dx, y + dy, z + dz)
+        if name == "up":
+            block = BLOCKS.get(support)
+            return block is not None and block.solid and block.full_cube
+        mount = "up" if name == "down" else name
+        return can_support_torch(support, mount)
+    return False
+
+
+def vine_supported_mask(world, x, y, z, mask):
+    kept = 0
+    for flag, _name, _offset, _origin, _extent in VINE_BITS:
+        if mask & flag and _vine_bit_supported(world, x, y, z, flag):
+            kept |= flag
+    return kept
+
+
+def combine_vine(existing_id, placed_id):
+    """Add a new vine face onto a vine that already occupies the cell."""
+    have = vine_info(existing_id)
+    placed = vine_info(placed_id)
+    if have is None or placed is None or have["base_id"] != placed["base_id"]:
+        return placed_id
+    return vine_block_id(placed["base_id"], have["mask"] | placed["mask"])
+
+
 def placement_block(block_id, normal, yaw=None, local_y=None):
     block = BLOCKS.get(block_id)
     if block is None:
         return block_id
+    if is_vine(block):
+        bit = vine_bit_for_normal(normal)
+        placed = vine_block_id(block.base_id, bit)
+        return placed if placed in BLOCKS else block_id
     if is_stairs(block):
         if yaw is not None:
             facing = player_facing_from_yaw(yaw)
@@ -2775,6 +3192,131 @@ def _map_uv(rect, model_uv):
     return ((left, bottom), (right, bottom), (right, top), (left, top))
 
 
+# Per-face CTM keys, most specific first. "side" covers the four horizontal faces.
+_CTM_FACE_KEYS = (
+    ("east", "side"),
+    ("west", "side"),
+    ("up", "top"),
+    ("down", "bottom"),
+    ("south", "side"),
+    ("north", "side"),
+)
+
+
+def _ctm_face_filter(raw):
+    """Face indexes allowed to use the shared ctm_0..ctm_15 set, or None for every face."""
+    if raw is None:
+        return None
+    if isinstance(raw, str):
+        raw = (raw,)
+    allowed = set()
+    for item in raw:
+        token = str(item).lower()
+        if token == "side":
+            allowed.update((0, 1, 4, 5))
+        elif token in ("top", "up"):
+            allowed.add(2)
+        elif token in ("bottom", "down"):
+            allowed.add(3)
+        elif token in FACE_INDEX and FACE_INDEX[token] < 6:
+            allowed.add(FACE_INDEX[token])
+    return allowed
+
+
+def _ctm_lookup(mapping, mask, names):
+    for name in names:
+        value = mapping.get(f"ctm_{name}_{mask}")
+        if value:
+            return value
+    return None
+
+
+def _ctm_face_fallback(mapping, face):
+    for name in _CTM_FACE_KEYS[face]:
+        value = mapping.get(name)
+        if value:
+            return value
+    return mapping.get("side") or mapping.get("top") or mapping.get("all") or mapping.get("texture")
+
+
+def build_palette_ctm(mapping, rects, face_filter=None):
+    """Shared tiles plus one 16-tile set per face.
+
+    A face set is None when that face keeps its ordinary texture.
+    ``ctm_0`` covers every face. ``ctm_top_0``, ``ctm_side_0``, and
+    ``ctm_north_0`` cover only the named face. ``face_filter`` limits the
+    shared set to those faces.
+    """
+    shared_names = [mapping.get(f"ctm_{mask}") or None for mask in range(16)]
+    has_shared = any(shared_names)
+    shared_fallback = mapping.get("side") or mapping.get("top") or mapping.get("all") or mapping.get("texture")
+    shared_uvs = []
+    shared_rects = {}
+    for mask, name in enumerate(shared_names):
+        if not name and has_shared:
+            name = shared_fallback
+        if name and name in rects:
+            shared_rects[mask] = rects[name]
+            shared_uvs.append(_map_uv(rects[name], [0, 0, 16, 16]))
+        else:
+            shared_uvs.append(None)
+
+    face_uvs = []
+    face_rects = {}
+    for face in range(6):
+        specific = [_ctm_lookup(mapping, mask, _CTM_FACE_KEYS[face]) for mask in range(16)]
+        has_specific = any(specific)
+        allowed = face_filter is None or face in face_filter
+        if not has_specific and not (has_shared and allowed):
+            face_uvs.append(None)
+            continue
+        fallback = _ctm_face_fallback(mapping, face)
+        tiles = []
+        for mask in range(16):
+            name = specific[mask]
+            if not name and allowed:
+                name = shared_names[mask]
+            if not name:
+                name = fallback
+            if name and name in rects:
+                face_rects[(face, mask)] = rects[name]
+                tiles.append(_map_uv(rects[name], [0, 0, 16, 16]))
+            else:
+                tiles.append(None)
+        face_uvs.append(tuple(tiles))
+    return tuple(shared_uvs), shared_rects, tuple(face_uvs), face_rects
+
+
+def block_face_ctm_uvs(block, p_idx, face_index):
+    """The 16 connected tiles for this face, or None when the face is not connected."""
+    if block is None:
+        return None
+    faces = getattr(block, "palette_ctm_face_uvs", None) or ()
+    if faces:
+        if p_idx >= len(faces):
+            return None
+        row = faces[p_idx]
+        if face_index >= len(row):
+            return None
+        return row[face_index]
+    ctm_uvs = getattr(block, "palette_ctm_uvs", None) or ()
+    if ctm_uvs and p_idx < len(ctm_uvs):
+        row = ctm_uvs[p_idx]
+        if any(uv is not None for uv in row):
+            return row
+    return None
+
+
+def block_uses_ctm(block):
+    if not getattr(block, "ctm", False):
+        return False
+    faces = getattr(block, "palette_ctm_face_uvs", None) or ()
+    if faces:
+        return any(face is not None for palette in faces for face in palette)
+    uvs = getattr(block, "palette_ctm_uvs", None) or ()
+    return any(uv is not None for row in uvs for uv in row)
+
+
 def _load_model(model):
     if isinstance(model, dict):
         document = model
@@ -2848,6 +3390,62 @@ def _block_name(entry, lang):
     return str(entry["id"])
 
 
+def _snow_layer_model(layers):
+    height = int(layers) * 2
+    side_v = 16 - height
+
+    def side():
+        return {"texture": "#side", "uv": [0, side_v, 16, 16]}
+
+    return {
+        "elements": [
+            {
+                "from": [0, 0, 0],
+                "to": [16, height, 16],
+                "faces": {
+                    "up": {"texture": "#top", "uv": [0, 0, 16, 16]},
+                    "down": {"texture": "#bottom", "uv": [0, 0, 16, 16]},
+                    "north": side(),
+                    "south": side(),
+                    "east": side(),
+                    "west": side(),
+                },
+            }
+        ]
+    }
+
+
+def _expand_snow_layers(entry):
+    count = int(entry.get("layers", 8))
+    if count < 1 or count > 8:
+        raise ValueError(f"{entry.get('id')} snow layers must be from 1 to 8")
+    textures = dict(entry["textures"])
+    made = []
+    for layers in range(1, count + 1):
+        block_id = "snow_layer" if layers == 1 else f"snow_layer_{layers}"
+        variant = {
+            "id": block_id,
+            "lang": entry.get("lang", "block.snow_layer"),
+            "model": _snow_layer_model(layers),
+            "hardness": entry.get("hardness", 0.2),
+            "tool": entry.get("tool", "shovel"),
+            "mining_level": entry.get("mining_level", 0),
+            "loot_table": entry.get("loot_table", "blocks/snow_layer"),
+            "sound": entry.get("sound", "grass"),
+            "textures": textures,
+            "solid": True,
+            "fluid_breakable": True,
+            "properties": {"snow_layers": layers, "light_opacity": 0},
+        }
+        if layers == 1:
+            variant["tab"] = entry.get("tab", ["natural"])
+        else:
+            variant["creative"] = False
+            variant["variant"] = True
+        made.append(variant)
+    return made
+
+
 def _block_entries():
     folder = ASSETS / "blocks"
     paths = sorted(folder.glob("*.json"))
@@ -2860,6 +3458,15 @@ def _block_entries():
         if path.stem != block_id:
             raise ValueError(f"{path.name} must be named {block_id}.json")
         by_id[block_id] = entry
+    from server.crop_data import block_entries
+
+    for entry in block_entries():
+        block_id = str(entry["id"])
+        if block_id in by_id:
+            continue
+        if _ID.fullmatch(block_id) is None:
+            raise ValueError(f"block id {block_id!r} must be a unique lowercase name")
+        by_id[block_id] = entry
     pinned = (GRASS, DIRT, STONE, SAND, LOG, LEAVES, "planks", "cobble")
     ordered = []
     for block_id in pinned:
@@ -2868,7 +3475,13 @@ def _block_entries():
             ordered.append(entry)
     for block_id in sorted(by_id):
         ordered.append(by_id[block_id])
-    return ordered
+    expanded = []
+    for entry in ordered:
+        if entry.get("type") == "snow_layer":
+            expanded.extend(_expand_snow_layers(entry))
+        else:
+            expanded.append(entry)
+    return expanded
 
 
 def _pack_atlas(images):
@@ -2976,6 +3589,14 @@ def _load_registry():
         for texture_name in textures.values():
             if texture_name not in texture_names:
                 texture_names.append(texture_name)
+        for texture_name in entry.get("animation") or []:
+            if texture_name not in texture_names:
+                texture_names.append(texture_name)
+        fluor_entry = entry.get("fluorescence") or (entry.get("properties") or {}).get("fluorescence")
+        if isinstance(fluor_entry, dict) and fluor_entry.get("texture"):
+            fluor_name = str(fluor_entry["texture"])
+            if fluor_name not in texture_names:
+                texture_names.append(fluor_name)
         palettes_raw = entry.get("palettes")
         if palettes_raw and isinstance(palettes_raw, list):
             for pal in palettes_raw:
@@ -3019,10 +3640,15 @@ def _load_registry():
     for entry, elements, textures, name in prepared:
         resolved = []
         face_uvs = [None] * len(FACE_INDEX)
+        fluor_entry = entry.get("fluorescence") or (entry.get("properties") or {}).get("fluorescence")
+        fluor_name = str(fluor_entry.get("texture")) if isinstance(fluor_entry, dict) and fluor_entry.get("texture") else None
+        fluor_rect = rects.get(fluor_name) if fluor_name else None
+        fluor_face_uvs = [None] * len(FACE_INDEX)
         for element in elements:
             origin = [float(value) for value in element["from"]]
             extent = [float(value) for value in element["to"]]
             faces = {}
+            fluor_faces = {}
             face_uv_specs = {}
             texture_rects = {}
             for face_name, spec in element["faces"].items():
@@ -3037,9 +3663,17 @@ def _load_registry():
                 faces[index] = uv
                 face_uv_specs[index] = spec_uv
                 texture_rects[index] = rects[texture_name]
+                if fluor_rect is not None:
+                    fluor_uv = _map_uv(fluor_rect, spec_uv)
+                    fluor_faces[index] = fluor_uv
+                    if fluor_face_uvs[index] is None:
+                        fluor_face_uvs[index] = fluor_uv
                 if face_uvs[index] is None:
                     face_uvs[index] = uv
-            resolved.append({"from": origin, "to": extent, "faces": faces, "face_uv_specs": face_uv_specs, "texture_rects": texture_rects})
+            element_out = {"from": origin, "to": extent, "faces": faces, "face_uv_specs": face_uv_specs, "texture_rects": texture_rects}
+            if fluor_faces:
+                element_out["fluor_faces"] = fluor_faces
+            resolved.append(element_out)
         full_cube = (
             len(resolved) == 1
             and resolved[0]["from"] == [0.0, 0.0, 0.0]
@@ -3050,6 +3684,9 @@ def _load_registry():
             fallback = next((uv for uv in face_uvs if uv is not None), None)
             if fallback is not None:
                 face_uvs = [uv if uv is not None else fallback for uv in face_uvs]
+        if fluor_rect is not None:
+            full_fluor = _map_uv(fluor_rect, [0, 0, 16, 16])
+            fluor_face_uvs = [uv if uv is not None else full_fluor for uv in fluor_face_uvs]
         render = entry.get("render", "solid")
         if render not in ("solid", "cutout", "translucent"):
             raise ValueError(f"{entry['id']} render must be solid, cutout, or translucent")
@@ -3066,6 +3703,11 @@ def _load_registry():
         if unknown:
             raise ValueError(f"{entry['id']} tab {unknown[0]} is not a creative tab")
         properties = dict(entry.get("properties") or {})
+        fluor_src = entry.get("fluorescence", properties.get("fluorescence"))
+        if fluor_src is not None:
+            properties["fluorescence"] = fluor_src
+        if entry.get("model") == "vine" or properties.get("vine"):
+            properties["vine"] = True
         is_slab_type = entry.get("type") == "slab" or properties.get("slab", False) or entry.get("model") == "slab"
         is_vertical_slab_type = entry.get("type") == "vertical_slab" or entry.get("model") == "vertical_slab"
         is_door_type = entry.get("type") == "door" or properties.get("door", False)
@@ -3080,6 +3722,11 @@ def _load_registry():
             rotation_type = "horizontal"
         if not rotation_type and is_vertical_slab_type:
             rotation_type = "horizontal"
+        if "catalysts" in entry or "catalysts" in properties:
+            raw_catalysts = entry["catalysts"] if "catalysts" in entry else properties["catalysts"]
+            if isinstance(raw_catalysts, bool) or not isinstance(raw_catalysts, int) or not 0 <= raw_catalysts <= 6:
+                raise ValueError(f"{entry['id']} catalysts must be a whole number from 0 to 6")
+            properties["catalysts"] = raw_catalysts
         base_props = dict(properties)
         if is_tall_plant_type:
             base_props["tall_plant"] = True
@@ -3145,6 +3792,10 @@ def _load_registry():
         mining_level = int(entry.get("mining_level", 0))
         loot_table = entry.get("loot_table")
         light_val = entry.get("light") or entry.get("emission") or properties.get("light") or properties.get("emission")
+        light_opacity_val = entry.get("light_opacity") if "light_opacity" in entry else properties.get("light_opacity")
+        if light_opacity_val is not None:
+            light_opacity_val = int(light_opacity_val)
+            base_props["light_opacity"] = light_opacity_val
         gravity_val = bool(entry.get("gravity", False) or properties.get("gravity", False))
         traits = entry.get("traits", [])
         if isinstance(traits, str):
@@ -3185,6 +3836,15 @@ def _load_registry():
         station_val = entry.get("station") or properties.get("station") or entry.get("container") or properties.get("container")
         recipe_types_val = entry.get("recipe_types") or properties.get("recipe_types") or entry.get("recipe_type") or properties.get("recipe_type")
         cook_speed_val = float(entry.get("cook_speed") or properties.get("cook_speed") or 1.0)
+        slots_val = entry.get("slots", entry.get("inventory_slots", properties.get("slots", properties.get("inventory_slots"))))
+        slots_int = None
+        if slots_val is not None:
+            try:
+                slots_int = int(slots_val)
+                properties["slots"] = slots_int
+                base_props["slots"] = slots_int
+            except (TypeError, ValueError):
+                slots_int = None
         sound_val = entry.get("sound") or properties.get("sound")
         sounds_val = entry.get("sounds") or properties.get("sounds")
         if sound_val:
@@ -3200,6 +3860,8 @@ def _load_registry():
         palette_face_uvs = []
         palette_ctm_uvs = []
         palette_ctm_rects = {}
+        palette_ctm_face_uvs = []
+        palette_ctm_face_rects = {}
         palette_texture_rects = {}
 
         for p_idx, pal_dict in enumerate(palettes_raw):
@@ -3227,21 +3889,17 @@ def _load_registry():
             palette_face_uvs.append(tuple(p_face_uvs))
 
             if is_ctm:
-                p_ctm_uvs = []
-                for m in range(16):
-                    c_key = f"ctm_{m}"
-                    c_name = pal_mapping.get(c_key) or textures.get(c_key)
-                    if c_name and c_name in rects:
-                        palette_ctm_rects[(p_idx, m)] = rects[c_name]
-                        p_ctm_uvs.append(_map_uv(rects[c_name], [0, 0, 16, 16]))
-                    else:
-                        fallback_c = pal_mapping.get("side") or pal_mapping.get("top") or textures.get("side") or textures.get("top")
-                        if fallback_c and fallback_c in rects:
-                            palette_ctm_rects[(p_idx, m)] = rects[fallback_c]
-                            p_ctm_uvs.append(_map_uv(rects[fallback_c], [0, 0, 16, 16]))
-                        else:
-                            p_ctm_uvs.append(None)
-                palette_ctm_uvs.append(tuple(p_ctm_uvs))
+                if isinstance(pal_dict, dict) and "ctm_faces" in pal_dict:
+                    face_filter = _ctm_face_filter(pal_dict.get("ctm_faces"))
+                else:
+                    face_filter = _ctm_face_filter(entry.get("ctm_faces", properties.get("ctm_faces")))
+                shared_uvs, shared_rects, face_uvs, face_rect_map = build_palette_ctm(pal_mapping, rects, face_filter)
+                for mask, rect in shared_rects.items():
+                    palette_ctm_rects[(p_idx, mask)] = rect
+                for (face, mask), rect in face_rect_map.items():
+                    palette_ctm_face_rects[(p_idx, face, mask)] = rect
+                palette_ctm_uvs.append(shared_uvs)
+                palette_ctm_face_uvs.append(face_uvs)
 
         block = Block(
             str(entry["id"]),
@@ -3255,7 +3913,7 @@ def _load_registry():
             membership,
             properties=base_props,
             base_id=str(entry["id"]),
-            is_variant=False,
+            is_variant=bool(entry.get("variant", False)),
             hardness=hardness,
             tool=tool,
             mining_level=mining_level,
@@ -3270,6 +3928,7 @@ def _load_registry():
             station=station_val,
             recipe_types=recipe_types_val,
             cook_speed=cook_speed_val,
+            slots=slots_int,
             slab=is_slab_type,
             slab_half=("bottom" if is_slab_type else None),
             sound=sound_val,
@@ -3279,9 +3938,13 @@ def _load_registry():
             palette_face_uvs=palette_face_uvs,
             palette_ctm_uvs=palette_ctm_uvs,
             palette_ctm_rects=palette_ctm_rects,
+            palette_ctm_face_uvs=palette_ctm_face_uvs,
+            palette_ctm_face_rects=palette_ctm_face_rects,
             palette_texture_rects=palette_texture_rects,
             translucent=translucent,
+            light_opacity=light_opacity_val,
         )
+        block.fluor_face_uvs = tuple(fluor_face_uvs) if fluor_rect is not None else None
         def _register_block(b_id, b_obj):
             if len(by_index) == 99:
                 by_index.append(None)
@@ -3289,9 +3952,64 @@ def _load_registry():
             by_index.append(b_obj)
             index_of[b_id] = len(by_index) - 1
 
+        anim_names = [str(name) for name in (entry.get("animation") or [])]
+        if anim_names:
+            block.anim_rects = tuple(rects[name] for name in anim_names if name in rects)
         _register_block(block.id, block)
         if creative_tab:
             creative.append(block.id)
+        if block.properties.get("vine"):
+            vine_tex = textures.get("side") or textures.get("vine") or textures.get("all") or entry["id"]
+            vine_uv = _map_uv(rects[vine_tex], [0, 0, 16, 16]) if vine_tex in rects else face_uvs[0]
+            vine_edge = _map_uv(rects[vine_tex], [0, 0, 16, 1]) if vine_tex in rects else vine_uv
+            vine_fluor = _map_uv(fluor_rect, [0, 0, 16, 16]) if fluor_rect is not None else None
+            vine_fluor_edge = _map_uv(fluor_rect, [0, 0, 16, 1]) if fluor_rect is not None else None
+            # The sheet is one pixel thick. Only the broad faces show the plant;
+            # the rims stay a hairline so the side of the texture is not stretched.
+            broad = {1: (0, 1), 2: (0, 1), 4: (4, 5), 8: (4, 5), 16: (2, 3), 32: (2, 3)}
+            for mask in range(1, 64):
+                vine_elements = []
+                for bit, _name, _offset, origin, extent in VINE_BITS:
+                    if not mask & bit:
+                        continue
+                    faces = {index: vine_edge for index in range(6)}
+                    for index in broad[bit]:
+                        faces[index] = vine_uv
+                    vine_el = {"from": list(origin), "to": list(extent), "faces": faces, "cutout": True}
+                    if vine_fluor is not None:
+                        fluor_faces = {index: vine_fluor_edge for index in range(6)}
+                        for index in broad[bit]:
+                            fluor_faces[index] = vine_fluor
+                        vine_el["fluor_faces"] = fluor_faces
+                    vine_elements.append(vine_el)
+                vine_id = f"{block.id}_v{mask}"
+                vine_props = dict(base_props)
+                vine_props["vine"] = True
+                vine_props["vine_mask"] = mask
+                vine_block = Block(
+                    vine_id,
+                    name,
+                    False,
+                    False,
+                    [vine_uv] * 6,
+                    vine_elements,
+                    True,
+                    opacity,
+                    (),
+                    properties=vine_props,
+                    base_id=block.id,
+                    is_variant=True,
+                    hardness=block.hardness,
+                    tool=block.tool,
+                    mining_level=block.mining_level,
+                    loot_table=block.loot_table,
+                    emission=block.emission,
+                    fluid_breakable=block.fluid_breakable,
+                    sound=block.sound,
+                    sounds=block.sounds,
+                )
+                vine_block.fluor_face_uvs = block.fluor_face_uvs
+                _register_block(vine_id, vine_block)
 
         if rotation_type in ("axis", "xyz") or "axis" in properties:
             top_uv = face_uvs[FACE_INDEX["up"]]
@@ -3403,11 +4121,14 @@ def _load_registry():
                         station=block.station,
                         recipe_types=block.recipe_types,
                         cook_speed=block.cook_speed,
+                        slots=block.slots,
                         ctm=is_ctm,
                         palettes=palettes_raw,
                         palette_face_uvs=palette_face_uvs,
                         palette_ctm_uvs=palette_ctm_uvs,
                         palette_ctm_rects=palette_ctm_rects,
+                        palette_ctm_face_uvs=palette_ctm_face_uvs,
+                        palette_ctm_face_rects=palette_ctm_face_rects,
                         palette_texture_rects=palette_texture_rects,
                         translucent=translucent,
                     )
@@ -3465,6 +4186,7 @@ def _load_registry():
                     station=block.station,
                     recipe_types=block.recipe_types,
                     cook_speed=block.cook_speed,
+                    slots=block.slots,
                 )
                 _register_block(variant_id, var_block)
 
@@ -3527,6 +4249,67 @@ def _load_registry():
                 sounds=sounds_val,
             )
             _register_block(upper_id, upper_block)
+
+        is_dripstone_type = is_dripstone(entry["id"]) or "base" in textures
+        if is_dripstone_type:
+            drip_variants = {}
+            for variant_key, tex_key in (
+                ("single", "cross"),
+                ("base", "base"),
+                ("middle", "middle"),
+                ("tip", "tip"),
+            ):
+                t_name = textures.get(tex_key) or textures.get("cross") or entry["id"]
+                if t_name not in rects:
+                    t_name = textures.get("cross") or entry["id"]
+                    if t_name not in rects:
+                        t_name = next(iter(rects))
+                v_resolved = []
+                for element in elements:
+                    u_origin = [float(value) for value in element["from"]]
+                    u_extent = [float(value) for value in element["to"]]
+                    u_faces = {}
+                    for face_name, spec in element["faces"].items():
+                        if face_name not in FACE_INDEX:
+                            continue
+                        spec_uv = spec.get("uv", [0, 0, 16, 16])
+                        uv = _map_uv(rects[t_name], spec_uv)
+                        f_idx = FACE_INDEX[face_name]
+                        u_faces[f_idx] = uv
+                    v_resolved.append({"from": u_origin, "to": u_extent, "faces": u_faces})
+                drip_variants[variant_key] = tuple(v_resolved)
+            block.dripstone_variants = drip_variants
+
+            for variant_key in ("base", "middle", "tip"):
+                var_id = f"{block.id}_{variant_key}"
+                var_props = dict(base_props)
+                var_props["dripstone_part"] = variant_key
+                var_resolved = drip_variants[variant_key]
+                var_block = Block(
+                    var_id,
+                    f"{name} ({variant_key.title()})",
+                    block.solid,
+                    False,
+                    block.face_uvs,
+                    var_resolved,
+                    cutout,
+                    opacity,
+                    (),
+                    properties=var_props,
+                    base_id=block.id,
+                    is_variant=True,
+                    hardness=block.hardness,
+                    tool=block.tool,
+                    mining_level=block.mining_level,
+                    loot_table=block.loot_table,
+                    emission=block.emission,
+                    gravity=block.gravity,
+                    fluid_breakable=block.fluid_breakable,
+                    sound=sound_val,
+                    sounds=sounds_val,
+                )
+                var_block.dripstone_variants = drip_variants
+                _register_block(var_id, var_block)
 
         if is_door_type:
             lower_tex = textures.get("lower", entry["id"])
@@ -3812,6 +4595,8 @@ def _load_registry():
                         palette_face_uvs=palette_face_uvs,
                         palette_ctm_uvs=palette_ctm_uvs,
                         palette_ctm_rects=palette_ctm_rects,
+                        palette_ctm_face_uvs=palette_ctm_face_uvs,
+                        palette_ctm_face_rects=palette_ctm_face_rects,
                         palette_texture_rects=palette_texture_rects,
                         translucent=translucent,
                     )
@@ -4301,6 +5086,8 @@ def _load_registry():
                 palette_face_uvs=palette_face_uvs,
                 palette_ctm_uvs=palette_ctm_uvs,
                 palette_ctm_rects=palette_ctm_rects,
+                        palette_ctm_face_uvs=palette_ctm_face_uvs,
+                        palette_ctm_face_rects=palette_ctm_face_rects,
                 palette_texture_rects=palette_texture_rects,
                 translucent=translucent,
             )
@@ -4337,6 +5124,8 @@ def _load_registry():
                 palette_face_uvs=palette_face_uvs,
                 palette_ctm_uvs=palette_ctm_uvs,
                 palette_ctm_rects=palette_ctm_rects,
+                        palette_ctm_face_uvs=palette_ctm_face_uvs,
+                        palette_ctm_face_rects=palette_ctm_face_rects,
                 palette_texture_rects=palette_texture_rects,
                 translucent=translucent,
             )
@@ -4373,6 +5162,8 @@ def _load_registry():
                 palette_face_uvs=palette_face_uvs,
                 palette_ctm_uvs=palette_ctm_uvs,
                 palette_ctm_rects=palette_ctm_rects,
+                        palette_ctm_face_uvs=palette_ctm_face_uvs,
+                        palette_ctm_face_rects=palette_ctm_face_rects,
                 palette_texture_rects=palette_texture_rects,
                 translucent=translucent,
             )
@@ -4513,6 +5304,8 @@ def _load_registry():
                 palette_face_uvs=vs_base.palette_face_uvs,
                 palette_ctm_uvs=vs_base.palette_ctm_uvs,
                 palette_ctm_rects=vs_base.palette_ctm_rects,
+                palette_ctm_face_uvs=vs_base.palette_ctm_face_uvs,
+                palette_ctm_face_rects=vs_base.palette_ctm_face_rects,
                 palette_texture_rects=vs_base.palette_texture_rects,
                 translucent=vs_base.translucent,
             )
@@ -4694,8 +5487,10 @@ def _load_registry():
             palette_face_uvs=slab_a.palette_face_uvs if same_slab else None,
             palette_ctm_uvs=slab_a.palette_ctm_uvs if same_slab else None,
             palette_ctm_rects=slab_a.palette_ctm_rects if same_slab else None,
+            palette_ctm_face_uvs=slab_a.palette_ctm_face_uvs if same_slab else None,
+            palette_ctm_face_rects=slab_a.palette_ctm_face_rects if same_slab else None,
             palette_texture_rects=slab_a.palette_texture_rects if same_slab else None,
-            translucent=bool(slab_a.translucent and slab_b.translucent),
+            translucent=bool(slab_a.translucent or slab_b.translucent),
         )
         alias = f"double_slab_{slab_a.id}" if same_slab else None
         return _register_dyn(double_id, d_block, alias_id=alias)
@@ -4715,6 +5510,7 @@ def _load_registry():
                 "glass": fb_glass,
                 "cutout": fb.cutout,
                 "translucent": fb.translucent,
+                "source_block": fb.id,
                 "face_uv_specs": {i: [0, 0, 16, 16] for i in offset_faces},
             }
         ]
@@ -4757,6 +5553,8 @@ def _load_registry():
             palette_face_uvs=fb.palette_face_uvs,
             palette_ctm_uvs=fb.palette_ctm_uvs,
             palette_ctm_rects=fb.palette_ctm_rects,
+            palette_ctm_face_uvs=fb.palette_ctm_face_uvs,
+            palette_ctm_face_rects=fb.palette_ctm_face_rects,
             palette_texture_rects=fb.palette_texture_rects,
             translucent=fb.translucent,
         )
@@ -4839,7 +5637,15 @@ def _load_registry():
             station=fb.station,
             recipe_types=fb.recipe_types,
             cook_speed=fb.cook_speed,
-            translucent=bool(fb.translucent and slab_b.translucent),
+            ctm=fb.ctm,
+            palettes=fb.palettes,
+            palette_face_uvs=fb.palette_face_uvs,
+            palette_ctm_uvs=fb.palette_ctm_uvs,
+            palette_ctm_rects=fb.palette_ctm_rects,
+            palette_ctm_face_uvs=fb.palette_ctm_face_uvs,
+            palette_ctm_face_rects=fb.palette_ctm_face_rects,
+            palette_texture_rects=fb.palette_texture_rects,
+            translucent=bool(fb.translucent or slab_b.translucent),
         )
         return _register_dyn(capped_id, cap_block)
 
@@ -4976,8 +5782,10 @@ def _load_registry():
             palette_face_uvs=positive_block.palette_face_uvs if same_material else None,
             palette_ctm_uvs=positive_block.palette_ctm_uvs if same_material else None,
             palette_ctm_rects=positive_block.palette_ctm_rects if same_material else None,
+            palette_ctm_face_uvs=positive_block.palette_ctm_face_uvs if same_material else None,
+            palette_ctm_face_rects=positive_block.palette_ctm_face_rects if same_material else None,
             palette_texture_rects=positive_block.palette_texture_rects if same_material else None,
-            translucent=bool(positive_block.translucent and negative_block.translucent),
+            translucent=bool(positive_block.translucent or negative_block.translucent),
         )
         alias = f"double_vertical_slab_{axis}_{pos_base.id}" if same_material else None
         return _register_dyn(double_id, double_block, alias_id=alias)
@@ -5024,6 +5832,8 @@ def _load_registry():
             palette_face_uvs=base_dvs.palette_face_uvs,
             palette_ctm_uvs=base_dvs.palette_ctm_uvs,
             palette_ctm_rects=base_dvs.palette_ctm_rects,
+            palette_ctm_face_uvs=base_dvs.palette_ctm_face_uvs,
+            palette_ctm_face_rects=base_dvs.palette_ctm_face_rects,
             palette_texture_rects=base_dvs.palette_texture_rects,
             translucent=base_dvs.translucent,
         )
@@ -5101,7 +5911,15 @@ def _load_registry():
             gravity=False,
             fluid_breakable=False,
             tint=off_dvs.tint,
-            translucent=bool(off_dvs.translucent and h_slab.translucent),
+            ctm=off_dvs.ctm,
+            palettes=off_dvs.palettes,
+            palette_face_uvs=off_dvs.palette_face_uvs,
+            palette_ctm_uvs=off_dvs.palette_ctm_uvs,
+            palette_ctm_rects=off_dvs.palette_ctm_rects,
+            palette_ctm_face_uvs=off_dvs.palette_ctm_face_uvs,
+            palette_ctm_face_rects=off_dvs.palette_ctm_face_rects,
+            palette_texture_rects=off_dvs.palette_texture_rects,
+            translucent=bool(off_dvs.translucent or h_slab.translucent),
         )
         alias = f"double_vertical_slab_{axis}_{pos_base.id}_offset_{h_slab.id}" if pos_base.id == neg_base.id else None
         return _register_dyn(capped_double_id, capped_double_block, alias_id=alias)
@@ -5169,6 +5987,8 @@ def _load_registry():
             palette_face_uvs=v_block.palette_face_uvs,
             palette_ctm_uvs=v_block.palette_ctm_uvs,
             palette_ctm_rects=v_block.palette_ctm_rects,
+            palette_ctm_face_uvs=v_block.palette_ctm_face_uvs,
+            palette_ctm_face_rects=v_block.palette_ctm_face_rects,
             palette_texture_rects=v_block.palette_texture_rects,
             translucent=vs.translucent,
         )
@@ -5193,6 +6013,7 @@ def _load_registry():
             bot_el["glass"] = vs_is_glass
             bot_el["cutout"] = bool(vs.cutout)
             bot_el["translucent"] = bool(vs.translucent)
+            bot_el["source_block"] = el.get("source_block") or v_block.id
             if "face_uv_specs" in el:
                 bot_el["face_uv_specs"] = {k: v for k, v in el["face_uv_specs"].items() if k in bot_el["faces"]}
             bot_elements.append(bot_el)
@@ -5249,7 +6070,15 @@ def _load_registry():
             station=vs.station,
             recipe_types=vs.recipe_types,
             cook_speed=vs.cook_speed,
-            translucent=bool(vs.translucent and h_slab.translucent),
+            ctm=off_v.ctm,
+            palettes=off_v.palettes,
+            palette_face_uvs=off_v.palette_face_uvs,
+            palette_ctm_uvs=off_v.palette_ctm_uvs,
+            palette_ctm_rects=off_v.palette_ctm_rects,
+            palette_ctm_face_uvs=off_v.palette_ctm_face_uvs,
+            palette_ctm_face_rects=off_v.palette_ctm_face_rects,
+            palette_texture_rects=off_v.palette_texture_rects,
+            translucent=bool(vs.translucent or h_slab.translucent),
         )
         alias = f"{vs.id}_south_offset_{h_slab.id}" if v_facing == "south" else None
         return _register_dyn(capped_id, capped_block, alias_id=alias)
@@ -5320,7 +6149,79 @@ def _load_registry():
                 return v_slabs_by_id[prefix[:-len(suf)]], f
         return None, None
 
+    fluid_block_ids = {}
+    fluid_dir = ASSETS / "fluids"
+    if fluid_dir.is_dir():
+        for path in fluid_dir.glob("*.json"):
+            try:
+                data = json.loads(path.read_text())
+            except json.JSONDecodeError:
+                continue
+            fluid_block_ids[path.stem] = str(data.get("block", path.stem))
+    other_fluids = sorted((fluid_id for fluid_id in fluid_block_ids if fluid_id != "water"), key=len, reverse=True)
+
+    def _ensure_fluid_logged(name):
+        if "logged" not in name:
+            return None
+        for fluid_id in other_fluids:
+            token = f"_{fluid_id}_logged"
+            found = name.find(token)
+            if found < 0:
+                continue
+            rest = name[found + len(token):]
+            if rest and not (rest[0] == "_" and rest[1:].isdigit()):
+                continue
+            template = blocks.get(name[:found] + "_waterlogged" + rest)
+            if template is None or not (template.properties or {}).get("waterlogged"):
+                return None
+            props = dict(template.properties)
+            props["fluid"] = fluid_id
+            fluid_block = blocks.get(fluid_block_ids.get(fluid_id, fluid_id))
+            light = None
+            if fluid_block is not None:
+                lava_kind = (fluid_block.properties or {}).get("lava")
+                if lava_kind:
+                    props["lava"] = lava_kind
+                else:
+                    props.pop("lava", None)
+                if any(fluid_block.light or ()):
+                    light = fluid_block.light
+            else:
+                props.pop("lava", None)
+            label = fluid_id.replace("_", " ").title()
+            logged = Block(
+                name,
+                template.name.replace("Waterlogged", label),
+                template.solid,
+                template.full_cube,
+                list(template.face_uvs),
+                [dict(element) for element in template.elements],
+                cutout=template.cutout,
+                opacity=template.opacity,
+                properties=props,
+                base_id=template.base_id,
+                is_variant=True,
+                hardness=template.hardness,
+                tool=template.tool,
+                mining_level=template.mining_level,
+                loot_table=template.loot_table,
+                light=light,
+                gravity=template.gravity,
+                fluid_breakable=False,
+                tint=template.tint,
+                waterlogged=True,
+                slab=template.slab,
+                slab_half=template.slab_half,
+                translucent=template.translucent,
+            )
+            return _register_dyn(name, logged)
+        return None
+
     def _resolve_dynamic(name):
+        logged = _ensure_fluid_logged(name)
+        if logged is not None:
+            return logged
+
         if name.startswith("double_slab_"):
             rest = name[len("double_slab_"):]
             if rest in h_slabs_by_id:
@@ -5453,7 +6354,7 @@ def atlas_bytes():
     return image.tobytes(), (image.shape[1], image.shape[0])
 
 
-SOIL_BLOCKS = ("dirt", "grass", "mud", "muddy_grass")
+SOIL_BLOCKS = ("dirt", "grass", "mud", "muddy_grass", "podzol")
 
 
 def is_soil(block):
@@ -5471,17 +6372,22 @@ def can_sustain_plant(ground, plant=None):
     if not ground:
         return False
     ground_id = ground if isinstance(ground, str) else getattr(ground, "id", "")
-    ground_obj = BLOCKS.get(ground_id) if isinstance(ground, str) else ground
-    if ground_obj is None or not ground_obj.solid:
+    if not ground_id or ground_id == AIR:
         return False
-
+    ground_obj = BLOCKS.get(ground_id) if isinstance(ground, str) else ground
     plant_id = plant if isinstance(plant, str) else (getattr(plant, "id", "") if plant else "")
     plant_obj = BLOCKS.get(plant_id) if isinstance(plant, str) else plant
 
+    # A stalk may root in the crop under it, and that crop is not a solid block.
+    if plant_obj is not None and plant_obj.valid_ground is not None and ground_id in plant_obj.valid_ground:
+        return True
+    if ground_obj is None or not ground_obj.solid:
+        return False
+
     if plant_obj is not None and plant_obj.valid_ground is not None:
-        if ground_id in plant_obj.valid_ground:
-            return True
         if "soil" in plant_obj.valid_ground and is_soil(ground_obj):
+            return True
+        if "terracotta" in plant_obj.valid_ground and "terracotta" in ground_id:
             return True
         return False
 
@@ -5672,6 +6578,21 @@ def can_place_block(world, x, y, z, block_id, hit=None):
         # Cannot place on top of or against non-solid blocks (e.g. flowers, tall grass)
         if hit_obj is not None and not hit_obj.solid:
             return False
+
+    if is_vine(b_obj):
+        info = vine_info(b_obj)
+        if info is None or info["mask"] == 0:
+            return False
+        cur = world.get_block(x, y, z)
+        if cur not in ("", AIR, None):
+            cur_info = vine_info(cur)
+            if cur_info is None or cur_info["base_id"] != info["base_id"]:
+                return False
+        return all(
+            _vine_bit_supported(world, x, y, z, flag)
+            for flag, _name, _offset, _origin, _extent in VINE_BITS
+            if info["mask"] & flag
+        )
 
     # Check torch support requirements
     if is_torch(b_obj):

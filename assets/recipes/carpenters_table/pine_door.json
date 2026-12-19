@@ -1,0 +1,16 @@
+{
+  "id": "pine_door",
+  "type": "carpenters_table",
+  "pattern": [
+    "##",
+    "##",
+    "##"
+  ],
+  "key": {
+    "#": "pine_planks"
+  },
+  "result": {
+    "item": "pine_door",
+    "count": 3
+  }
+}

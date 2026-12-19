@@ -1,9 +1,7 @@
 {
   "id": "yellow_stained_glass_slab",
   "lang": "block.yellow_stained_glass_slab",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "yellow_stained_glass_slab",
   "max_stack": 64,

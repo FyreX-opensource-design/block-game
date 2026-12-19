@@ -1,9 +1,7 @@
 {
   "id": "ultramarine_wool",
   "lang": "block.ultramarine_wool",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "ultramarine_wool",
   "max_stack": 64,

@@ -1,0 +1,9 @@
+{
+  "id": "stonecutter_cut_sapphire_sapphire_bricks",
+  "type": "stonecutter",
+  "ingredient": "cut_sapphire",
+  "result": {
+    "item": "sapphire_bricks",
+    "count": 1
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "id": "berries",
+  "lang": "item.berries",
+  "tab": "food",
+  "model": "flat",
+  "texture": "berries",
+  "max_stack": 64,
+  "left": "none",
+  "right": "eat",
+  "food": 1
+}

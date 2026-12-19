@@ -1,0 +1,18 @@
+{
+  "id": "oven",
+  "type": "crafting_shaped",
+  "pattern": [
+    "BBB",
+    "BFB",
+    "TTT"
+  ],
+  "key": {
+    "B": "bricks",
+    "F": "furnace",
+    "T": "terracotta"
+  },
+  "result": {
+    "item": "oven",
+    "count": 1
+  }
+}

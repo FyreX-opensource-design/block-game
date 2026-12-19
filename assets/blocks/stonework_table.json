@@ -1,19 +1,20 @@
 {
-    "id": "stonework_table",
-    "lang": "block.stonework_table",
-    "station": "crafting_table",
-    "recipe_types": [
-        "stonework_table"
-    ],
-    "tab": "building",
-    "model": "cube",
-    "hardness": 1.5,
-    "tool": "pickaxe",
-    "mining_level": 1,
-    "loot_table": "blocks/stonework_table",
-    "textures": {
-        "top": "stone_bricks",
-        "side": "cobble",
-        "bottom": "cobble"
-    }
+  "id": "stonework_table",
+  "lang": "block.stonework_table",
+  "station": "crafting_table",
+  "recipe_types": [
+    "stonework_table"
+  ],
+  "tab": "machines",
+  "model": "cube",
+  "hardness": 1.5,
+  "tool": "pickaxe",
+  "mining_level": 1,
+  "sound": "stone",
+  "loot_table": "blocks/stonework_table",
+  "textures": {
+    "top": "stonework_table_top",
+    "side": "stonework_table_side",
+    "bottom": "cobble"
+  }
 }

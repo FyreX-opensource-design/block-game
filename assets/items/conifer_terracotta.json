@@ -1,9 +1,7 @@
 {
   "id": "conifer_terracotta",
   "lang": "block.conifer_terracotta",
-  "tab": [
-    "building"
-  ],
+  "tab": "colorful",
   "model": "block",
   "block": "conifer_terracotta",
   "max_stack": 64,

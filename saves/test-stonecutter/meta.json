@@ -1,0 +1,14 @@
+{
+  "name": "test_stonecutter",
+  "seed": 42,
+  "created": 1795492723.89736,
+  "last_played": 1795492723.89736,
+  "player": null,
+  "gamemode": "creative",
+  "day_time": 21078.40000177711,
+  "spawn": [
+    0.5,
+    76.0,
+    0.5
+  ]
+}

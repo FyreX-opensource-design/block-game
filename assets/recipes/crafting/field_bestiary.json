@@ -1,0 +1,11 @@
+{
+  "id": "field_bestiary",
+  "type": "crafting_shapeless",
+  "ingredients": [
+    "bone"
+  ],
+  "result": {
+    "item": "field_bestiary",
+    "count": 1
+  }
+}

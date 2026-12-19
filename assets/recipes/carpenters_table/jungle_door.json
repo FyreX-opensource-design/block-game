@@ -1,0 +1,16 @@
+{
+  "id": "jungle_door",
+  "type": "carpenters_table",
+  "pattern": [
+    "##",
+    "##",
+    "##"
+  ],
+  "key": {
+    "#": "jungle_planks"
+  },
+  "result": {
+    "item": "jungle_door",
+    "count": 3
+  }
+}

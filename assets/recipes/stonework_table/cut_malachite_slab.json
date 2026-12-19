@@ -1,0 +1,14 @@
+{
+  "id": "cut_malachite_slab",
+  "type": "stonework_table",
+  "pattern": [
+    "###"
+  ],
+  "key": {
+    "#": "cut_malachite"
+  },
+  "result": {
+    "item": "cut_malachite_slab",
+    "count": 6
+  }
+}
