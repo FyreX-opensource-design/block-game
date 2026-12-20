@@ -1,0 +1,11 @@
+{
+  "id": "silver_birch_planks",
+  "type": "crafting_shapeless",
+  "ingredients": [
+    "silver_birch_log"
+  ],
+  "result": {
+    "item": "silver_birch_planks",
+    "count": 4
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "id": "platinum_spruce_trapdoor",
+  "lang": "block.platinum_spruce_trapdoor",
+  "tab": [
+    "building"
+  ],
+  "model": "block",
+  "block": "platinum_spruce_trapdoor",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

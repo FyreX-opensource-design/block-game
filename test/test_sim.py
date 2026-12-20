@@ -185,6 +185,39 @@ class PlayerTests(unittest.TestCase):
         self.assertGreater(player.pos[1], feet + 0.8)
         self.assertFalse(player.collides_at(*player.pos))
 
+    def test_sneak_keeps_the_player_on_a_block_edge(self):
+        world = World(seed=7, dimension="skylands", load_entities=False)
+        for cx in range(-1, 2):
+            for cz in range(-1, 2):
+                for cy in range(6, 9):
+                    world.load_chunk(cx, cy, cz)
+        for x in range(0, 2):
+            for z in range(0, 2):
+                world.set_block(x, 120, z, STONE)
+                for y in range(121, 126):
+                    world.set_block(x, y, z, AIR)
+        player = Player(world)
+        player.pos = [1.0, 121.0, 1.0]
+        player.on_ground = True
+        player.yaw = 0.0
+        player.input.forward = True
+        player.input.sneak = True
+        for _ in range(90):
+            player.update(1 / 60)
+        self.assertTrue(player.on_ground)
+        self.assertGreater(player.pos[1], 120.5)
+        self.assertGreater(player.pos[2], -0.35)
+        self.assertLess(player.pos[2], 2.0)
+
+        walker = Player(world)
+        walker.pos = [1.0, 121.0, 1.0]
+        walker.on_ground = True
+        walker.yaw = 0.0
+        walker.input.forward = True
+        for _ in range(90):
+            walker.update(1 / 60)
+        self.assertLess(walker.pos[1], 120.0)
+
 
 if __name__ == "__main__":
     unittest.main()

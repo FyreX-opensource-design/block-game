@@ -1,0 +1,11 @@
+{
+  "id": "platinum_spruce_planks",
+  "lang": "block.platinum_spruce_planks",
+  "tab": "building",
+  "model": "block",
+  "block": "platinum_spruce_planks",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

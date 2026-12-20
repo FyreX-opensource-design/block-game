@@ -1,0 +1,14 @@
+{
+  "id": "silver_birch_wood",
+  "lang": "block.silver_birch_wood",
+  "tab": [
+    "building",
+    "natural"
+  ],
+  "model": "block",
+  "block": "silver_birch_wood",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

@@ -26,8 +26,8 @@ The furnace smelts copper, tin, bronze mix, iron, and the gem ores. It does not 
 
 ## Blast furnace and oven
 
-A blast furnace wraps a furnace in iron, with stone along the bottom. It only runs blasting recipes and cooks about twice as fast. Use it for iron, diamond, and the other heavy ores.
+A blast furnace wraps a furnace in iron, with stone along the bottom. It only runs blasting recipes and cooks about twice as fast. Use it for iron, diamond, and the other heavy ores. Arcanium from the skylands smelts only here. A blast furnace also burns amberite, which a regular furnace will not take.
 
 An oven wraps a furnace in bricks, with terracotta along the bottom. It only cooks. Raw beef, pork, and mutton become cooked cuts. Wheat flour and rice flour bake into bread.
 
-Fuel is the same family of burns: planks, charcoal, coal. Right-click the block to open input, fuel, and output.
+Furnace fuel is planks, charcoal, coal, and the other furnace-set burns. Amberite is its own fuel set. Right-click the block to open input, fuel, and output.

@@ -1,0 +1,16 @@
+{
+  "id": "platinum_spruce_planks",
+  "lang": "block.platinum_spruce_planks",
+  "tab": "building",
+  "model": "cube",
+  "hardness": 2.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "loot_table": "blocks/platinum_spruce_planks",
+  "sound": "wood",
+  "textures": {
+    "top": "platinum_spruce_planks",
+    "side": "platinum_spruce_planks",
+    "bottom": "platinum_spruce_planks"
+  }
+}

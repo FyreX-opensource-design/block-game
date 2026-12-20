@@ -1,0 +1,14 @@
+{
+  "id": "skyroot_wood",
+  "lang": "block.skyroot_wood",
+  "tab": [
+    "building",
+    "natural"
+  ],
+  "model": "block",
+  "block": "skyroot_wood",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

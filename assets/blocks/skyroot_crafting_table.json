@@ -1,0 +1,21 @@
+{
+  "id": "skyroot_crafting_table",
+  "lang": "block.skyroot_crafting_table",
+  "station": "crafting_table",
+  "tab": "machines",
+  "model": "cube",
+  "hardness": 2.5,
+  "tool": "axe",
+  "mining_level": 0,
+  "sound": "wood",
+  "catalysts": 2,
+  "loot_table": "blocks/skyroot_crafting_table",
+  "textures": {
+    "up": "skyroot_crafting_table_top",
+    "north": "skyroot_crafting_table_north_south",
+    "east": "skyroot_crafting_table_east_west",
+    "south": "skyroot_crafting_table_north_south",
+    "west": "skyroot_crafting_table_east_west",
+    "down": "skyroot_log_top"
+  }
+}

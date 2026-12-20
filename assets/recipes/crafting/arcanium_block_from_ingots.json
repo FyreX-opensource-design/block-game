@@ -1,0 +1,16 @@
+{
+  "id": "arcanium_block_from_ingots",
+  "type": "crafting_shaped",
+  "pattern": [
+    "###",
+    "###",
+    "###"
+  ],
+  "key": {
+    "#": "arcanium_ingot"
+  },
+  "result": {
+    "item": "arcanium_block",
+    "count": 1
+  }
+}

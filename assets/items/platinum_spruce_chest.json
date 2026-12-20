@@ -1,0 +1,11 @@
+{
+  "id": "platinum_spruce_chest",
+  "lang": "block.platinum_spruce_chest",
+  "tab": "machines",
+  "model": "block",
+  "block": "platinum_spruce_chest",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

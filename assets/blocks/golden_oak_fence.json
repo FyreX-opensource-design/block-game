@@ -1,0 +1,23 @@
+{
+  "id": "golden_oak_fence",
+  "lang": "block.golden_oak_fence",
+  "tab": [
+    "building"
+  ],
+  "model": "fence_post",
+  "type": "fence",
+  "solid": true,
+  "hardness": 2.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "sound": "wood",
+  "loot_table": "blocks/golden_oak_fence",
+  "properties": {
+    "fence": true
+  },
+  "textures": {
+    "top": "golden_oak_planks",
+    "side": "golden_oak_planks",
+    "texture": "golden_oak_planks"
+  }
+}

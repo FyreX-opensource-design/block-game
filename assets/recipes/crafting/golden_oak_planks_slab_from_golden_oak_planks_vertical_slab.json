@@ -1,0 +1,11 @@
+{
+  "id": "golden_oak_planks_slab_from_golden_oak_planks_vertical_slab",
+  "type": "crafting_shapeless",
+  "ingredients": [
+    "golden_oak_planks_vertical_slab"
+  ],
+  "result": {
+    "item": "golden_oak_planks_slab",
+    "count": 1
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "id": "palladium_ore",
+  "lang": "block.palladium_ore",
+  "tab": [
+    "natural"
+  ],
+  "model": "cube",
+  "hardness": 4.4,
+  "tool": "pickaxe",
+  "mining_level": 7,
+  "loot_table": "blocks/palladium_ore",
+  "sound": "stone",
+  "textures": {
+    "top": "palladium_ore/palladium_ore_var_1",
+    "side": "palladium_ore/palladium_ore_var_1",
+    "bottom": "palladium_ore/palladium_ore_var_1"
+  },
+  "palettes": [
+    {
+      "top": "palladium_ore/palladium_ore_var_1",
+      "side": "palladium_ore/palladium_ore_var_1",
+      "bottom": "palladium_ore/palladium_ore_var_1"
+    },
+    {
+      "top": "palladium_ore/palladium_ore_var_2",
+      "side": "palladium_ore/palladium_ore_var_2",
+      "bottom": "palladium_ore/palladium_ore_var_2"
+    },
+    {
+      "top": "palladium_ore/palladium_ore_var_3",
+      "side": "palladium_ore/palladium_ore_var_3",
+      "bottom": "palladium_ore/palladium_ore_var_3"
+    },
+    {
+      "top": "palladium_ore/palladium_ore_var_4",
+      "side": "palladium_ore/palladium_ore_var_4",
+      "bottom": "palladium_ore/palladium_ore_var_4"
+    },
+    {
+      "top": "palladium_ore/palladium_ore_var_5",
+      "side": "palladium_ore/palladium_ore_var_5",
+      "bottom": "palladium_ore/palladium_ore_var_5"
+    }
+  ]
+}

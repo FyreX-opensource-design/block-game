@@ -1,0 +1,16 @@
+{
+  "id": "palladium_acacia_fence",
+  "type": "carpenters_table",
+  "pattern": [
+    "#S#",
+    "#S#"
+  ],
+  "key": {
+    "#": "palladium_acacia_planks",
+    "S": "#sticks"
+  },
+  "result": {
+    "item": "palladium_acacia_fence",
+    "count": 3
+  }
+}

@@ -571,7 +571,36 @@ return {
 
 ---
 
-## 9. Loot Tables (`assets/loot/`)
+## 9. Structures (`assets/structures/`)
+
+Structures stamp a fixed set of blocks into the world during chunk generation. Files can be JSON or Lua.
+
+### Fields
+- `id` (string, required): Structure identifier.
+- `chance` (float): Chance per chunk column, from 0 to 1.
+- `biome_chance` (object, optional): Per-biome overrides for `chance`.
+- `dimensions` (list): Dimensions that can generate this structure. Default `["overworld"]`.
+- `biomes` (list, optional): If set, only these biomes can receive the structure.
+- `flatten` (bool): Level the footprint to the lowest sampled surface. Default `true`.
+- `blocks` (list): Relative blocks as `{"pos": [x, y, z], "block": "id"}`. `y = 0` sits on the surface.
+- `chests` (list, optional): Loot chests as `{"pos": [x, y, z], "block": "oak_chest", "loot": "chests/table"}`. The chest block is stamped with the structure, then filled from `assets/loot/` when the chunk is remembered. Emptied chests stay empty.
+
+### Example (`ruined_skylands_portal.json`)
+```json
+{
+  "id": "ruined_skylands_portal",
+  "chance": 0.0028,
+  "biome_chance": { "lichen_atoll": 0.018 },
+  "dimensions": ["overworld"],
+  "blocks": [
+    { "pos": [0, 1, 0], "block": "skylands_portal_frame" }
+  ]
+}
+```
+
+---
+
+## 10. Loot Tables (`assets/loot/`)
 
 Defines item drops when blocks are broken or entities are killed.
 
@@ -597,7 +626,7 @@ Defines item drops when blocks are broken or entities are killed.
 
 ---
 
-## 10. Fuels (`assets/fuels/`)
+## 11. Fuels (`assets/fuels/`)
 
 Defines burn durations for furnace smelting.
 
@@ -609,11 +638,13 @@ Defines burn durations for furnace smelting.
 }
 ```
 
+`fuel_set` defaults to `"furnace"`. A furnace, kiln, and oven burn that set. Amberite uses `"amberite"`. A blast furnace lists both sets in `fuel_sets`.
+
 ---
 
-## 11. Ores (`assets/ores/`)
+## 12. Ores (`assets/ores/`)
 
-Defines subterranean ore vein placement.
+Defines subterranean ore vein placement. Overworld ores live in `assets/ores/`. Skylands ores live in `assets/ores/skylands/` and target holy stone.
 
 ### Example (`iron.json`)
 ```json
@@ -630,7 +661,7 @@ Defines subterranean ore vein placement.
 
 ---
 
-## 12. Damage Types (`assets/damage/`)
+## 13. Damage Types (`assets/damage/`)
 
 Defines environmental damage applied to survival players. Each `.json` or `.lua`
 file describes one damage type. Health is a 20 HP pool and creative-mode players
@@ -678,7 +709,7 @@ at their personal spawn point (`/spawnpoint`), then the world spawn.
 
 ---
 
-## 13. Pit Kilns
+## 14. Pit Kilns
 
 A pit kiln is a dug hole, not a placed station. The hole is one air block with a
 solid floor, soil blocks on all four sides, and air above. The soil tag is

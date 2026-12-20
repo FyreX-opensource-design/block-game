@@ -1,0 +1,16 @@
+{
+  "id": "golden_oak_chest",
+  "type": "crafting_shaped",
+  "pattern": [
+    "PPP",
+    "P P",
+    "PPP"
+  ],
+  "key": {
+    "P": "golden_oak_planks"
+  },
+  "result": {
+    "item": "golden_oak_chest",
+    "count": 1
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "id": "platinum_pickaxe",
+  "lang": "item.platinum_pickaxe",
+  "tab": "tools",
+  "model": "flat",
+  "texture": "platinum_pickaxe",
+  "tool": "pickaxe",
+  "max_stack": 1,
+  "left": "mine",
+  "right": "none",
+  "durability": 720,
+  "mining_level": 6,
+  "mining_speed": 11.0,
+  "attack": 6.5,
+  "attack_speed": 0.9,
+  "reach": 6.0,
+  "attack_reach": 3.5,
+  "food": 0,
+  "repair": "platinum_ingot"
+}

@@ -1,0 +1,17 @@
+{
+  "id": "zekalium_pickaxe",
+  "type": "crafting_shaped",
+  "pattern": [
+    "###",
+    " X ",
+    " X "
+  ],
+  "key": {
+    "#": "zekalium_ingot",
+    "X": "#sticks"
+  },
+  "result": {
+    "item": "zekalium_pickaxe",
+    "count": 1
+  }
+}

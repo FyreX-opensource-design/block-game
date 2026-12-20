@@ -1,0 +1,22 @@
+{
+  "id": "skyroot_chest",
+  "lang": "block.skyroot_chest",
+  "station": "chest",
+  "slots": 15,
+  "tab": "machines",
+  "model": "orientable",
+  "hardness": 2.5,
+  "tool": "axe",
+  "mining_level": 0,
+  "sound": "wood",
+  "loot_table": "blocks/skyroot_chest",
+  "properties": {
+    "rotation": "horizontal"
+  },
+  "textures": {
+    "top": "skyroot_chest_top",
+    "bottom": "skyroot_chest_top",
+    "side": "skyroot_chest_side",
+    "front": "skyroot_chest_front"
+  }
+}

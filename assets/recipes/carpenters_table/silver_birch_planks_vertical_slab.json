@@ -1,0 +1,16 @@
+{
+  "id": "silver_birch_planks_vertical_slab",
+  "type": "carpenters_table",
+  "pattern": [
+    "#",
+    "#",
+    "#"
+  ],
+  "key": {
+    "#": "silver_birch_planks_slab"
+  },
+  "result": {
+    "item": "silver_birch_planks_vertical_slab",
+    "count": 3
+  }
+}

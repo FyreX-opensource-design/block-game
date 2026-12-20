@@ -1,0 +1,13 @@
+{
+  "id": "arcanium",
+  "block": "arcanium_ore",
+  "target": "holystone",
+  "min_y": 72,
+  "max_y": 160,
+  "scale": 0.14,
+  "threshold": 0.72,
+  "octaves": 2,
+  "seed_offset": 933,
+  "max_vein_size": 6,
+  "enabled": true
+}

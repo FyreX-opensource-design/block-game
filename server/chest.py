@@ -147,7 +147,7 @@ class ChestSystem:
             self.world.spawn_item(item_id, count=count, pos=(pos[0] + 0.5, pos[1] + 0.4, pos[2] + 0.5), damage=dmg)
 
     def export(self):
-        return [c.to_dict() for c in self.chests.values() if not c.is_empty()]
+        return [c.to_dict() for c in self.chests.values()]
 
     def import_data(self, data):
         self.chests = {}

@@ -1,0 +1,10 @@
+{
+  "id": "bronze_ore",
+  "lang": "block.bronze_ore",
+  "model": "block",
+  "block": "bronze_ore",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

@@ -1,0 +1,17 @@
+{
+  "id": "arcanium_axe",
+  "type": "crafting_shaped",
+  "pattern": [
+    "##",
+    "#X",
+    " X"
+  ],
+  "key": {
+    "#": "arcanium_ingot",
+    "X": "#sticks"
+  },
+  "result": {
+    "item": "arcanium_axe",
+    "count": 1
+  }
+}

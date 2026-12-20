@@ -1,0 +1,11 @@
+{
+  "id": "silver_ingot_from_smelting_raw_silver",
+  "type": "smelting",
+  "ingredient": "raw_silver",
+  "result": {
+    "item": "silver_ingot",
+    "count": 1
+  },
+  "cookingtime": 10.0,
+  "experience": 0.7
+}

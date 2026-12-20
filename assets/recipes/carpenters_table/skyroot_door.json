@@ -1,0 +1,16 @@
+{
+  "id": "skyroot_door",
+  "type": "carpenters_table",
+  "pattern": [
+    "##",
+    "##",
+    "##"
+  ],
+  "key": {
+    "#": "skyroot_planks"
+  },
+  "result": {
+    "item": "skyroot_door",
+    "count": 3
+  }
+}

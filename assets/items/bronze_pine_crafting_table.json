@@ -1,0 +1,11 @@
+{
+  "id": "bronze_pine_crafting_table",
+  "lang": "block.bronze_pine_crafting_table",
+  "tab": "machines",
+  "model": "block",
+  "block": "bronze_pine_crafting_table",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

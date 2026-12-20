@@ -1,0 +1,13 @@
+{
+  "id": "palladium_ore",
+  "lang": "block.palladium_ore",
+  "tab": [
+    "natural"
+  ],
+  "model": "block",
+  "block": "palladium_ore",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

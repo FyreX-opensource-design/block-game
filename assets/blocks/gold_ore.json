@@ -1,0 +1,45 @@
+{
+  "id": "gold_ore",
+  "lang": "block.gold_ore",
+  "tab": [
+    "natural"
+  ],
+  "model": "cube",
+  "hardness": 3.8,
+  "tool": "pickaxe",
+  "mining_level": 4,
+  "loot_table": "blocks/gold_ore",
+  "sound": "stone",
+  "textures": {
+    "top": "gold_ore/gold_ore_var_1",
+    "side": "gold_ore/gold_ore_var_1",
+    "bottom": "gold_ore/gold_ore_var_1"
+  },
+  "palettes": [
+    {
+      "top": "gold_ore/gold_ore_var_1",
+      "side": "gold_ore/gold_ore_var_1",
+      "bottom": "gold_ore/gold_ore_var_1"
+    },
+    {
+      "top": "gold_ore/gold_ore_var_2",
+      "side": "gold_ore/gold_ore_var_2",
+      "bottom": "gold_ore/gold_ore_var_2"
+    },
+    {
+      "top": "gold_ore/gold_ore_var_3",
+      "side": "gold_ore/gold_ore_var_3",
+      "bottom": "gold_ore/gold_ore_var_3"
+    },
+    {
+      "top": "gold_ore/gold_ore_var_4",
+      "side": "gold_ore/gold_ore_var_4",
+      "bottom": "gold_ore/gold_ore_var_4"
+    },
+    {
+      "top": "gold_ore/gold_ore_var_5",
+      "side": "gold_ore/gold_ore_var_5",
+      "bottom": "gold_ore/gold_ore_var_5"
+    }
+  ]
+}

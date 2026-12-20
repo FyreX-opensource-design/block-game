@@ -1,0 +1,11 @@
+{
+  "id": "platinum_spruce_leaves",
+  "lang": "block.platinum_spruce_leaves",
+  "tab": "natural",
+  "model": "block",
+  "block": "platinum_spruce_leaves",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

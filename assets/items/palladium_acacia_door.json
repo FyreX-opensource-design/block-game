@@ -1,0 +1,12 @@
+{
+  "id": "palladium_acacia_door",
+  "lang": "item.palladium_acacia_door",
+  "tab": "building",
+  "model": "flat",
+  "block": "palladium_acacia_door",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0,
+  "texture": "palladium_acacia_door"
+}

@@ -1,0 +1,14 @@
+{
+  "id": "platinum_spruce_log",
+  "lang": "block.platinum_spruce_log",
+  "tab": [
+    "building",
+    "natural"
+  ],
+  "model": "block",
+  "block": "platinum_spruce_log",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

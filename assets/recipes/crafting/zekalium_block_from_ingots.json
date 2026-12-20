@@ -1,0 +1,16 @@
+{
+  "id": "zekalium_block_from_ingots",
+  "type": "crafting_shaped",
+  "pattern": [
+    "###",
+    "###",
+    "###"
+  ],
+  "key": {
+    "#": "zekalium_ingot"
+  },
+  "result": {
+    "item": "zekalium_block",
+    "count": 1
+  }
+}

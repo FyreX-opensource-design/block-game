@@ -1,0 +1,11 @@
+{
+  "id": "skylands_portal",
+  "lang": "block.skylands_portal",
+  "tab": "machines",
+  "model": "block",
+  "block": "skylands_portal",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

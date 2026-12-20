@@ -13,6 +13,18 @@
     "redwood_log",
     "redwood_wood",
     "jungle_log",
-    "jungle_wood"
+    "jungle_wood",
+    "skyroot_log",
+    "skyroot_wood",
+    "golden_oak_log",
+    "golden_oak_wood",
+    "silver_birch_log",
+    "silver_birch_wood",
+    "bronze_pine_log",
+    "bronze_pine_wood",
+    "platinum_spruce_log",
+    "platinum_spruce_wood",
+    "palladium_acacia_log",
+    "palladium_acacia_wood"
   ]
 }

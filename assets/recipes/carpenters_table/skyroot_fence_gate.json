@@ -1,0 +1,16 @@
+{
+  "id": "skyroot_fence_gate",
+  "type": "carpenters_table",
+  "pattern": [
+    "S#S",
+    "S#S"
+  ],
+  "key": {
+    "#": "skyroot_planks",
+    "S": "#sticks"
+  },
+  "result": {
+    "item": "skyroot_fence_gate",
+    "count": 1
+  }
+}

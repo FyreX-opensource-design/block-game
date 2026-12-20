@@ -1,0 +1,13 @@
+{
+  "id": "palladium_acacia_trapdoor",
+  "lang": "block.palladium_acacia_trapdoor",
+  "tab": [
+    "building"
+  ],
+  "model": "block",
+  "block": "palladium_acacia_trapdoor",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

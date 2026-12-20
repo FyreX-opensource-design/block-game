@@ -1259,3 +1259,373 @@ def give_birth(parent, mate):
     return babies
 
 
+def _sync_bound_player(world, player):
+    server = getattr(world, "server", None) if world is not None else None
+    if server is None or player is None:
+        return
+    target_uuid = getattr(player, "uuid", None)
+    target_client = server.clients.get(target_uuid)
+    if target_client is None:
+        return
+    target_client.pos = list(player.pos)
+    target_client.vel = list(getattr(player, "vel", [0.0, 0.0, 0.0]))
+    target_client.send({"type": "teleport", "pos": list(player.pos), "vel": list(target_client.vel)})
+    server._send_player_health(target_client, player)
+
+
+def near_island_edge(world, x, z, margin=3):
+    if world is None or str(getattr(world, "dimension", "overworld")) != "skylands":
+        return False
+    from server.skylands import island_top
+
+    seed = getattr(world, "seed", 0)
+    ix = int(math.floor(x))
+    iz = int(math.floor(z))
+    if island_top(ix, iz, seed) <= 0:
+        return True
+    reach = int(margin)
+    for dx in range(-reach, reach + 1):
+        for dz in range(-reach, reach + 1):
+            if dx * dx + dz * dz > reach * reach:
+                continue
+            if island_top(ix + dx, iz + dz, seed) <= 0:
+                return True
+    return False
+
+
+def _nearby_log(world, pos, radius=10):
+    if world is None:
+        return None
+    bx = int(math.floor(pos[0]))
+    by = int(math.floor(pos[1]))
+    bz = int(math.floor(pos[2]))
+    best = None
+    best_d = radius * radius + 1
+    for dx in range(-radius, radius + 1):
+        for dz in range(-radius, radius + 1):
+            for dy in range(-1, 8):
+                block = world.get_block(bx + dx, by + dy, bz + dz)
+                if not isinstance(block, str) or not block.endswith("_log"):
+                    continue
+                dist = dx * dx + dz * dz
+                if dist < best_d:
+                    best_d = dist
+                    best = (bx + dx + 0.5, float(by + dy), bz + dz + 0.5)
+    return best
+
+
+def _ground_under(world, x, z, near_y):
+    if world is None:
+        return float(near_y)
+    ix = int(math.floor(x))
+    iz = int(math.floor(z))
+    start = int(math.floor(near_y)) + 2
+    for y in range(start, max(1, start - 24), -1):
+        block = world.get_block(ix, y, iz)
+        if not block or block == "air":
+            continue
+        from server.blocks import BLOCKS
+
+        info = BLOCKS.get(block)
+        if info is not None and getattr(info, "solid", False):
+            return float(y + 1)
+    return float(near_y)
+
+
+class OrbShootGoal(ZombieAttackGoal):
+    """Cloud spirits keep their distance and fire holy orbs that knock the player back."""
+
+    def __init__(self, mob, target_range=18.0, preferred=10.0, orb_id="holy_orb", damage=3.0, knockback=9.5, speed=13.0):
+        super().__init__(mob, target_range=target_range, reach=preferred, damage=damage, cooldown=1.8)
+        self.preferred = float(preferred)
+        self.orb_id = orb_id
+        self.knockback = float(knockback)
+        self.speed = float(speed)
+        self.reload = 0.0
+
+    def tick(self, dt: float):
+        if self.reload > 0.0:
+            self.reload = max(0.0, self.reload - dt)
+        if self.target is None or not getattr(self.target, "alive", True) or getattr(self.target, "dead", False):
+            self.target = self._find_closest_player()
+            if self.target is None:
+                self.mob.desired_speed = 0.0
+                return
+
+        mx, my, mz = self.mob.pos
+        px, py, pz = self.target.pos
+        eye = float(getattr(self.target, "eye", 1.62) or 1.62)
+        aim_y = py + eye * 0.7
+        origin_y = my + float(getattr(self.mob, "eye", 0.85) or 0.85)
+        dx = px - mx
+        dy = aim_y - origin_y
+        dz = pz - mz
+        dist_xz = math.hypot(dx, dz)
+        if dist_xz > 0.05:
+            self.mob.target_yaw = math.atan2(-dx, -dz)
+        self.mob.pitch = max(-1.2, min(1.2, math.atan2(dy, max(dist_xz, 0.05))))
+        self.mob.target_pitch = self.mob.pitch
+        self.mob.fly_target_y = max(my, py + 1.2)
+
+        blocked = False
+        world = getattr(self.mob, "world", None)
+        if world is not None and dist_xz > 1.0 and hasattr(world, "raycast"):
+            hit = world.raycast(mx, origin_y, mz, dx, dy, dz, dist_xz, solid_only=True)
+            if hit is not None and float(hit.get("dist", dist_xz)) < dist_xz - 0.4:
+                blocked = True
+
+        if dist_xz > self.preferred or blocked:
+            self.mob.desired_speed = getattr(self.mob, "run_speed", 2.6)
+            return
+
+        self.mob.desired_speed = 0.0
+        if self.reload > 0.0 or world is None:
+            return
+        length = math.sqrt(dx * dx + dy * dy + dz * dz) or 1.0
+        direction = (dx / length, dy / length, dz / length)
+        origin = [mx + direction[0] * 0.6, origin_y, mz + direction[2] * 0.6]
+        vel = [direction[0] * self.speed, direction[1] * self.speed, direction[2] * self.speed]
+        world.spawn_arrow(
+            self.orb_id,
+            pos=origin,
+            vel=vel,
+            damage=self.damage,
+            power=1.0,
+            gravity=0.0,
+            owner=str(getattr(self.mob, "uuid", "") or ""),
+            recoverable=False,
+            knockback=self.knockback,
+        )
+        self.reload = random.uniform(1.4, 2.2)
+
+
+class CatchGoal(Goal):
+    """Arcane arachnids catch well-fed players, wrap them in silk, feed in a tree, then release them."""
+
+    HUNT_HUNGER = 12.0
+    RELEASE_HUNGER = 6.0
+    EDGE_MARGIN = 3
+
+    def __init__(self, mob, target_range=16.0, reach=1.8, damage=2.0):
+        super().__init__(mob)
+        self.target_range = float(target_range)
+        self.reach = float(reach)
+        self.damage = float(damage)
+        self.target = None
+        self.phase = "chase"
+        self.tree = None
+        self.repath_timer = 0.0
+        self.feed_timer = 0.0
+
+    def _get_target_candidates(self):
+        world = getattr(self.mob, "world", None)
+        if world is None:
+            return []
+        players = []
+        if hasattr(world, "players") and world.players:
+            players.extend(world.players.values())
+        single = getattr(world, "_singleplayer_player", None)
+        if single is not None and single not in players:
+            players.append(single)
+        return players
+
+    def _huntable(self, player):
+        if player is None:
+            return False
+        if not getattr(player, "alive", True) or getattr(player, "dead", False):
+            return False
+        if not getattr(player, "survival", True):
+            return False
+        if getattr(player, "carried_by", None) not in (None, self.mob):
+            return False
+        if float(getattr(player, "hunger", 20.0) or 0.0) < self.HUNT_HUNGER:
+            return False
+        world = getattr(self.mob, "world", None)
+        if near_island_edge(world, player.pos[0], player.pos[2], self.EDGE_MARGIN):
+            return False
+        if near_island_edge(world, self.mob.pos[0], self.mob.pos[2], self.EDGE_MARGIN):
+            return False
+        return True
+
+    def _find_closest_player(self):
+        best_p = None
+        best_dist_sq = self.target_range * self.target_range
+        mx, my, mz = self.mob.pos
+        for player in self._get_target_candidates():
+            if not self._huntable(player):
+                continue
+            px, py, pz = player.pos
+            dist_sq = (px - mx) ** 2 + (py - my) ** 2 + (pz - mz) ** 2
+            if dist_sq <= best_dist_sq:
+                best_dist_sq = dist_sq
+                best_p = player
+        return best_p
+
+    def can_start(self) -> bool:
+        if getattr(self.mob, "prey", None) is not None:
+            self.target = self.mob.prey
+            return True
+        self.target = self._find_closest_player()
+        return self.target is not None
+
+    def can_continue(self) -> bool:
+        if self.phase != "chase":
+            return self.target is not None and getattr(self.target, "alive", True) and not getattr(self.target, "dead", False)
+        if self.target is None or not self._huntable(self.target):
+            return False
+        mx, my, mz = self.mob.pos
+        px, py, pz = self.target.pos
+        return (px - mx) ** 2 + (py - my) ** 2 + (pz - mz) ** 2 <= (self.target_range * self.target_range)
+
+    def start(self):
+        self.repath_timer = 0.0
+        if getattr(self.mob, "prey", None) is not None:
+            self.target = self.mob.prey
+            self.phase = "carry"
+        else:
+            self.phase = "chase"
+
+    def stop(self):
+        if self.phase == "chase":
+            self.target = None
+        self.mob.desired_speed = 0.0
+
+    def _chase_toward(self, tx, ty, tz, dt):
+        mx, my, mz = self.mob.pos
+        dx = tx - mx
+        dz = tz - mz
+        dist_xz = math.hypot(dx, dz)
+        self.repath_timer -= dt
+        if self.repath_timer <= 0.0:
+            self.repath_timer = 0.1
+            if dist_xz > 0.05:
+                desired_yaw = math.atan2(-dx, -dz)
+                world = getattr(self.mob, "world", None)
+                safe_yaw = pick_safe_yaw(self.mob, desired_yaw, world=world)
+                if safe_yaw is not None:
+                    self.mob.target_yaw = safe_yaw
+                    self.mob.desired_speed = getattr(self.mob, "run_speed", 3.1)
+                else:
+                    self.mob.target_yaw = desired_yaw
+                    self.mob.desired_speed = getattr(self.mob, "run_speed", 3.1)
+        if getattr(self.mob, "can_climb", False):
+            self.mob.fly_target_y = ty
+        return dist_xz
+
+    def _carry_toward(self, tx, ty, tz, dt):
+        mx, my, mz = self.mob.pos
+        dx = tx - mx
+        dz = tz - mz
+        dist_xz = math.hypot(dx, dz)
+        speed = float(getattr(self.mob, "run_speed", 3.1) or 3.1)
+        if dist_xz > 0.05:
+            step = min(dist_xz, speed * dt)
+            self.mob.pos[0] += dx / dist_xz * step
+            self.mob.pos[2] += dz / dist_xz * step
+            self.mob.target_yaw = math.atan2(-dx, -dz)
+        climb = ty - my
+        max_step = 2.4 * dt
+        if abs(climb) > 0.02:
+            self.mob.pos[1] += max(-max_step, min(max_step, climb))
+        self.mob.desired_speed = 0.0
+        self.mob.vel = [0.0, 0.0, 0.0]
+
+    def _wrap(self, player):
+        world = getattr(self.mob, "world", None)
+        player.take_damage(self.damage)
+        if getattr(player, "dead", False):
+            player.death_cause = f"slain by a {getattr(self.mob, 'name', 'Arcane Arachnid')}"
+            return False
+        player.bind(24.0, "silk")
+        player.carried_by = self.mob
+        self.mob.prey = player
+        self.phase = "carry"
+        self.tree = _nearby_log(world, self.mob.pos)
+        _sync_bound_player(world, player)
+        return True
+
+    def _release(self, player):
+        world = getattr(self.mob, "world", None)
+        ground = _ground_under(world, self.mob.pos[0], self.mob.pos[2], self.mob.pos[1])
+        player.carried_by = None
+        player.bound_time = 0.0
+        player.bound_kind = ""
+        player.pos = [self.mob.pos[0], ground, self.mob.pos[2]]
+        player.vel = [0.0, 0.0, 0.0]
+        self.mob.prey = None
+        self.phase = "chase"
+        self.target = None
+        if world is not None and hasattr(world, "spawn_item"):
+            world.spawn_item(
+                "magenta_silk",
+                random.randint(1, 2),
+                pos=[player.pos[0], player.pos[1] + 0.3, player.pos[2]],
+            )
+        _sync_bound_player(world, player)
+
+    def tick(self, dt: float):
+        world = getattr(self.mob, "world", None)
+        if self.phase == "chase":
+            if self.target is None or not self._huntable(self.target):
+                self.target = self._find_closest_player()
+                if self.target is None:
+                    self.mob.desired_speed = 0.0
+                    return
+            px, py, pz = self.target.pos
+            dist_xz = self._chase_toward(px, py, pz, dt)
+            mx, my, mz = self.mob.pos
+            dist_3d = math.sqrt((px - mx) ** 2 + (py - my) ** 2 + (pz - mz) ** 2)
+            if dist_3d <= self.reach or (dist_xz <= self.reach and abs(py - my) <= 2.0):
+                self._wrap(self.target)
+            return
+
+        player = self.target or getattr(self.mob, "prey", None)
+        if player is None or getattr(player, "dead", False):
+            self.mob.prey = None
+            self.phase = "chase"
+            self.mob.desired_speed = 0.0
+            return
+        player.carried_by = self.mob
+        player.bind(8.0, "silk")
+        player.pos = [self.mob.pos[0], self.mob.pos[1] + 0.35, self.mob.pos[2]]
+        player.vel = [0.0, 0.0, 0.0]
+
+        if self.phase == "carry":
+            if self.tree is None:
+                self.tree = _nearby_log(world, self.mob.pos) if world is not None else None
+            if self.tree is None:
+                self.phase = "feed"
+                self.feed_timer = 0.0
+                self.mob.desired_speed = 0.0
+                return
+            tx, ty, tz = self.tree
+            self._carry_toward(tx, ty + 1.0, tz, dt)
+            player.pos = [self.mob.pos[0], self.mob.pos[1] + 0.35, self.mob.pos[2]]
+            dist_xz = math.hypot(tx - self.mob.pos[0], tz - self.mob.pos[2])
+            if dist_xz <= 1.2 and abs(self.mob.pos[1] - (ty + 0.2)) <= 2.5:
+                self.phase = "feed"
+                self.feed_timer = 0.0
+                self.mob.desired_speed = 0.0
+            return
+
+        if self.phase == "feed":
+            self.mob.desired_speed = 0.0
+            hunger = float(getattr(player, "hunger", 0.0) or 0.0)
+            if hunger > self.RELEASE_HUNGER:
+                player.set_hunger(hunger - 7.0 * dt)
+                _sync_bound_player(world, player)
+                return
+            self.phase = "release"
+            return
+
+        if self.phase == "release":
+            ground = _ground_under(world, self.mob.pos[0], self.mob.pos[2], self.mob.pos[1])
+            if self.mob.pos[1] > ground + 0.15:
+                self.mob.pos[1] = max(ground, self.mob.pos[1] - 3.0 * dt)
+                player.pos = [self.mob.pos[0], self.mob.pos[1] + 0.35, self.mob.pos[2]]
+                _sync_bound_player(world, player)
+                return
+            self._release(player)
+
+
+

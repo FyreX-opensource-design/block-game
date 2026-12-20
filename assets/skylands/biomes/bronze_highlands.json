@@ -1,0 +1,20 @@
+{
+  "id": "bronze_highlands",
+  "name": "Bronze Highlands",
+  "surface": "holygrass",
+  "soil": "holysoil",
+  "soil_depth": 3,
+  "scale": 0.006,
+  "octaves": 2,
+  "seed_offset": 190,
+  "ceiling": 0.66,
+  "tree_chance": 0.014,
+  "trees": [
+    "bronze_pine"
+  ],
+  "decorations": [
+    "holy_tall_grass"
+  ],
+  "grass_color": "#c4a06a",
+  "rainfall": 0.7
+}

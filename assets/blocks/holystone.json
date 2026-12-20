@@ -1,0 +1,46 @@
+{
+  "id": "holystone",
+  "lang": "block.holystone",
+  "tab": [
+    "building",
+    "natural"
+  ],
+  "model": "cube",
+  "hardness": 1.5,
+  "tool": "pickaxe",
+  "mining_level": 1,
+  "loot_table": "blocks/holystone",
+  "sound": "stone",
+  "textures": {
+    "top": "holystone/holystone_var_1",
+    "side": "holystone/holystone_var_1",
+    "bottom": "holystone/holystone_var_1"
+  },
+  "palettes": [
+    {
+      "top": "holystone/holystone_var_1",
+      "side": "holystone/holystone_var_1",
+      "bottom": "holystone/holystone_var_1"
+    },
+    {
+      "top": "holystone/holystone_var_2",
+      "side": "holystone/holystone_var_2",
+      "bottom": "holystone/holystone_var_2"
+    },
+    {
+      "top": "holystone/holystone_var_3",
+      "side": "holystone/holystone_var_3",
+      "bottom": "holystone/holystone_var_3"
+    },
+    {
+      "top": "holystone/holystone_var_4",
+      "side": "holystone/holystone_var_4",
+      "bottom": "holystone/holystone_var_4"
+    },
+    {
+      "top": "holystone/holystone_var_5",
+      "side": "holystone/holystone_var_5",
+      "bottom": "holystone/holystone_var_5"
+    }
+  ]
+}

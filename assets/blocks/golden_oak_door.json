@@ -1,0 +1,27 @@
+{
+  "id": "golden_oak_door",
+  "lang": "block.golden_oak_door",
+  "tab": [
+    "building"
+  ],
+  "model": "door_lower",
+  "type": "door",
+  "render": "cutout",
+  "solid": true,
+  "hardness": 3.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "sound": "wood",
+  "loot_table": "blocks/golden_oak_door",
+  "properties": {
+    "door": true,
+    "half": "lower",
+    "facing": "south",
+    "open": false
+  },
+  "textures": {
+    "lower": "golden_oak_door_bottom",
+    "upper": "golden_oak_door_top",
+    "edge": "golden_oak_doors_side"
+  }
+}

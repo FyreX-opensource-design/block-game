@@ -1,0 +1,1225 @@
+{
+  "id": "ruined_tower",
+  "chance": 0.0032,
+  "dimensions": [
+    "overworld"
+  ],
+  "biomes": [
+    "plains",
+    "lowland_plains",
+    "highland_plains",
+    "cold_plains",
+    "birch_forest",
+    "pine_forest",
+    "spruce_forest",
+    "redwood_forest",
+    "jungle",
+    "savanna",
+    "savanna_hills",
+    "birch_forest_hills",
+    "mountains",
+    "wooded_mountains",
+    "mountain_meadow",
+    "rose_thicket",
+    "lavender_hollow",
+    "sunburst_glade",
+    "wildflower_patch",
+    "mint_glade",
+    "autumn_blossom_patch",
+    "orchid_clearing",
+    "alpine_flower_patch",
+    "arctic_forest"
+  ],
+  "surface": true,
+  "flatten": true,
+  "seed_offset": 13219,
+  "blocks": [
+    {
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        0,
+        0,
+        1
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        0,
+        0,
+        2
+      ],
+      "block": "cracked_stone_bricks"
+    },
+    {
+      "pos": [
+        0,
+        0,
+        3
+      ],
+      "block": "mossy_stone_bricks"
+    },
+    {
+      "pos": [
+        0,
+        0,
+        4
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        0,
+        1,
+        0
+      ],
+      "block": "log"
+    },
+    {
+      "pos": [
+        0,
+        1,
+        1
+      ],
+      "block": "stone_bricks"
+    },
+    {
+      "pos": [
+        0,
+        1,
+        2
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        0,
+        1,
+        3
+      ],
+      "block": "cracked_stone_bricks"
+    },
+    {
+      "pos": [
+        0,
+        1,
+        4
+      ],
+      "block": "log"
+    },
+    {
+      "pos": [
+        0,
+        2,
+        0
+      ],
+      "block": "log"
+    },
+    {
+      "pos": [
+        0,
+        2,
+        1
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        0,
+        2,
+        2
+      ],
+      "block": "mossy_stone_bricks"
+    },
+    {
+      "pos": [
+        0,
+        2,
+        3
+      ],
+      "block": "stone_bricks"
+    },
+    {
+      "pos": [
+        0,
+        2,
+        4
+      ],
+      "block": "log"
+    },
+    {
+      "pos": [
+        0,
+        3,
+        0
+      ],
+      "block": "log"
+    },
+    {
+      "pos": [
+        0,
+        3,
+        1
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        0,
+        3,
+        2
+      ],
+      "block": "cracked_stone_bricks"
+    },
+    {
+      "pos": [
+        0,
+        3,
+        3
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        0,
+        3,
+        4
+      ],
+      "block": "log"
+    },
+    {
+      "pos": [
+        0,
+        4,
+        0
+      ],
+      "block": "log"
+    },
+    {
+      "pos": [
+        0,
+        4,
+        1
+      ],
+      "block": "mossy_stone_bricks"
+    },
+    {
+      "pos": [
+        0,
+        4,
+        2
+      ],
+      "block": "stone_bricks"
+    },
+    {
+      "pos": [
+        0,
+        4,
+        3
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        0,
+        4,
+        4
+      ],
+      "block": "log"
+    },
+    {
+      "pos": [
+        0,
+        5,
+        0
+      ],
+      "block": "log"
+    },
+    {
+      "pos": [
+        0,
+        5,
+        1
+      ],
+      "block": "cracked_stone_bricks"
+    },
+    {
+      "pos": [
+        0,
+        5,
+        2
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        0,
+        5,
+        3
+      ],
+      "block": "mossy_stone_bricks"
+    },
+    {
+      "pos": [
+        0,
+        5,
+        4
+      ],
+      "block": "log"
+    },
+    {
+      "pos": [
+        0,
+        6,
+        0
+      ],
+      "block": "log"
+    },
+    {
+      "pos": [
+        0,
+        6,
+        2
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        0,
+        6,
+        3
+      ],
+      "block": "cracked_stone_bricks"
+    },
+    {
+      "pos": [
+        0,
+        6,
+        4
+      ],
+      "block": "log"
+    },
+    {
+      "pos": [
+        0,
+        7,
+        0
+      ],
+      "block": "log"
+    },
+    {
+      "pos": [
+        0,
+        7,
+        2
+      ],
+      "block": "mossy_stone_bricks"
+    },
+    {
+      "pos": [
+        0,
+        7,
+        3
+      ],
+      "block": "stone_bricks"
+    },
+    {
+      "pos": [
+        0,
+        7,
+        4
+      ],
+      "block": "log"
+    },
+    {
+      "pos": [
+        1,
+        0,
+        0
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        1,
+        0,
+        1
+      ],
+      "block": "cracked_stone_bricks"
+    },
+    {
+      "pos": [
+        1,
+        0,
+        2
+      ],
+      "block": "mossy_stone_bricks"
+    },
+    {
+      "pos": [
+        1,
+        0,
+        3
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        1,
+        0,
+        4
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        1,
+        1,
+        0
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        1,
+        1,
+        2
+      ],
+      "block": "torch"
+    },
+    {
+      "pos": [
+        1,
+        1,
+        4
+      ],
+      "block": "cracked_stone_bricks"
+    },
+    {
+      "pos": [
+        1,
+        2,
+        0
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        1,
+        2,
+        4
+      ],
+      "block": "stone_bricks"
+    },
+    {
+      "pos": [
+        1,
+        3,
+        0
+      ],
+      "block": "mossy_stone_bricks"
+    },
+    {
+      "pos": [
+        1,
+        3,
+        1
+      ],
+      "block": "planks"
+    },
+    {
+      "pos": [
+        1,
+        3,
+        2
+      ],
+      "block": "planks"
+    },
+    {
+      "pos": [
+        1,
+        3,
+        3
+      ],
+      "block": "planks"
+    },
+    {
+      "pos": [
+        1,
+        3,
+        4
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        1,
+        4,
+        0
+      ],
+      "block": "cracked_stone_bricks"
+    },
+    {
+      "pos": [
+        1,
+        4,
+        4
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        1,
+        5,
+        0
+      ],
+      "block": "stone_bricks"
+    },
+    {
+      "pos": [
+        1,
+        5,
+        4
+      ],
+      "block": "mossy_stone_bricks"
+    },
+    {
+      "pos": [
+        1,
+        6,
+        0
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        1,
+        6,
+        1
+      ],
+      "block": "planks"
+    },
+    {
+      "pos": [
+        1,
+        6,
+        2
+      ],
+      "block": "planks"
+    },
+    {
+      "pos": [
+        1,
+        6,
+        3
+      ],
+      "block": "planks"
+    },
+    {
+      "pos": [
+        1,
+        7,
+        0
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        2,
+        0,
+        0
+      ],
+      "block": "cracked_stone_bricks"
+    },
+    {
+      "pos": [
+        2,
+        0,
+        1
+      ],
+      "block": "mossy_stone_bricks"
+    },
+    {
+      "pos": [
+        2,
+        0,
+        2
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        2,
+        0,
+        3
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        2,
+        0,
+        4
+      ],
+      "block": "cracked_stone_bricks"
+    },
+    {
+      "pos": [
+        2,
+        1,
+        4
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        2,
+        2,
+        4
+      ],
+      "block": "mossy_stone_bricks"
+    },
+    {
+      "pos": [
+        2,
+        3,
+        0
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        2,
+        3,
+        1
+      ],
+      "block": "planks"
+    },
+    {
+      "pos": [
+        2,
+        3,
+        3
+      ],
+      "block": "planks"
+    },
+    {
+      "pos": [
+        2,
+        3,
+        4
+      ],
+      "block": "cracked_stone_bricks"
+    },
+    {
+      "pos": [
+        2,
+        4,
+        0
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        2,
+        4,
+        4
+      ],
+      "block": "stone_bricks"
+    },
+    {
+      "pos": [
+        2,
+        5,
+        0
+      ],
+      "block": "mossy_stone_bricks"
+    },
+    {
+      "pos": [
+        2,
+        5,
+        4
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        2,
+        6,
+        0
+      ],
+      "block": "cracked_stone_bricks"
+    },
+    {
+      "pos": [
+        2,
+        6,
+        1
+      ],
+      "block": "planks"
+    },
+    {
+      "pos": [
+        2,
+        6,
+        3
+      ],
+      "block": "planks"
+    },
+    {
+      "pos": [
+        2,
+        6,
+        4
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        2,
+        7,
+        0
+      ],
+      "block": "stone_bricks"
+    },
+    {
+      "pos": [
+        1,
+        7,
+        2
+      ],
+      "block": "oak_chest"
+    },
+    {
+      "pos": [
+        2,
+        7,
+        4
+      ],
+      "block": "mossy_stone_bricks"
+    },
+    {
+      "pos": [
+        3,
+        0,
+        0
+      ],
+      "block": "mossy_stone_bricks"
+    },
+    {
+      "pos": [
+        3,
+        0,
+        1
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        3,
+        0,
+        2
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        3,
+        0,
+        3
+      ],
+      "block": "cracked_stone_bricks"
+    },
+    {
+      "pos": [
+        3,
+        0,
+        4
+      ],
+      "block": "mossy_stone_bricks"
+    },
+    {
+      "pos": [
+        3,
+        1,
+        0
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        3,
+        1,
+        4
+      ],
+      "block": "stone_bricks"
+    },
+    {
+      "pos": [
+        3,
+        2,
+        0
+      ],
+      "block": "mossy_stone_bricks"
+    },
+    {
+      "pos": [
+        3,
+        2,
+        4
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        3,
+        3,
+        0
+      ],
+      "block": "cracked_stone_bricks"
+    },
+    {
+      "pos": [
+        3,
+        3,
+        1
+      ],
+      "block": "planks"
+    },
+    {
+      "pos": [
+        3,
+        3,
+        2
+      ],
+      "block": "planks"
+    },
+    {
+      "pos": [
+        3,
+        3,
+        3
+      ],
+      "block": "planks"
+    },
+    {
+      "pos": [
+        3,
+        3,
+        4
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        3,
+        4,
+        0
+      ],
+      "block": "stone_bricks"
+    },
+    {
+      "pos": [
+        3,
+        4,
+        4
+      ],
+      "block": "mossy_stone_bricks"
+    },
+    {
+      "pos": [
+        3,
+        5,
+        0
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        3,
+        5,
+        4
+      ],
+      "block": "cracked_stone_bricks"
+    },
+    {
+      "pos": [
+        3,
+        6,
+        0
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        3,
+        6,
+        1
+      ],
+      "block": "planks"
+    },
+    {
+      "pos": [
+        3,
+        6,
+        2
+      ],
+      "block": "planks"
+    },
+    {
+      "pos": [
+        3,
+        6,
+        3
+      ],
+      "block": "planks"
+    },
+    {
+      "pos": [
+        3,
+        6,
+        4
+      ],
+      "block": "stone_bricks"
+    },
+    {
+      "pos": [
+        3,
+        7,
+        0
+      ],
+      "block": "mossy_stone_bricks"
+    },
+    {
+      "pos": [
+        3,
+        7,
+        4
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        4,
+        0,
+        0
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        4,
+        0,
+        1
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        4,
+        0,
+        2
+      ],
+      "block": "cracked_stone_bricks"
+    },
+    {
+      "pos": [
+        4,
+        0,
+        3
+      ],
+      "block": "mossy_stone_bricks"
+    },
+    {
+      "pos": [
+        4,
+        0,
+        4
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        4,
+        1,
+        0
+      ],
+      "block": "log"
+    },
+    {
+      "pos": [
+        4,
+        1,
+        1
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        4,
+        1,
+        2
+      ],
+      "block": "cracked_stone_bricks"
+    },
+    {
+      "pos": [
+        4,
+        1,
+        3
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        4,
+        1,
+        4
+      ],
+      "block": "log"
+    },
+    {
+      "pos": [
+        4,
+        2,
+        0
+      ],
+      "block": "log"
+    },
+    {
+      "pos": [
+        4,
+        2,
+        1
+      ],
+      "block": "mossy_stone_bricks"
+    },
+    {
+      "pos": [
+        4,
+        2,
+        2
+      ],
+      "block": "stone_bricks"
+    },
+    {
+      "pos": [
+        4,
+        2,
+        3
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        4,
+        2,
+        4
+      ],
+      "block": "log"
+    },
+    {
+      "pos": [
+        4,
+        3,
+        0
+      ],
+      "block": "log"
+    },
+    {
+      "pos": [
+        4,
+        3,
+        1
+      ],
+      "block": "cracked_stone_bricks"
+    },
+    {
+      "pos": [
+        4,
+        3,
+        2
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        4,
+        3,
+        3
+      ],
+      "block": "mossy_stone_bricks"
+    },
+    {
+      "pos": [
+        4,
+        3,
+        4
+      ],
+      "block": "log"
+    },
+    {
+      "pos": [
+        4,
+        4,
+        0
+      ],
+      "block": "log"
+    },
+    {
+      "pos": [
+        4,
+        4,
+        1
+      ],
+      "block": "stone_bricks"
+    },
+    {
+      "pos": [
+        4,
+        4,
+        2
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        4,
+        4,
+        3
+      ],
+      "block": "cracked_stone_bricks"
+    },
+    {
+      "pos": [
+        4,
+        4,
+        4
+      ],
+      "block": "log"
+    },
+    {
+      "pos": [
+        4,
+        5,
+        0
+      ],
+      "block": "log"
+    },
+    {
+      "pos": [
+        4,
+        5,
+        1
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        4,
+        5,
+        2
+      ],
+      "block": "mossy_stone_bricks"
+    },
+    {
+      "pos": [
+        4,
+        5,
+        3
+      ],
+      "block": "stone_bricks"
+    },
+    {
+      "pos": [
+        4,
+        5,
+        4
+      ],
+      "block": "log"
+    },
+    {
+      "pos": [
+        4,
+        6,
+        0
+      ],
+      "block": "log"
+    },
+    {
+      "pos": [
+        4,
+        6,
+        1
+      ],
+      "block": "cobble"
+    },
+    {
+      "pos": [
+        4,
+        6,
+        2
+      ],
+      "block": "cracked_stone_bricks"
+    },
+    {
+      "pos": [
+        4,
+        6,
+        4
+      ],
+      "block": "log"
+    },
+    {
+      "pos": [
+        4,
+        7,
+        0
+      ],
+      "block": "log"
+    },
+    {
+      "pos": [
+        4,
+        7,
+        1
+      ],
+      "block": "mossy_stone_bricks"
+    },
+    {
+      "pos": [
+        4,
+        7,
+        2
+      ],
+      "block": "stone_bricks"
+    },
+    {
+      "pos": [
+        4,
+        7,
+        4
+      ],
+      "block": "log"
+    }
+  ],
+  "chests": [
+    {
+      "pos": [
+        1,
+        7,
+        2
+      ],
+      "block": "oak_chest",
+      "loot": "chests/ruined_tower"
+    }
+  ]
+}

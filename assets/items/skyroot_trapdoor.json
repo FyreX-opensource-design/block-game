@@ -1,0 +1,13 @@
+{
+  "id": "skyroot_trapdoor",
+  "lang": "block.skyroot_trapdoor",
+  "tab": [
+    "building"
+  ],
+  "model": "block",
+  "block": "skyroot_trapdoor",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

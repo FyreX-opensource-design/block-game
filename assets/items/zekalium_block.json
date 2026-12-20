@@ -1,0 +1,14 @@
+{
+  "id": "zekalium_block",
+  "lang": "block.zekalium_block",
+  "tab": [
+    "building",
+    "materials"
+  ],
+  "model": "block",
+  "block": "zekalium_block",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

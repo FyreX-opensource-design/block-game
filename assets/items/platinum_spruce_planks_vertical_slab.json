@@ -1,0 +1,13 @@
+{
+  "id": "platinum_spruce_planks_vertical_slab",
+  "lang": "block.platinum_spruce_planks_vertical_slab",
+  "tab": [
+    "building"
+  ],
+  "model": "block",
+  "block": "platinum_spruce_planks_vertical_slab",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

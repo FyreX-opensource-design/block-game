@@ -1,0 +1,45 @@
+{
+  "id": "arcanium_ore",
+  "lang": "block.arcanium_ore",
+  "tab": [
+    "natural"
+  ],
+  "model": "cube",
+  "hardness": 3.8,
+  "tool": "pickaxe",
+  "mining_level": 4,
+  "loot_table": "blocks/arcanium_ore",
+  "sound": "stone",
+  "textures": {
+    "top": "arcanium_ore/arcanium_ore_var_1",
+    "side": "arcanium_ore/arcanium_ore_var_1",
+    "bottom": "arcanium_ore/arcanium_ore_var_1"
+  },
+  "palettes": [
+    {
+      "top": "arcanium_ore/arcanium_ore_var_1",
+      "side": "arcanium_ore/arcanium_ore_var_1",
+      "bottom": "arcanium_ore/arcanium_ore_var_1"
+    },
+    {
+      "top": "arcanium_ore/arcanium_ore_var_2",
+      "side": "arcanium_ore/arcanium_ore_var_2",
+      "bottom": "arcanium_ore/arcanium_ore_var_2"
+    },
+    {
+      "top": "arcanium_ore/arcanium_ore_var_3",
+      "side": "arcanium_ore/arcanium_ore_var_3",
+      "bottom": "arcanium_ore/arcanium_ore_var_3"
+    },
+    {
+      "top": "arcanium_ore/arcanium_ore_var_4",
+      "side": "arcanium_ore/arcanium_ore_var_4",
+      "bottom": "arcanium_ore/arcanium_ore_var_4"
+    },
+    {
+      "top": "arcanium_ore/arcanium_ore_var_5",
+      "side": "arcanium_ore/arcanium_ore_var_5",
+      "bottom": "arcanium_ore/arcanium_ore_var_5"
+    }
+  ]
+}

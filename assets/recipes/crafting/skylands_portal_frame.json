@@ -1,0 +1,17 @@
+{
+  "id": "skylands_portal_frame",
+  "type": "crafting_shaped",
+  "pattern": [
+    "SMS",
+    "M M",
+    "SMS"
+  ],
+  "key": {
+    "S": "#lichen_portal_stone",
+    "M": "#sky_metal_ingots"
+  },
+  "result": {
+    "item": "skylands_portal_frame",
+    "count": 4
+  }
+}

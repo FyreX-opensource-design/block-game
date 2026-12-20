@@ -1,0 +1,21 @@
+{
+  "id": "platinum_spruce_crafting_table",
+  "lang": "block.platinum_spruce_crafting_table",
+  "station": "crafting_table",
+  "tab": "machines",
+  "model": "cube",
+  "hardness": 2.5,
+  "tool": "axe",
+  "mining_level": 0,
+  "sound": "wood",
+  "catalysts": 2,
+  "loot_table": "blocks/platinum_spruce_crafting_table",
+  "textures": {
+    "up": "platinum_spruce_crafting_table_top",
+    "north": "platinum_spruce_crafting_table_north_south",
+    "east": "platinum_spruce_crafting_table_east_west",
+    "south": "platinum_spruce_crafting_table_north_south",
+    "west": "platinum_spruce_crafting_table_east_west",
+    "down": "platinum_spruce_log_top"
+  }
+}

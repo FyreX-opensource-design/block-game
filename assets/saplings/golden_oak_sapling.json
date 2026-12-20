@@ -1,0 +1,9 @@
+{
+  "id": "golden_oak_sapling",
+  "block": "golden_oak_sapling",
+  "trees": [
+    "golden_oak"
+  ],
+  "min_time": 900,
+  "max_time": 1800
+}

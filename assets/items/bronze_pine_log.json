@@ -1,0 +1,14 @@
+{
+  "id": "bronze_pine_log",
+  "lang": "block.bronze_pine_log",
+  "tab": [
+    "building",
+    "natural"
+  ],
+  "model": "block",
+  "block": "bronze_pine_log",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

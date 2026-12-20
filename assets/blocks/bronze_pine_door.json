@@ -1,0 +1,27 @@
+{
+  "id": "bronze_pine_door",
+  "lang": "block.bronze_pine_door",
+  "tab": [
+    "building"
+  ],
+  "model": "door_lower",
+  "type": "door",
+  "render": "cutout",
+  "solid": true,
+  "hardness": 3.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "sound": "wood",
+  "loot_table": "blocks/bronze_pine_door",
+  "properties": {
+    "door": true,
+    "half": "lower",
+    "facing": "south",
+    "open": false
+  },
+  "textures": {
+    "lower": "bronze_pine_door_bottom",
+    "upper": "bronze_pine_door_top",
+    "edge": "bronze_pine_doors_side"
+  }
+}

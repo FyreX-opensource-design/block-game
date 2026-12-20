@@ -1,0 +1,13 @@
+{
+  "id": "bronze_pine_trapdoor",
+  "lang": "block.bronze_pine_trapdoor",
+  "tab": [
+    "building"
+  ],
+  "model": "block",
+  "block": "bronze_pine_trapdoor",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

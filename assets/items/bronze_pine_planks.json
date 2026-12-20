@@ -1,0 +1,11 @@
+{
+  "id": "bronze_pine_planks",
+  "lang": "block.bronze_pine_planks",
+  "tab": "building",
+  "model": "block",
+  "block": "bronze_pine_planks",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

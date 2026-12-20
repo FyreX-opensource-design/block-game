@@ -1,0 +1,20 @@
+{
+  "id": "gold_axe",
+  "lang": "item.gold_axe",
+  "tab": "tools",
+  "model": "flat",
+  "texture": "gold_axe",
+  "tool": "axe",
+  "max_stack": 1,
+  "left": "mine",
+  "right": "none",
+  "durability": 180,
+  "mining_level": 4,
+  "mining_speed": 8.0,
+  "attack": 6.5,
+  "attack_speed": 1.1,
+  "reach": 6.0,
+  "attack_reach": 3.5,
+  "food": 0,
+  "repair": "gold_ingot"
+}

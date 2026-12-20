@@ -1,0 +1,19 @@
+{
+  "id": "arcanium_block",
+  "lang": "block.arcanium_block",
+  "tab": [
+    "building",
+    "materials"
+  ],
+  "model": "cube",
+  "hardness": 5.0,
+  "tool": "pickaxe",
+  "mining_level": 2,
+  "loot_table": "blocks/arcanium_block",
+  "sound": "stone",
+  "textures": {
+    "top": "arcanium_block",
+    "side": "arcanium_block",
+    "bottom": "arcanium_block"
+  }
+}

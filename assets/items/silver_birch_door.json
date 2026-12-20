@@ -1,0 +1,12 @@
+{
+  "id": "silver_birch_door",
+  "lang": "item.silver_birch_door",
+  "tab": "building",
+  "model": "flat",
+  "block": "silver_birch_door",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0,
+  "texture": "silver_birch_door"
+}

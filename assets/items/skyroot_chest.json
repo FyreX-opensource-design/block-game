@@ -1,0 +1,11 @@
+{
+  "id": "skyroot_chest",
+  "lang": "block.skyroot_chest",
+  "tab": "machines",
+  "model": "block",
+  "block": "skyroot_chest",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

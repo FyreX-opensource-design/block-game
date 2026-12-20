@@ -1,0 +1,14 @@
+{
+  "id": "platinum_spruce_wood",
+  "lang": "block.platinum_spruce_wood",
+  "tab": [
+    "building",
+    "natural"
+  ],
+  "model": "block",
+  "block": "platinum_spruce_wood",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

@@ -1,0 +1,14 @@
+{
+  "id": "platinum_spruce_planks_slab",
+  "type": "carpenters_table",
+  "pattern": [
+    "###"
+  ],
+  "key": {
+    "#": "platinum_spruce_planks"
+  },
+  "result": {
+    "item": "platinum_spruce_planks_slab",
+    "count": 6
+  }
+}

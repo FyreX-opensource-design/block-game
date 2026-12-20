@@ -1,0 +1,17 @@
+{
+  "id": "arcanium_shovel",
+  "type": "crafting_shaped",
+  "pattern": [
+    "#",
+    "X",
+    "X"
+  ],
+  "key": {
+    "#": "arcanium_ingot",
+    "X": "#sticks"
+  },
+  "result": {
+    "item": "arcanium_shovel",
+    "count": 1
+  }
+}

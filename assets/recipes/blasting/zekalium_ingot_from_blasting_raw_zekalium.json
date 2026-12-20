@@ -1,0 +1,11 @@
+{
+  "id": "zekalium_ingot_from_blasting_raw_zekalium",
+  "type": "blasting",
+  "ingredient": "raw_zekalium",
+  "result": {
+    "item": "zekalium_ingot",
+    "count": 1
+  },
+  "cookingtime": 10.0,
+  "experience": 0.7
+}

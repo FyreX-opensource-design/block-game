@@ -1,0 +1,20 @@
+{
+  "id": "silver_woods",
+  "name": "Silver Woods",
+  "surface": "holygrass",
+  "soil": "holysoil",
+  "soil_depth": 3,
+  "scale": 0.006,
+  "octaves": 2,
+  "seed_offset": 190,
+  "ceiling": 0.5,
+  "tree_chance": 0.016,
+  "trees": [
+    "silver_birch"
+  ],
+  "decorations": [
+    "holy_tall_grass"
+  ],
+  "grass_color": "#d5e0d8",
+  "rainfall": 0.7
+}

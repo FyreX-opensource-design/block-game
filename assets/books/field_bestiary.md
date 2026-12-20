@@ -29,3 +29,13 @@ Spiders climb walls and ceilings. They only hunt when skylight and infrared are 
 The lichen atoll has a small flying animal. It wanders until you hit it, then it fights back. It drops eyes and wings.
 
 Wings and a stick make a lichen torch. Eyes go into lichen lamps and lanterns. They want ultraviolet light to spawn on lichen grass and soil.
+
+---
+
+## Skylands
+
+Cloud spirits drift over the islands and fire holy orbs. A hit does holy damage and knocks you back. They drop holy orbs.
+
+Arcane arachnids hunt a player who still has 12 or more hunger, unless the hunt is near an island edge. They bite, wrap the catch in magenta silk, carry it into a tree, and feed until hunger is too low to sprint. Then they set the player down and leave silk behind. Hitting one injects venom that binds movement and actions until it wears off. They drop magenta silk.
+
+Winged cows and winged pigs graze holy grass. Wheat breeds the cows. Wheat, carrots, or potatoes breed the pigs. Holy tall grass grows on holy grass.

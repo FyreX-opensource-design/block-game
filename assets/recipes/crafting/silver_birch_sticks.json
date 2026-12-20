@@ -1,0 +1,15 @@
+{
+  "id": "silver_birch_sticks",
+  "type": "crafting_shaped",
+  "pattern": [
+    "#",
+    "#"
+  ],
+  "key": {
+    "#": "silver_birch_planks"
+  },
+  "result": {
+    "item": "stick",
+    "count": 4
+  }
+}

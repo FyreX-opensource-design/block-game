@@ -208,6 +208,19 @@ class InventoryTests(unittest.TestCase):
         self.assertIn("tab:building", actions)
         self.assertIn("item:planks", actions)
 
+    def test_arrow_keys_scroll_creative_inventory_and_cycle_tabs(self):
+        inventory = CreativeInventory()
+        inventory.tab = "building"
+        inventory.scroll = 0
+        inventory.scroll_by(1)
+        self.assertGreaterEqual(inventory.scroll, 1)
+        start = inventory.tab
+        inventory.cycle_tab(1, "creative")
+        self.assertNotEqual(inventory.tab, start)
+        self.assertEqual(inventory.scroll, 0)
+        inventory.cycle_tab(-1, "creative")
+        self.assertEqual(inventory.tab, start)
+
     def test_gamemode_switch_back_to_survival_uses_player_tab(self):
         inventory = CreativeInventory()
         hotbar = empty_slots(HOTBAR_SLOTS)

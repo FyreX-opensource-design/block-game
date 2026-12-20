@@ -1,0 +1,17 @@
+{
+  "id": "platinum_pickaxe",
+  "type": "crafting_shaped",
+  "pattern": [
+    "###",
+    " X ",
+    " X "
+  ],
+  "key": {
+    "#": "platinum_ingot",
+    "X": "#sticks"
+  },
+  "result": {
+    "item": "platinum_pickaxe",
+    "count": 1
+  }
+}

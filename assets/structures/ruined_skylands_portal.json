@@ -1,0 +1,271 @@
+{
+  "id": "ruined_skylands_portal",
+  "chance": 0.0028,
+  "biome_chance": {
+    "lichen_atoll": 0.018
+  },
+  "dimensions": [
+    "overworld"
+  ],
+  "surface": true,
+  "flatten": true,
+  "seed_offset": 12011,
+  "blocks": [
+    {
+      "pos": [
+        -1,
+        0,
+        -1
+      ],
+      "block": "lichen_sandstone"
+    },
+    {
+      "pos": [
+        -1,
+        0,
+        0
+      ],
+      "block": "lichen_stone"
+    },
+    {
+      "pos": [
+        -1,
+        0,
+        1
+      ],
+      "block": "lichen_sandstone"
+    },
+    {
+      "pos": [
+        0,
+        0,
+        -1
+      ],
+      "block": "lichen_stone"
+    },
+    {
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "block": "lichen_sandstone"
+    },
+    {
+      "pos": [
+        0,
+        0,
+        1
+      ],
+      "block": "lichen_stone"
+    },
+    {
+      "pos": [
+        1,
+        0,
+        -1
+      ],
+      "block": "lichen_sandstone"
+    },
+    {
+      "pos": [
+        1,
+        0,
+        0
+      ],
+      "block": "lichen_stone"
+    },
+    {
+      "pos": [
+        1,
+        0,
+        1
+      ],
+      "block": "lichen_sandstone"
+    },
+    {
+      "pos": [
+        2,
+        0,
+        -1
+      ],
+      "block": "lichen_stone"
+    },
+    {
+      "pos": [
+        2,
+        0,
+        0
+      ],
+      "block": "lichen_sandstone"
+    },
+    {
+      "pos": [
+        2,
+        0,
+        1
+      ],
+      "block": "lichen_stone"
+    },
+    {
+      "pos": [
+        3,
+        0,
+        -1
+      ],
+      "block": "lichen_sandstone"
+    },
+    {
+      "pos": [
+        3,
+        0,
+        0
+      ],
+      "block": "lichen_stone"
+    },
+    {
+      "pos": [
+        3,
+        0,
+        1
+      ],
+      "block": "lichen_sandstone"
+    },
+    {
+      "pos": [
+        4,
+        0,
+        -1
+      ],
+      "block": "lichen_stone"
+    },
+    {
+      "pos": [
+        4,
+        0,
+        0
+      ],
+      "block": "lichen_sandstone"
+    },
+    {
+      "pos": [
+        4,
+        0,
+        1
+      ],
+      "block": "lichen_stone"
+    },
+    {
+      "pos": [
+        0,
+        1,
+        0
+      ],
+      "block": "skylands_portal_frame"
+    },
+    {
+      "pos": [
+        0,
+        5,
+        0
+      ],
+      "block": "skylands_portal_frame"
+    },
+    {
+      "pos": [
+        1,
+        5,
+        0
+      ],
+      "block": "skylands_portal_frame"
+    },
+    {
+      "pos": [
+        2,
+        1,
+        0
+      ],
+      "block": "skylands_portal_frame"
+    },
+    {
+      "pos": [
+        2,
+        5,
+        0
+      ],
+      "block": "lichen_stone"
+    },
+    {
+      "pos": [
+        3,
+        1,
+        0
+      ],
+      "block": "skylands_portal_frame"
+    },
+    {
+      "pos": [
+        0,
+        2,
+        0
+      ],
+      "block": "skylands_portal_frame"
+    },
+    {
+      "pos": [
+        3,
+        2,
+        0
+      ],
+      "block": "skylands_portal_frame"
+    },
+    {
+      "pos": [
+        0,
+        3,
+        0
+      ],
+      "block": "lichen_stone"
+    },
+    {
+      "pos": [
+        3,
+        3,
+        0
+      ],
+      "block": "skylands_portal_frame"
+    },
+    {
+      "pos": [
+        0,
+        4,
+        0
+      ],
+      "block": "skylands_portal_frame"
+    },
+    {
+      "pos": [
+        4,
+        1,
+        0
+      ],
+      "block": "lichen_stone"
+    },
+    {
+      "pos": [
+        -1,
+        1,
+        1
+      ],
+      "block": "lichen_stone"
+    },
+    {
+      "pos": [
+        2,
+        1,
+        1
+      ],
+      "block": "glow_cup"
+    }
+  ]
+}

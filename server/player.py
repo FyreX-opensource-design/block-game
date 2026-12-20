@@ -6,8 +6,11 @@ GRAVITY = 28.0
 JUMP = 8.5
 WALK = 4.6
 SPRINT = 7.2
+SNEAK = 1.3
 HEIGHT = 1.8
 RADIUS = 0.3
+EYE = 1.62
+SNEAK_EYE = 1.27
 
 
 def look_direction(yaw, pitch):
@@ -56,7 +59,7 @@ class Player:
         self.on_ground = False
         self.radius = RADIUS
         self.height = HEIGHT
-        self.eye = 1.62
+        self.eye = EYE
         self.input = Input()
         self.actual_speed = None
         self.uuid = ""
@@ -84,6 +87,9 @@ class Player:
         self.exhaustion = 0.0
         self._starve_timer = 0.0
         self._regen_timer = 0.0
+        self.bound_time = 0.0
+        self.bound_kind = ""
+        self.carried_by = None
 
     @property
     def effective_gamemode(self):
@@ -228,6 +234,32 @@ class Player:
         self._regen_timer = 0.0
         self.fire_kind = ""
         self.fire_left = 0.0
+        self.bound_time = 0.0
+        self.bound_kind = ""
+        self.carried_by = None
+
+    def bind(self, duration, kind="venom"):
+        self.bound_time = max(float(self.bound_time), float(duration))
+        self.bound_kind = str(kind or "venom")
+
+    def is_bound(self):
+        return float(getattr(self, "bound_time", 0.0) or 0.0) > 0.0 or self.carried_by is not None
+
+    def tick_bind(self, dt):
+        carrier = self.carried_by
+        if carrier is not None:
+            if not getattr(carrier, "alive", True) or getattr(carrier, "dead", False):
+                self.carried_by = None
+                if self.bound_kind == "silk":
+                    self.bound_time = 0.0
+                    self.bound_kind = ""
+            else:
+                self.pos = [carrier.pos[0], carrier.pos[1] + 0.35, carrier.pos[2]]
+                self.vel = [0.0, 0.0, 0.0]
+        if self.bound_time > 0.0:
+            self.bound_time = max(0.0, self.bound_time - max(0.0, float(dt)))
+            if self.bound_time <= 0.0 and self.carried_by is None:
+                self.bound_kind = ""
 
     def _touching_water(self):
         """Water puts a body out. Lava is a fluid too, and it does not."""
@@ -482,6 +514,9 @@ class Player:
         self.death_cause = ""
         self.hurt_time = 0.0
         self.on_ground = False
+        self.bound_time = 0.0
+        self.bound_kind = ""
+        self.carried_by = None
         self.reset_damage_state()
         return list(self.pos)
 
@@ -583,6 +618,30 @@ class Player:
             return False
         return self._climb(start_x, start_y, start_z, dx, dz, 1.0 + extra)
 
+    def _supported_at(self, px, pz):
+        return self.collides_blocks(px, self.pos[1] - 0.06, pz)
+
+    def _clip_sneak_axis(self, delta, supported):
+        if delta == 0.0 or supported(delta):
+            return delta
+        step = 0.05
+        while abs(delta) > 1e-8:
+            if abs(delta) <= step:
+                return 0.0
+            delta -= math.copysign(step, delta)
+            if supported(delta):
+                return delta
+        return 0.0
+
+    def clip_sneak(self, dx, dz):
+        """Keep a crouching player on the block they are standing on."""
+        x, z = self.pos[0], self.pos[2]
+        dx = self._clip_sneak_axis(dx, lambda d: self._supported_at(x + d, z))
+        dz = self._clip_sneak_axis(dz, lambda d: self._supported_at(x + dx, z + d))
+        if not self._supported_at(x + dx, z + dz):
+            dx = self._clip_sneak_axis(dx, lambda d: self._supported_at(x + d, z + dz))
+        return dx, dz
+
     def move_horizontal(self, dx, dz):
         start_x, start_y, start_z = self.pos
         hit_x = self.sweep(0, dx)
@@ -654,6 +713,25 @@ class Player:
 
     def update(self, dt):
         inp = self.input
+        self.tick_bind(dt)
+        if self.is_bound():
+            inp.forward = False
+            inp.back = False
+            inp.left = False
+            inp.right = False
+            inp.jump = False
+            inp.sprint = False
+            inp.sneak = False
+            inp.down = False
+            if self.carried_by is not None:
+                carrier = self.carried_by
+                self.pos = [carrier.pos[0], carrier.pos[1] + 0.35, carrier.pos[2]]
+                self.vel = [0.0, 0.0, 0.0]
+                return
+        sneaking = bool(getattr(inp, "sneak", False))
+        self.eye = SNEAK_EYE if sneaking else EYE
+        if sneaking:
+            inp.sprint = False
         if self.survival and self.hunger <= 6.0:
             inp.sprint = False
         ix = (-1 if inp.left else 0) + (1 if inp.right else 0)
@@ -669,7 +747,7 @@ class Player:
         in_water = self.in_water()
 
         if in_water:
-            speed = (SPRINT if inp.sprint else WALK) * 0.65
+            speed = (SNEAK if sneaking else (SPRINT if inp.sprint else WALK)) * 0.65
             self.vel[0] = (rx * ix + fx * iz) * speed
             self.vel[2] = (rz * ix + fz * iz) * speed
 
@@ -738,7 +816,10 @@ class Player:
             if self.on_ground and self.vel[1] < 0:
                 self.vel[1] = 0.0
         else:
-            speed = SPRINT if inp.sprint else WALK
+            if sneaking:
+                speed = SNEAK
+            else:
+                speed = SPRINT if inp.sprint else WALK
             self.vel[0] = (rx * ix + fx * iz) * speed
             self.vel[2] = (rz * ix + fz * iz) * speed
 
@@ -757,6 +838,8 @@ class Player:
             dx = self.vel[0] * dt
             dy = self.vel[1] * dt
             dz = self.vel[2] * dt
+            if sneaking and self.on_ground and not jumping:
+                dx, dz = self.clip_sneak(dx, dz)
             start_x, start_z = self.pos[0], self.pos[2]
             if self.on_ground and not jumping:
                 self.move_horizontal(dx, dz)

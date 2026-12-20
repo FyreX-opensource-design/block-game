@@ -1,0 +1,11 @@
+{
+  "id": "palladium_acacia_leaves",
+  "lang": "block.palladium_acacia_leaves",
+  "tab": "natural",
+  "model": "block",
+  "block": "palladium_acacia_leaves",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

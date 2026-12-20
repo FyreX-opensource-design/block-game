@@ -1,0 +1,27 @@
+{
+  "id": "platinum_spruce_door",
+  "lang": "block.platinum_spruce_door",
+  "tab": [
+    "building"
+  ],
+  "model": "door_lower",
+  "type": "door",
+  "render": "cutout",
+  "solid": true,
+  "hardness": 3.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "sound": "wood",
+  "loot_table": "blocks/platinum_spruce_door",
+  "properties": {
+    "door": true,
+    "half": "lower",
+    "facing": "south",
+    "open": false
+  },
+  "textures": {
+    "lower": "platinum_spruce_door_bottom",
+    "upper": "platinum_spruce_door_top",
+    "edge": "platinum_spruce_doors_side"
+  }
+}

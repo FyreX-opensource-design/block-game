@@ -1,0 +1,20 @@
+{
+  "id": "platinum_spruce_planks_vertical_slab",
+  "lang": "block.platinum_spruce_planks_vertical_slab",
+  "type": "vertical_slab",
+  "tab": [
+    "building"
+  ],
+  "model": "vertical_slab",
+  "hardness": 1.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "sound": "wood",
+  "loot_table": "blocks/platinum_spruce_planks_vertical_slab",
+  "full_block": "platinum_spruce_planks",
+  "textures": {
+    "top": "platinum_spruce_planks",
+    "side": "platinum_spruce_planks",
+    "bottom": "platinum_spruce_planks"
+  }
+}

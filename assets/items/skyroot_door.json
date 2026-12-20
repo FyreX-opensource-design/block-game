@@ -1,0 +1,12 @@
+{
+  "id": "skyroot_door",
+  "lang": "item.skyroot_door",
+  "tab": "building",
+  "model": "flat",
+  "block": "skyroot_door",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0,
+  "texture": "skyroot_door"
+}

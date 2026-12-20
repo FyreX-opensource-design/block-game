@@ -1,0 +1,11 @@
+{
+  "id": "skyroot_leaves",
+  "lang": "block.skyroot_leaves",
+  "tab": "natural",
+  "model": "block",
+  "block": "skyroot_leaves",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

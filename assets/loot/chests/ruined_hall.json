@@ -1,0 +1,85 @@
+{
+  "type": "chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "item",
+          "name": "furnace_handbook",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "item",
+          "name": "workshop_tables",
+          "count": 1,
+          "chance": 0.35
+        }
+      ]
+    },
+    {
+      "rolls": 3,
+      "entries": [
+        {
+          "type": "item",
+          "name": "bread",
+          "count": [
+            1,
+            2
+          ],
+          "weight": 3
+        },
+        {
+          "type": "item",
+          "name": "coal",
+          "count": [
+            2,
+            5
+          ],
+          "weight": 4
+        },
+        {
+          "type": "item",
+          "name": "copper_ingot",
+          "count": [
+            1,
+            3
+          ],
+          "weight": 3
+        },
+        {
+          "type": "item",
+          "name": "tin_ingot",
+          "count": [
+            1,
+            2
+          ],
+          "weight": 2
+        },
+        {
+          "type": "item",
+          "name": "stick",
+          "count": [
+            2,
+            5
+          ],
+          "weight": 3
+        },
+        {
+          "type": "item",
+          "name": "torch",
+          "count": [
+            2,
+            4
+          ],
+          "weight": 3
+        }
+      ]
+    }
+  ]
+}

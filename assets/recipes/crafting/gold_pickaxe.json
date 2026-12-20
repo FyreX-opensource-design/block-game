@@ -1,0 +1,17 @@
+{
+  "id": "gold_pickaxe",
+  "type": "crafting_shaped",
+  "pattern": [
+    "###",
+    " X ",
+    " X "
+  ],
+  "key": {
+    "#": "gold_ingot",
+    "X": "#sticks"
+  },
+  "result": {
+    "item": "gold_pickaxe",
+    "count": 1
+  }
+}

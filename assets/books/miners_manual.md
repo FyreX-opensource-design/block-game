@@ -24,6 +24,8 @@ Bronze is three raw copper and one raw tin, then smelt the mix in a furnace. Bro
 
 Iron pickaxes are level 4, faster, and last longer. Smelt raw iron in a furnace, or use a blast furnace when you have one.
 
+The skylands hold amberite, zekalium, and arcanium in holy stone. Amberite is fuel for blast furnaces and the stuff of yellow infrared torches. Zekalium tools match iron, bite harder into zombies and skeletons, and bite softer into living mobs. Arcanium needs a blast furnace.
+
 ---
 
 ## Gems

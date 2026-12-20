@@ -1,0 +1,14 @@
+{
+  "id": "golden_oak_log",
+  "lang": "block.golden_oak_log",
+  "tab": [
+    "building",
+    "natural"
+  ],
+  "model": "block",
+  "block": "golden_oak_log",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

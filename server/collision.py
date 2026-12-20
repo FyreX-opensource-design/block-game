@@ -20,6 +20,8 @@ def iter_solid_bodies(world, ignore):
                 continue
             if getattr(entity, "alive", True) is not True:
                 continue
+            if getattr(ignore, "carried_by", None) is entity:
+                continue
             yield entity
     players = getattr(world, "players", None)
     if isinstance(players, dict):
@@ -27,6 +29,8 @@ def iter_solid_bodies(world, ignore):
             if player is ignore or not isinstance(player, Player):
                 continue
             if getattr(player, "dead", False):
+                continue
+            if getattr(player, "carried_by", None) is ignore:
                 continue
             yield player
     remotes = getattr(world, "remote_players", None)
@@ -41,6 +45,8 @@ def iter_solid_bodies(world, ignore):
         if player is ignore or id(player) in seen or not isinstance(player, Player):
             continue
         if getattr(player, "dead", False):
+            continue
+        if getattr(player, "carried_by", None) is ignore:
             continue
         yield player
 

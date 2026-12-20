@@ -1,0 +1,17 @@
+{
+  "id": "palladium_pickaxe",
+  "type": "crafting_shaped",
+  "pattern": [
+    "###",
+    " X ",
+    " X "
+  ],
+  "key": {
+    "#": "palladium_ingot",
+    "X": "#sticks"
+  },
+  "result": {
+    "item": "palladium_pickaxe",
+    "count": 1
+  }
+}

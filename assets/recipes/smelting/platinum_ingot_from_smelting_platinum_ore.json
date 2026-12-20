@@ -1,0 +1,11 @@
+{
+  "id": "platinum_ingot_from_smelting_platinum_ore",
+  "type": "smelting",
+  "ingredient": "platinum_ore",
+  "result": {
+    "item": "platinum_ingot",
+    "count": 1
+  },
+  "cookingtime": 10.0,
+  "experience": 0.7
+}

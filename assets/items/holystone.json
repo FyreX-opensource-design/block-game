@@ -1,0 +1,14 @@
+{
+  "id": "holystone",
+  "lang": "block.holystone",
+  "tab": [
+    "building",
+    "natural"
+  ],
+  "model": "block",
+  "block": "holystone",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

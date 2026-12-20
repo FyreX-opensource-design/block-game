@@ -1,0 +1,13 @@
+{
+  "id": "zekalium",
+  "block": "zekalium_ore",
+  "target": "holystone",
+  "min_y": 72,
+  "max_y": 176,
+  "scale": 0.14,
+  "threshold": 0.66,
+  "octaves": 2,
+  "seed_offset": 917,
+  "max_vein_size": 8,
+  "enabled": true
+}

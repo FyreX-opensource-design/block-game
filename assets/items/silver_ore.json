@@ -1,0 +1,13 @@
+{
+  "id": "silver_ore",
+  "lang": "block.silver_ore",
+  "tab": [
+    "natural"
+  ],
+  "model": "block",
+  "block": "silver_ore",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

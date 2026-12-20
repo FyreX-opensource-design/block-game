@@ -1,0 +1,19 @@
+{
+  "id": "bronze_pine_planks_slab",
+  "lang": "block.bronze_pine_planks_slab",
+  "type": "slab",
+  "tab": [
+    "building"
+  ],
+  "model": "slab",
+  "hardness": 1.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "sound": "wood",
+  "loot_table": "blocks/bronze_pine_planks_slab",
+  "textures": {
+    "top": "bronze_pine_planks",
+    "side": "bronze_pine_planks",
+    "bottom": "bronze_pine_planks"
+  }
+}

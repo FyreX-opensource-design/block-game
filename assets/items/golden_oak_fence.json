@@ -1,0 +1,13 @@
+{
+  "id": "golden_oak_fence",
+  "lang": "block.golden_oak_fence",
+  "tab": [
+    "building"
+  ],
+  "model": "block",
+  "block": "golden_oak_fence",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

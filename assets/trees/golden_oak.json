@@ -1,0 +1,16 @@
+{
+  "id": "golden_oak",
+  "shape": "blob",
+  "trunk": "golden_oak_log",
+  "leaves": "golden_oak_leaves",
+  "valid_blocks": [
+    "holygrass",
+    "holysoil"
+  ],
+  "trunk_min": 5,
+  "trunk_extra": 2,
+  "extra_threshold": 0.5,
+  "radius": 2,
+  "leaf_down": 2,
+  "leaf_up": 2
+}

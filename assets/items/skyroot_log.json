@@ -1,0 +1,14 @@
+{
+  "id": "skyroot_log",
+  "lang": "block.skyroot_log",
+  "tab": [
+    "building",
+    "natural"
+  ],
+  "model": "block",
+  "block": "skyroot_log",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

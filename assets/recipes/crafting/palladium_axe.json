@@ -1,0 +1,17 @@
+{
+  "id": "palladium_axe",
+  "type": "crafting_shaped",
+  "pattern": [
+    "##",
+    "#X",
+    " X"
+  ],
+  "key": {
+    "#": "palladium_ingot",
+    "X": "#sticks"
+  },
+  "result": {
+    "item": "palladium_axe",
+    "count": 1
+  }
+}

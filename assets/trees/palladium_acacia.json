@@ -1,0 +1,16 @@
+{
+  "id": "palladium_acacia",
+  "shape": "acacia",
+  "trunk": "palladium_acacia_log",
+  "leaves": "palladium_acacia_leaves",
+  "valid_blocks": [
+    "holygrass",
+    "holysoil"
+  ],
+  "trunk_min": 5,
+  "trunk_extra": 2,
+  "extra_threshold": 0.5,
+  "radius": 2,
+  "leaf_down": 1,
+  "leaf_up": 1
+}

@@ -1,0 +1,20 @@
+{
+  "id": "silver_pickaxe",
+  "lang": "item.silver_pickaxe",
+  "tab": "tools",
+  "model": "flat",
+  "texture": "silver_pickaxe",
+  "tool": "pickaxe",
+  "max_stack": 1,
+  "left": "mine",
+  "right": "none",
+  "durability": 280,
+  "mining_level": 5,
+  "mining_speed": 9.0,
+  "attack": 5.5,
+  "attack_speed": 0.9,
+  "reach": 6.0,
+  "attack_reach": 3.5,
+  "food": 0,
+  "repair": "silver_ingot"
+}

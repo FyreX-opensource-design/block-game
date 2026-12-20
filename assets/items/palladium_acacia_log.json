@@ -1,0 +1,14 @@
+{
+  "id": "palladium_acacia_log",
+  "lang": "block.palladium_acacia_log",
+  "tab": [
+    "building",
+    "natural"
+  ],
+  "model": "block",
+  "block": "palladium_acacia_log",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

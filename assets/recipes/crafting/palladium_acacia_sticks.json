@@ -1,0 +1,15 @@
+{
+  "id": "palladium_acacia_sticks",
+  "type": "crafting_shaped",
+  "pattern": [
+    "#",
+    "#"
+  ],
+  "key": {
+    "#": "palladium_acacia_planks"
+  },
+  "result": {
+    "item": "stick",
+    "count": 4
+  }
+}

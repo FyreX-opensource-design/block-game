@@ -1,0 +1,11 @@
+{
+  "id": "bronze_pine_planks",
+  "type": "crafting_shapeless",
+  "ingredients": [
+    "bronze_pine_log"
+  ],
+  "result": {
+    "item": "bronze_pine_planks",
+    "count": 4
+  }
+}

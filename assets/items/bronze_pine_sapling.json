@@ -1,0 +1,14 @@
+{
+  "id": "bronze_pine_sapling",
+  "lang": "block.bronze_pine_sapling",
+  "tab": [
+    "natural"
+  ],
+  "model": "flat",
+  "block": "bronze_pine_sapling",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0,
+  "texture": "bronze_pine_sapling"
+}

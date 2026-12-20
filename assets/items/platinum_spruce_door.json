@@ -1,0 +1,12 @@
+{
+  "id": "platinum_spruce_door",
+  "lang": "item.platinum_spruce_door",
+  "tab": "building",
+  "model": "flat",
+  "block": "platinum_spruce_door",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0,
+  "texture": "platinum_spruce_door"
+}

@@ -1,0 +1,21 @@
+{
+  "id": "golden_grove",
+  "name": "Golden Grove",
+  "surface": "holygrass",
+  "soil": "holysoil",
+  "soil_depth": 3,
+  "scale": 0.006,
+  "octaves": 2,
+  "seed_offset": 190,
+  "ceiling": 0.34,
+  "tree_chance": 0.018,
+  "trees": [
+    "golden_oak",
+    "skyroot"
+  ],
+  "decorations": [
+    "holy_tall_grass"
+  ],
+  "grass_color": "#e6d27a",
+  "rainfall": 0.7
+}

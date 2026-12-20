@@ -1,0 +1,45 @@
+{
+  "id": "platinum_ore",
+  "lang": "block.platinum_ore",
+  "tab": [
+    "natural"
+  ],
+  "model": "cube",
+  "hardness": 4.2,
+  "tool": "pickaxe",
+  "mining_level": 6,
+  "loot_table": "blocks/platinum_ore",
+  "sound": "stone",
+  "textures": {
+    "top": "platinum_ore/platinum_ore_var_1",
+    "side": "platinum_ore/platinum_ore_var_1",
+    "bottom": "platinum_ore/platinum_ore_var_1"
+  },
+  "palettes": [
+    {
+      "top": "platinum_ore/platinum_ore_var_1",
+      "side": "platinum_ore/platinum_ore_var_1",
+      "bottom": "platinum_ore/platinum_ore_var_1"
+    },
+    {
+      "top": "platinum_ore/platinum_ore_var_2",
+      "side": "platinum_ore/platinum_ore_var_2",
+      "bottom": "platinum_ore/platinum_ore_var_2"
+    },
+    {
+      "top": "platinum_ore/platinum_ore_var_3",
+      "side": "platinum_ore/platinum_ore_var_3",
+      "bottom": "platinum_ore/platinum_ore_var_3"
+    },
+    {
+      "top": "platinum_ore/platinum_ore_var_4",
+      "side": "platinum_ore/platinum_ore_var_4",
+      "bottom": "platinum_ore/platinum_ore_var_4"
+    },
+    {
+      "top": "platinum_ore/platinum_ore_var_5",
+      "side": "platinum_ore/platinum_ore_var_5",
+      "bottom": "platinum_ore/platinum_ore_var_5"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "id": "skylands_igniter",
+  "type": "crafting_shaped",
+  "pattern": [
+    " E ",
+    "FMF",
+    " S "
+  ],
+  "key": {
+    "E": "lichenete_eye",
+    "F": "fluor_lichen",
+    "M": "#sky_metal_ingots",
+    "S": "lichen_stem"
+  },
+  "result": {
+    "item": "skylands_igniter",
+    "count": 1
+  }
+}

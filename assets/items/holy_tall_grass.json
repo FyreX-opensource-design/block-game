@@ -1,0 +1,13 @@
+{
+  "id": "holy_tall_grass",
+  "lang": "block.holy_tall_grass",
+  "tab": [
+    "natural"
+  ],
+  "model": "block",
+  "block": "holy_tall_grass",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

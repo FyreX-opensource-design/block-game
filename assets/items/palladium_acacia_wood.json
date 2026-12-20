@@ -1,0 +1,14 @@
+{
+  "id": "palladium_acacia_wood",
+  "lang": "block.palladium_acacia_wood",
+  "tab": [
+    "building",
+    "natural"
+  ],
+  "model": "block",
+  "block": "palladium_acacia_wood",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

@@ -1,0 +1,20 @@
+{
+  "id": "platinum_spruce_leaves",
+  "lang": "block.platinum_spruce_leaves",
+  "tab": "natural",
+  "model": "cube",
+  "render": "cutout",
+  "hardness": 0.2,
+  "tool": "none",
+  "mining_level": 0,
+  "loot_table": "blocks/platinum_spruce_leaves",
+  "textures": {
+    "top": "platinum_spruce_leaves",
+    "side": "platinum_spruce_leaves",
+    "bottom": "platinum_spruce_leaves"
+  },
+  "properties": {
+    "leaf": true,
+    "decayable": true
+  }
+}

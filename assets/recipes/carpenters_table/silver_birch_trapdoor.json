@@ -1,0 +1,15 @@
+{
+  "id": "silver_birch_trapdoor",
+  "type": "carpenters_table",
+  "pattern": [
+    "###",
+    "###"
+  ],
+  "key": {
+    "#": "silver_birch_planks"
+  },
+  "result": {
+    "item": "silver_birch_trapdoor",
+    "count": 2
+  }
+}

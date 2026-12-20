@@ -339,7 +339,7 @@ class MobSpawner:
         """Return (mob ids, weights) for passive mobs whose spawn rule accepts this biome."""
         from server.mobs import mobs_in_group
 
-        mobs = mobs_in_group("passive", biome_id)
+        mobs = mobs_in_group("passive", biome_id, dimension=getattr(self.world, "dimension", "overworld"))
         return tuple(mob.id for mob in mobs), tuple(mob.spawn.weight_for(biome_id) for mob in mobs)
 
     def _spawn_check(self, mob_id):
@@ -358,7 +358,10 @@ class MobSpawner:
         from server.mobs import mobs_in_group
 
         biome = biome_at(int(x), int(z), self.world.seed, self.world.biomes)
-        return tuple((mob.id, self._spawn_check(mob.id)) for mob in mobs_in_group("hostile", biome.id))
+        return tuple(
+            (mob.id, self._spawn_check(mob.id))
+            for mob in mobs_in_group("hostile", biome.id, dimension=getattr(self.world, "dimension", "overworld"))
+        )
 
     def _passive_mob_type(self, x, z):
         from server.biomes import biome_at
@@ -377,7 +380,10 @@ class MobSpawner:
         if mob_type:
             definition = MOBS.get(mob_type)
             return definition is not None and spawn_allowed(definition, self.world, x, y, z)
-        return any(spawn_allowed(mob, self.world, x, y, z) for mob in mobs_in_group("passive", ""))
+        return any(
+            spawn_allowed(mob, self.world, x, y, z)
+            for mob in mobs_in_group("passive", "", dimension=getattr(self.world, "dimension", "overworld"))
+        )
 
     def can_spawn_zombie_at(self, x, y, z, skylight=None, blocklight=None):
         """Zombie spawn rule from assets/mobs/zombie.lua."""

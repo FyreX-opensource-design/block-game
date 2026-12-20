@@ -1,0 +1,11 @@
+{
+  "id": "holysoil",
+  "lang": "block.holysoil",
+  "tab": "natural",
+  "model": "block",
+  "block": "holysoil",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

@@ -1,0 +1,11 @@
+{
+  "id": "palladium_acacia_chest",
+  "lang": "block.palladium_acacia_chest",
+  "tab": "machines",
+  "model": "block",
+  "block": "palladium_acacia_chest",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

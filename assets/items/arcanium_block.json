@@ -1,0 +1,14 @@
+{
+  "id": "arcanium_block",
+  "lang": "block.arcanium_block",
+  "tab": [
+    "building",
+    "materials"
+  ],
+  "model": "block",
+  "block": "arcanium_block",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

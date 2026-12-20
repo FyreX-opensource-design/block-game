@@ -1,0 +1,45 @@
+{
+  "id": "zekalium_ore",
+  "lang": "block.zekalium_ore",
+  "tab": [
+    "natural"
+  ],
+  "model": "cube",
+  "hardness": 3.6,
+  "tool": "pickaxe",
+  "mining_level": 3,
+  "loot_table": "blocks/zekalium_ore",
+  "sound": "stone",
+  "textures": {
+    "top": "zekalium_ore/zekalium_ore_var_1",
+    "side": "zekalium_ore/zekalium_ore_var_1",
+    "bottom": "zekalium_ore/zekalium_ore_var_1"
+  },
+  "palettes": [
+    {
+      "top": "zekalium_ore/zekalium_ore_var_1",
+      "side": "zekalium_ore/zekalium_ore_var_1",
+      "bottom": "zekalium_ore/zekalium_ore_var_1"
+    },
+    {
+      "top": "zekalium_ore/zekalium_ore_var_2",
+      "side": "zekalium_ore/zekalium_ore_var_2",
+      "bottom": "zekalium_ore/zekalium_ore_var_2"
+    },
+    {
+      "top": "zekalium_ore/zekalium_ore_var_3",
+      "side": "zekalium_ore/zekalium_ore_var_3",
+      "bottom": "zekalium_ore/zekalium_ore_var_3"
+    },
+    {
+      "top": "zekalium_ore/zekalium_ore_var_4",
+      "side": "zekalium_ore/zekalium_ore_var_4",
+      "bottom": "zekalium_ore/zekalium_ore_var_4"
+    },
+    {
+      "top": "zekalium_ore/zekalium_ore_var_5",
+      "side": "zekalium_ore/zekalium_ore_var_5",
+      "bottom": "zekalium_ore/zekalium_ore_var_5"
+    }
+  ]
+}

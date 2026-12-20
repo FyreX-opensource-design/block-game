@@ -1,0 +1,22 @@
+{
+  "id": "bronze_pine_log",
+  "lang": "block.bronze_pine_log",
+  "tab": [
+    "building",
+    "natural"
+  ],
+  "model": "cube",
+  "hardness": 2.75,
+  "tool": "axe",
+  "mining_level": 3,
+  "loot_table": "blocks/bronze_pine_log",
+  "sound": "wood",
+  "properties": {
+    "rotation": "axis"
+  },
+  "textures": {
+    "top": "bronze_pine_log_top",
+    "side": "bronze_pine_log_side",
+    "bottom": "bronze_pine_log_top"
+  }
+}

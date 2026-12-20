@@ -1,0 +1,15 @@
+{
+  "id": "platinum_spruce_wood",
+  "type": "crafting_shaped",
+  "pattern": [
+    "##",
+    "##"
+  ],
+  "key": {
+    "#": "platinum_spruce_log"
+  },
+  "result": {
+    "item": "platinum_spruce_wood",
+    "count": 3
+  }
+}

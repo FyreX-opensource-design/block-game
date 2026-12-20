@@ -6,6 +6,12 @@
     "birch_leaves",
     "spruce_leaves",
     "redwood_leaves",
-    "jungle_leaves"
+    "jungle_leaves",
+    "skyroot_leaves",
+    "golden_oak_leaves",
+    "silver_birch_leaves",
+    "bronze_pine_leaves",
+    "platinum_spruce_leaves",
+    "palladium_acacia_leaves"
   ]
 }

@@ -1,0 +1,15 @@
+{
+  "id": "golden_oak_trapdoor",
+  "type": "carpenters_table",
+  "pattern": [
+    "###",
+    "###"
+  ],
+  "key": {
+    "#": "golden_oak_planks"
+  },
+  "result": {
+    "item": "golden_oak_trapdoor",
+    "count": 2
+  }
+}

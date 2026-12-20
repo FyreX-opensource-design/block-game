@@ -1,0 +1,13 @@
+{
+  "id": "gold_ore",
+  "lang": "block.gold_ore",
+  "tab": [
+    "natural"
+  ],
+  "model": "block",
+  "block": "gold_ore",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

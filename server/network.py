@@ -19,7 +19,7 @@ import numpy as np
 from server.blocks import CHUNK_SIZE, LOAD_RADIUS, VERTICAL_RADIUS, SECTION_COUNT
 from server.commands import CommandContext, CommandHandler
 from server.damage import DEFAULT_MAX_HEALTH
-from server.items import ITEMS
+from server.items import ITEMS, attack_damage
 from server.player import Player
 from server.profile import SKIN_SIZE
 from server.stacks import normalize_stack, stack_count, stack_id
@@ -129,6 +129,7 @@ class RemoteClient:
         self.out_queue = []
         self.alive = True
         self.last_attack_time = 0.0
+        self.portal_armed = True
 
     def send(self, packet):
         if not self.alive:
@@ -154,6 +155,7 @@ class MultiplayerServer:
         world_name="multiplayer",
         seed=1337,
         gamemode="survival",
+        dimension="overworld",
     ):
         self.host = host
         self.requested_port = port
@@ -164,6 +166,7 @@ class MultiplayerServer:
         self.world_name = world_name
         self.seed = seed
         self.gamemode = str(gamemode or "survival").lower()
+        self.dimension = str(dimension or "overworld")
         self.world = world
         if self.world is not None:
             self._setup_world_callbacks(self.world)
@@ -178,6 +181,12 @@ class MultiplayerServer:
         self.weather_session = None
         self.weather_proc = None
         self._weather_seq = 0
+        self.skylands_client = None
+        self.skylands_session = None
+        self.skylands_proc = None
+        self.clock_client = None
+        self.master_address = None
+        self.pending_transfers = {}
         self.pending_clients = []  # unauthenticated RemoteClients
         self.running = False
         self.server_sock = None
@@ -324,7 +333,10 @@ class MultiplayerServer:
                 store=self.catalog.store_for(info.id),
                 day_time=getattr(info, "day_time", 1000.0),
                 spawn_point=getattr(info, "spawn", None),
+                dimension=self.dimension,
             )
+            if self.dimension == "skylands":
+                self.world.clock_slave = True
             self._setup_world_callbacks(self.world)
             self.world_info = info
             self.world_dir = self.catalog._folder(info.id)
@@ -347,6 +359,9 @@ class MultiplayerServer:
         from server.weather_link import WeatherSession
 
         self.weather_session = WeatherSession(self.world)
+        from server.skylands import clear_testing_spawn_portal
+
+        clear_testing_spawn_portal(self.world)
 
         self._thread = threading.Thread(target=self._run_loop, daemon=True)
         self._thread.start()
@@ -381,9 +396,22 @@ class MultiplayerServer:
             except Exception:
                 pass
             self.weather_proc = None
+        if self.skylands_proc is not None:
+            self.skylands_proc.terminate()
+            try:
+                self.skylands_proc.wait(timeout=1.0)
+            except Exception:
+                pass
+            self.skylands_proc = None
         if self.weather_client is not None:
             self.weather_client.close()
             self.weather_client = None
+        if self.skylands_client is not None:
+            self.skylands_client.close()
+            self.skylands_client = None
+        if self.clock_client is not None:
+            self.clock_client.close()
+            self.clock_client = None
         for client in list(self.clients.values()) + list(self.pending_clients):
             try:
                 send_packet(client.sock, {"type": "disconnect", "reason": "Server closed"})
@@ -412,6 +440,8 @@ class MultiplayerServer:
             tracked = self.pending_clients + list(self.clients.values())
             if self.weather_client is not None:
                 tracked.append(self.weather_client)
+            if self.skylands_client is not None:
+                tracked.append(self.skylands_client)
             active_clients = [c for c in tracked if c.alive and getattr(c, "sock", None) is not None]
             client_by_sock = {c.sock: c for c in active_clients}
             all_socks.extend(client_by_sock.keys())
@@ -483,8 +513,16 @@ class MultiplayerServer:
             # client and the other players never see it.
             self._update_player_falling()
             prev_entities = {e.id: e for e in self.world.entities}
+            if self.clock_client is not None:
+                self.clock_client.pump(self.world)
+                pending = getattr(self.clock_client, "pending_arrivals", None)
+                if pending:
+                    self.pending_transfers.update(pending)
+                    pending.clear()
             self.world.advance_time(0.02)
             self._tick_weather(0.02)
+            self._tick_skylands(0.02)
+            self._check_dimension_crossings()
             self._time_sync_timer += 0.02
             if self._time_sync_timer >= 2.0:
                 self._time_sync_timer = 0.0
@@ -662,6 +700,9 @@ class MultiplayerServer:
                 "hurt_time": float(player.hurt_time),
                 "dead": bool(player.dead),
                 "fire_kind": str(getattr(player, "fire_kind", "") or ""),
+                "bound_time": float(getattr(player, "bound_time", 0.0) or 0.0),
+                "bound_kind": str(getattr(player, "bound_kind", "") or ""),
+                "carried_by": getattr(getattr(player, "carried_by", None), "id", None),
             }
         )
 
@@ -724,6 +765,11 @@ class MultiplayerServer:
                 in_water = player.in_water()
             except Exception:
                 in_water = False
+            player.tick_bind(dt)
+            if player.is_bound():
+                client.pos = list(player.pos)
+                client.vel = [0.0, 0.0, 0.0]
+                client.send({"type": "teleport", "pos": list(player.pos), "vel": [0.0, 0.0, 0.0]})
             events = player.update_health(dt, grounded=grounded, in_water=in_water)
             if player.dead:
                 cause = ""
@@ -740,10 +786,12 @@ class MultiplayerServer:
                 or getattr(client, "_last_synced_health", None) != player.health
                 or getattr(client, "_last_synced_hunger", None) != player.hunger
                 or getattr(client, "_last_synced_fire", None) != fire_kind
+                or getattr(client, "_last_synced_bound", None) != float(getattr(player, "bound_time", 0.0) or 0.0)
             ):
                 client._last_synced_health = player.health
                 client._last_synced_hunger = player.hunger
                 client._last_synced_fire = fire_kind
+                client._last_synced_bound = float(getattr(player, "bound_time", 0.0) or 0.0)
                 self._send_player_health(client, player)
             if getattr(client, "_last_broadcast_fire", "") != fire_kind:
                 client._last_broadcast_fire = fire_kind
@@ -799,15 +847,162 @@ class MultiplayerServer:
         self.weather_session.map_left = 0.0
         client.send(self.weather_session.welcome())
 
+    def _attach_skylands(self, client):
+        if self.skylands_client is not None and self.skylands_client is not client and self.skylands_client.alive:
+            client.send({"type": "disconnect", "reason": "A skylands server is already connected"})
+            client.close()
+            return
+        if client in self.pending_clients:
+            self.pending_clients.remove(client)
+        client.role = "skylands"
+        self.skylands_client = client
+        if self.skylands_session is None and self.world is not None:
+            from server.dimension_link import SkylandsSession
+
+            self.skylands_session = SkylandsSession(self.world)
+        if self.skylands_session is None:
+            client.close()
+            return
+        self.skylands_session.sync_left = 0.0
+        client.send(self.skylands_session.welcome())
+        hello_port = int(getattr(client, "_hello_port", 0) or 0)
+        hello_host = str(getattr(client, "_hello_host", "") or "127.0.0.1")
+        if hello_port:
+            self.skylands_session.address = (hello_host, hello_port)
+
+    def _tick_skylands(self, dt):
+        session = self.skylands_session
+        client = self.skylands_client
+        if session is None or client is None or not client.alive:
+            return
+        session.tick(dt)
+        for packet in session.take_outgoing():
+            client.send(packet)
+
+    def _arrival_for(self, token):
+        token = str(token or "")
+        if not token:
+            return None
+        if token in self.pending_transfers:
+            return self.pending_transfers.pop(token)
+        if self.skylands_session is not None:
+            return self.skylands_session.take_arrival(token)
+        return None
+
+    def _check_dimension_crossings(self):
+        if self.world is None:
+            return
+        from server.dimension_link import transfer_packet
+        from server.skylands import (
+            arrival_in_overworld,
+            arrival_in_skylands,
+            crossed_overworld_ceiling,
+            crossed_skylands_floor,
+            player_touches_portal,
+        )
+        import secrets
+
+        if self.dimension == "skylands":
+            master = self.master_address
+            clock = self.clock_client
+            if master is None or clock is None:
+                return
+            for client in list(self.clients.values()):
+                if not client.alive or not client.uuid or getattr(client, "transferring", False):
+                    continue
+                in_portal = player_touches_portal(self.world, client.pos)
+                if not in_portal:
+                    client.portal_armed = True
+                use_portal = in_portal and getattr(client, "portal_armed", True)
+                if not use_portal and not crossed_skylands_floor(client.pos[1]):
+                    continue
+                token = secrets.token_hex(8)
+                if use_portal:
+                    pos = [float(client.pos[0]), float(client.pos[1]), float(client.pos[2])]
+                    client.portal_armed = False
+                else:
+                    pos = arrival_in_overworld(client.pos[0], client.pos[2])
+                clock.send_arrival(
+                    {
+                        "type": "player_arrive",
+                        "token": token,
+                        "uuid": client.uuid,
+                        "pos": pos,
+                        "yaw": client.yaw,
+                        "pitch": client.pitch,
+                        "via": "portal" if use_portal else "fall",
+                    }
+                )
+                client.send(transfer_packet(master[0], master[1], token, pos, "overworld"))
+                client.transferring = True
+                client.pos = list(pos)
+            return
+
+        session = self.skylands_session
+        link = self.skylands_client
+        if session is None or link is None or not link.alive or not session.address:
+            return
+        host, port = session.address
+        sky = None
+        for client in list(self.clients.values()):
+            if not client.alive or not client.uuid or getattr(client, "transferring", False):
+                continue
+            in_portal = player_touches_portal(self.world, client.pos)
+            if not in_portal:
+                client.portal_armed = True
+            use_portal = in_portal and getattr(client, "portal_armed", True)
+            if not use_portal and not crossed_overworld_ceiling(client.pos[1]):
+                continue
+            token = secrets.token_hex(8)
+            if use_portal:
+                pos = [float(client.pos[0]), float(client.pos[1]), float(client.pos[2])]
+                client.portal_armed = False
+            else:
+                if sky is None:
+                    from server.world import World
+
+                    sky = World(seed=self.world.seed, dimension="skylands", caves=[], ores=[], load_entities=False)
+                pos = arrival_in_skylands(sky, client.pos[0], client.pos[2])
+            link.send(
+                {
+                    "type": "player_arrive",
+                    "token": token,
+                    "uuid": client.uuid,
+                    "pos": pos,
+                    "yaw": client.yaw,
+                    "pitch": client.pitch,
+                    "via": "portal" if use_portal else "rise",
+                }
+            )
+            client.send(transfer_packet(host, port, token, pos, "skylands"))
+            client.transferring = True
+            client.pos = list(pos)
+
     def _handle_packet(self, client, packet):
         p_type = packet.get("type")
         if p_type == "weather_hello":
             self._attach_weather(client)
             return
+        if p_type == "skylands_hello":
+            client._hello_host = str(packet.get("host") or "127.0.0.1")
+            client._hello_port = int(packet.get("port") or 0)
+            self._attach_skylands(client)
+            return
         if getattr(client, "role", "player") == "weather":
             if self.weather_session is not None:
                 self.weather_session.on_packet(packet)
                 for reply in self.weather_session.take_outgoing():
+                    client.send(reply)
+            return
+        if getattr(client, "role", "player") == "skylands":
+            if self.skylands_session is not None:
+                self.skylands_session.on_packet(packet)
+                if packet.get("type") == "skylands_listen":
+                    host = str(packet.get("host") or "127.0.0.1")
+                    port = int(packet.get("port") or 0)
+                    if port:
+                        self.skylands_session.address = (host, port)
+                for reply in self.skylands_session.take_outgoing():
                     client.send(reply)
             return
         if p_type == "login":
@@ -862,6 +1057,20 @@ class MultiplayerServer:
                 ground = self.world.column_top(int(math.floor(sp_x)), int(math.floor(sp_z)))
                 client.pos = [float(sp_x), float(max(sp_y, ground + 1.0)), float(sp_z)]
                 player.pos = list(client.pos)
+
+            arrival = self._arrival_for(packet.get("transfer"))
+            if arrival:
+                pos = [float(v) for v in arrival.get("pos", client.pos)]
+                if arrival.get("via") == "portal":
+                    from server.skylands import resolve_portal_arrival
+
+                    pos = resolve_portal_arrival(self.world, pos)
+                client.pos = pos
+                client.yaw = float(arrival.get("yaw", client.yaw))
+                client.pitch = float(arrival.get("pitch", client.pitch))
+                player.pos = list(client.pos)
+                player.yaw = client.yaw
+                player.pitch = client.pitch
 
             # Restore health; a saved fatal value means the player respawns.
             try:
@@ -926,6 +1135,7 @@ class MultiplayerServer:
                     "players": existing_players,
                     "entities": [e.to_dict() for e in self.world.entities] if self.world else [],
                     "day_time": self.world.day_time if self.world else 1000.0,
+                    "dimension": getattr(self.world, "dimension", self.dimension),
                     "health": float(player.health),
                     "max_health": float(player.max_health),
                     "hunger": float(getattr(player, "hunger", 20.0)),
@@ -958,6 +1168,12 @@ class MultiplayerServer:
 
         elif p_type == "player_move":
             if not client.uuid:
+                return
+            bound_player = self.world.players.get(client.uuid) if self.world is not None else None
+            if bound_player is not None and bound_player.is_bound():
+                client.pos = list(bound_player.pos)
+                client.vel = [0.0, 0.0, 0.0]
+                client.send({"type": "teleport", "pos": list(bound_player.pos), "vel": [0.0, 0.0, 0.0]})
                 return
             client.pos = list(packet.get("pos", client.pos))
             client.vel = list(packet.get("vel", client.vel))
@@ -1016,6 +1232,9 @@ class MultiplayerServer:
             self.broadcast(move_msg, exclude=client.uuid)
 
         elif p_type == "set_block":
+            actor = self.world.players.get(client.uuid) if self.world is not None else None
+            if actor is not None and actor.is_bound():
+                return
             x = int(packet.get("x", 0))
             y = int(packet.get("y", 0))
             z = int(packet.get("z", 0))
@@ -1084,6 +1303,9 @@ class MultiplayerServer:
 
 
         elif p_type == "drop_item":
+            actor = self.world.players.get(client.uuid) if self.world is not None else None
+            if actor is not None and actor.is_bound():
+                return
             item = str(packet.get("item", ""))
             count = int(packet.get("count", 1))
             pos = list(packet.get("pos", [0.0, 0.0, 0.0]))
@@ -1101,6 +1323,9 @@ class MultiplayerServer:
                     self.broadcast({"type": "remove_entity", "id": entity_id})
 
         elif p_type == "eat_item":
+            actor = self.world.players.get(client.uuid) if self.world is not None else None
+            if actor is not None and actor.is_bound():
+                return
             item_id = str(packet.get("item", ""))
             if self.world is not None and item_id and client.uuid:
                 player = self.world.players.get(client.uuid)
@@ -1200,6 +1425,9 @@ class MultiplayerServer:
                             self.clients[c_uuid].send(sync_msg)
 
         elif p_type == "shoot":
+            actor = self.world.players.get(client.uuid) if self.world is not None else None
+            if actor is not None and actor.is_bound():
+                return
             from server.ranged import ARROWS, BOWS, MIN_POWER, fire_arrow, shot_origin
 
             bow = BOWS.get(str(packet.get("bow", "")))
@@ -1226,6 +1454,9 @@ class MultiplayerServer:
             )
 
         elif p_type == "attack_entity":
+            actor = self.world.players.get(client.uuid) if self.world is not None else None
+            if actor is not None and actor.is_bound():
+                return
             entity_id = int(packet.get("id", 0))
             item_id = str(packet.get("item") or getattr(client, "held_item", "") or "")
             if self.world is not None:
@@ -1248,7 +1479,7 @@ class MultiplayerServer:
                             attacker_player = self.world.players.get(client.uuid)
                             if attacker_player is not None and attacker_player.survival:
                                 attacker_player.add_exhaustion(0.1)
-                            attack_dmg = float(getattr(held, "attack", 1.0) or 1.0) if held else 1.0
+                            attack_dmg = attack_damage(held, entity)
                             damaged = entity.take_damage(attack_dmg, attacker=client, world=self.world)
                             if damaged:
                                 self.broadcast({
@@ -1261,6 +1492,9 @@ class MultiplayerServer:
                                 })
 
         elif p_type == "attack_player":
+            actor = self.world.players.get(client.uuid) if self.world is not None else None
+            if actor is not None and actor.is_bound():
+                return
             target_uuid = str(packet.get("uuid", ""))
             item_id = str(packet.get("item") or getattr(client, "held_item", "") or "")
             if self.world is not None and target_uuid in self.world.players:
@@ -1284,7 +1518,7 @@ class MultiplayerServer:
                             attacker_player = self.world.players.get(client.uuid)
                             if attacker_player is not None and attacker_player.survival:
                                 attacker_player.add_exhaustion(0.1)
-                            attack_dmg = float(getattr(held, "attack", 1.0) or 1.0) if held else 1.0
+                            attack_dmg = attack_damage(held, target_player)
                             dealt = target_player.take_damage(attack_dmg)
                             if dealt > 0.0:
                                 kdx = t_pos[0] - p_pos[0]
@@ -1313,6 +1547,9 @@ class MultiplayerServer:
                                     self._respawn_client_player(target_client, target_player, cause=f"slain by {attacker_name}")
 
         elif p_type == "interact_entity":
+            actor = self.world.players.get(client.uuid) if self.world is not None else None
+            if actor is not None and actor.is_bound():
+                return
             entity_id = int(packet.get("id", 0))
             item_id = str(packet.get("item", ""))
             if self.world is not None:
@@ -1539,6 +1776,12 @@ def main(argv=None):
         action="store_true",
         help="Do not start a local weather process; wait for one to connect",
     )
+    parser.add_argument(
+        "--no-spawn-skylands",
+        action="store_true",
+        help="Do not start a local skylands process; wait for one to connect",
+    )
+    parser.add_argument("--skylands-port", type=int, default=25567, help="Port for the local skylands server")
     args = parser.parse_args(argv)
 
     server = MultiplayerServer(
@@ -1563,6 +1806,23 @@ def main(argv=None):
     print("  • A weather server on another machine connects with:")
     print(f"      python -m server.weather_server --world HOST:{server.actual_port}")
     print("    That process is separate, so it can run under its own cgroup.")
+    skylands_port = int(args.skylands_port or 25567)
+    if args.no_spawn_skylands:
+        print("  • Skylands: waiting for a skylands server aimed at this world")
+    else:
+        from server.skylands_server import spawn_skylands_process
+
+        server.skylands_proc = spawn_skylands_process(
+            weather_target,
+            port=skylands_port,
+            saves_dir=args.saves_dir,
+            world_name=args.world,
+            seed=server.seed,
+        )
+        print(f"  • Skylands: local process on port {skylands_port} following {weather_target}")
+    print("  • A skylands server on another machine connects with:")
+    print(f"      python -m server.skylands_server --world HOST:{server.actual_port} --port {skylands_port}")
+    print("    The main world is the PTP master clock, the same role it holds for weather.")
     try:
         from client.settings import get_local_ips
         local_ips = get_local_ips()

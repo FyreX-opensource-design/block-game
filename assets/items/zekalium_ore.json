@@ -1,0 +1,13 @@
+{
+  "id": "zekalium_ore",
+  "lang": "block.zekalium_ore",
+  "tab": [
+    "natural"
+  ],
+  "model": "block",
+  "block": "zekalium_ore",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

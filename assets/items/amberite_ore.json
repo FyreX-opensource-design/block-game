@@ -1,0 +1,13 @@
+{
+  "id": "amberite_ore",
+  "lang": "block.amberite_ore",
+  "tab": [
+    "natural"
+  ],
+  "model": "block",
+  "block": "amberite_ore",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

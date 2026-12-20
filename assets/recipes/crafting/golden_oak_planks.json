@@ -1,0 +1,11 @@
+{
+  "id": "golden_oak_planks",
+  "type": "crafting_shapeless",
+  "ingredients": [
+    "golden_oak_log"
+  ],
+  "result": {
+    "item": "golden_oak_planks",
+    "count": 4
+  }
+}

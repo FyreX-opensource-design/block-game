@@ -1,0 +1,16 @@
+{
+  "id": "platinum_spruce_fence_gate",
+  "type": "carpenters_table",
+  "pattern": [
+    "S#S",
+    "S#S"
+  ],
+  "key": {
+    "#": "platinum_spruce_planks",
+    "S": "#sticks"
+  },
+  "result": {
+    "item": "platinum_spruce_fence_gate",
+    "count": 1
+  }
+}

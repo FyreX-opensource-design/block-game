@@ -1921,6 +1921,7 @@ class ArrowEntity:
         age=0.0,
         entity_id=None,
         recoverable=True,
+        knockback=5.5,
     ):
         if entity_id is None:
             self.id = ItemEntity._next_id
@@ -1939,6 +1940,7 @@ class ArrowEntity:
         self.effects = tuple(dict(effect) for effect in (effects or ()))
         self.owner = str(owner or "")
         self.recoverable = bool(recoverable)
+        self.knockback = float(knockback)
         self.age = float(age)
         self.lifetime = 8.0
         self.alive = True
@@ -2085,9 +2087,10 @@ class ArrowEntity:
             player.death_cause = self._death_cause(world)
         vx, vz = self.vel[0], self.vel[2]
         length = math.hypot(vx, vz) or 1.0
-        player.vel[0] = (vx / length) * 5.5
-        player.vel[2] = (vz / length) * 5.5
-        player.vel[1] = 3.5
+        knock = float(getattr(self, "knockback", 5.5) or 5.5)
+        player.vel[0] = (vx / length) * knock
+        player.vel[2] = (vz / length) * knock
+        player.vel[1] = 3.5 if knock <= 6.0 else 4.2
         from server.ranged import apply_arrow_effects
 
         apply_arrow_effects(player, self.effects, self.power, self.vel)
@@ -2102,9 +2105,12 @@ class ArrowEntity:
             if str(getattr(entity, "uuid", "")) == self.owner:
                 name = str(getattr(entity, "name", "") or "")
                 break
+        holy = self.arrow_id == "holy_orb"
         if not name:
-            return "shot by an arrow"
+            return "struck by a holy orb" if holy else "shot by an arrow"
         article = "an" if name[:1].lower() in "aeiou" else "a"
+        if holy:
+            return f"struck by {article} {name}"
         return f"shot by {article} {name}"
 
     def _drop(self, world):
@@ -2131,6 +2137,7 @@ class ArrowEntity:
             "effects": [dict(effect) for effect in self.effects],
             "owner": self.owner,
             "recoverable": self.recoverable,
+            "knockback": self.knockback,
             "age": round(self.age, 3),
         }
 
@@ -2148,6 +2155,7 @@ class ArrowEntity:
             age=data.get("age", 0),
             entity_id=data.get("id"),
             recoverable=data.get("recoverable", True),
+            knockback=data.get("knockback", 5.5),
         )
         return arrow
 
@@ -2218,6 +2226,34 @@ class AssetMob(Mob):
         )
         self.name = definition.name
         apply_mob_asset(self)
+
+    def take_damage(self, amount, attacker=None, knockback_dir=None, world=None):
+        res = super().take_damage(amount, attacker=attacker, knockback_dir=knockback_dir, world=world)
+        self.panic_timer = 0.0
+        if attacker is not None and self.goals is not None:
+            for _, goal in self.goals.goals:
+                if hasattr(goal, "target"):
+                    goal.target = attacker
+        if res and self.mob_type == "arcane_arachnid" and attacker is not None and hasattr(attacker, "bind"):
+            attacker.bind(3.2, "venom")
+            world = world if world is not None else getattr(self, "world", None)
+            server = getattr(world, "server", None) if world is not None else None
+            if server is not None:
+                target_uuid = getattr(attacker, "uuid", None)
+                target_client = server.clients.get(target_uuid)
+                if target_client is not None:
+                    server._send_player_health(target_client, attacker)
+        return res
+
+    def on_death(self, world=None, killer=None):
+        prey = getattr(self, "prey", None)
+        if prey is not None:
+            prey.carried_by = None
+            if getattr(prey, "bound_kind", "") == "silk":
+                prey.bound_time = 0.0
+                prey.bound_kind = ""
+            self.prey = None
+        super().on_death(world=world, killer=killer)
 
     @classmethod
     def from_dict(cls, data):

@@ -1,0 +1,14 @@
+{
+  "id": "platinum_spruce_sapling",
+  "lang": "block.platinum_spruce_sapling",
+  "tab": [
+    "natural"
+  ],
+  "model": "flat",
+  "block": "platinum_spruce_sapling",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0,
+  "texture": "platinum_spruce_sapling"
+}

@@ -1,0 +1,22 @@
+{
+  "id": "platinum_spruce_log",
+  "lang": "block.platinum_spruce_log",
+  "tab": [
+    "building",
+    "natural"
+  ],
+  "model": "cube",
+  "hardness": 3.5,
+  "tool": "axe",
+  "mining_level": 6,
+  "loot_table": "blocks/platinum_spruce_log",
+  "sound": "wood",
+  "properties": {
+    "rotation": "axis"
+  },
+  "textures": {
+    "top": "platinum_spruce_log_top",
+    "side": "platinum_spruce_log_side",
+    "bottom": "platinum_spruce_log_top"
+  }
+}

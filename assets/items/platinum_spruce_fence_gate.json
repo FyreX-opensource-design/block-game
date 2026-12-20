@@ -1,0 +1,13 @@
+{
+  "id": "platinum_spruce_fence_gate",
+  "lang": "block.platinum_spruce_fence_gate",
+  "tab": [
+    "building"
+  ],
+  "model": "block",
+  "block": "platinum_spruce_fence_gate",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

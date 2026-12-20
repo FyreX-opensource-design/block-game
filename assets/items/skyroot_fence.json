@@ -1,0 +1,13 @@
+{
+  "id": "skyroot_fence",
+  "lang": "block.skyroot_fence",
+  "tab": [
+    "building"
+  ],
+  "model": "block",
+  "block": "skyroot_fence",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

@@ -1,0 +1,17 @@
+{
+  "id": "arcanium_hoe",
+  "type": "crafting_shaped",
+  "pattern": [
+    "##",
+    " X",
+    " X"
+  ],
+  "key": {
+    "#": "arcanium_ingot",
+    "X": "#sticks"
+  },
+  "result": {
+    "item": "arcanium_hoe",
+    "count": 1
+  }
+}

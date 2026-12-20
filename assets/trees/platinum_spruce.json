@@ -1,0 +1,16 @@
+{
+  "id": "platinum_spruce",
+  "shape": "spruce",
+  "trunk": "platinum_spruce_log",
+  "leaves": "platinum_spruce_leaves",
+  "valid_blocks": [
+    "holygrass",
+    "holysoil"
+  ],
+  "trunk_min": 7,
+  "trunk_extra": 3,
+  "extra_threshold": 0.5,
+  "radius": 3,
+  "leaf_down": 6,
+  "leaf_up": 1
+}

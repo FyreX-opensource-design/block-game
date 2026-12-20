@@ -1,0 +1,21 @@
+{
+  "id": "palladium_savanna",
+  "name": "Palladium Savanna",
+  "surface": "holygrass",
+  "soil": "holysoil",
+  "soil_depth": 3,
+  "scale": 0.006,
+  "octaves": 2,
+  "seed_offset": 190,
+  "ceiling": 1.0,
+  "tree_chance": 0.008,
+  "trees": [
+    "palladium_acacia",
+    "skyroot"
+  ],
+  "decorations": [
+    "holy_tall_grass"
+  ],
+  "grass_color": "#d7ddd0",
+  "rainfall": 0.7
+}

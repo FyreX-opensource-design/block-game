@@ -1,0 +1,17 @@
+{
+  "id": "zekalium_sword",
+  "type": "crafting_shaped",
+  "pattern": [
+    "#",
+    "#",
+    "X"
+  ],
+  "key": {
+    "#": "zekalium_ingot",
+    "X": "#sticks"
+  },
+  "result": {
+    "item": "zekalium_sword",
+    "count": 1
+  }
+}

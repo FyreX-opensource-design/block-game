@@ -1,0 +1,45 @@
+{
+  "id": "amberite_ore",
+  "lang": "block.amberite_ore",
+  "tab": [
+    "natural"
+  ],
+  "model": "cube",
+  "hardness": 3.0,
+  "tool": "pickaxe",
+  "mining_level": 1,
+  "loot_table": "blocks/amberite_ore",
+  "sound": "stone",
+  "textures": {
+    "top": "amberite_ore/amberite_ore_var_1",
+    "side": "amberite_ore/amberite_ore_var_1",
+    "bottom": "amberite_ore/amberite_ore_var_1"
+  },
+  "palettes": [
+    {
+      "top": "amberite_ore/amberite_ore_var_1",
+      "side": "amberite_ore/amberite_ore_var_1",
+      "bottom": "amberite_ore/amberite_ore_var_1"
+    },
+    {
+      "top": "amberite_ore/amberite_ore_var_2",
+      "side": "amberite_ore/amberite_ore_var_2",
+      "bottom": "amberite_ore/amberite_ore_var_2"
+    },
+    {
+      "top": "amberite_ore/amberite_ore_var_3",
+      "side": "amberite_ore/amberite_ore_var_3",
+      "bottom": "amberite_ore/amberite_ore_var_3"
+    },
+    {
+      "top": "amberite_ore/amberite_ore_var_4",
+      "side": "amberite_ore/amberite_ore_var_4",
+      "bottom": "amberite_ore/amberite_ore_var_4"
+    },
+    {
+      "top": "amberite_ore/amberite_ore_var_5",
+      "side": "amberite_ore/amberite_ore_var_5",
+      "bottom": "amberite_ore/amberite_ore_var_5"
+    }
+  ]
+}

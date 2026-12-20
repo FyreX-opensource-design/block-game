@@ -1,0 +1,13 @@
+{
+  "id": "arcanium_ore",
+  "lang": "block.arcanium_ore",
+  "tab": [
+    "natural"
+  ],
+  "model": "block",
+  "block": "arcanium_ore",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

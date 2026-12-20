@@ -25,7 +25,7 @@ class NetworkClient:
         self.out_queue = []
         self.error = None
 
-    def connect(self, timeout=5.0):
+    def connect(self, timeout=5.0, transfer=None):
         """Connect to the server and send login packet."""
         if str(self.host).endswith(".255"):
             self.error = f"Cannot connect to {self.host}: .255 is a broadcast address, not a device IP"
@@ -43,6 +43,8 @@ class NetworkClient:
                 "username": self.username,
                 "skin": encode_skin(self.skin_rgba),
             }
+            if transfer:
+                login_packet["transfer"] = str(transfer)
             send_packet(self.sock, login_packet)
 
             # Start background reader/writer thread

@@ -1,0 +1,15 @@
+{
+  "id": "skyroot_trapdoor",
+  "type": "carpenters_table",
+  "pattern": [
+    "###",
+    "###"
+  ],
+  "key": {
+    "#": "skyroot_planks"
+  },
+  "result": {
+    "item": "skyroot_trapdoor",
+    "count": 2
+  }
+}

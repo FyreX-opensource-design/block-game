@@ -1,0 +1,16 @@
+{
+  "id": "silver_birch_fence_gate",
+  "type": "carpenters_table",
+  "pattern": [
+    "S#S",
+    "S#S"
+  ],
+  "key": {
+    "#": "silver_birch_planks",
+    "S": "#sticks"
+  },
+  "result": {
+    "item": "silver_birch_fence_gate",
+    "count": 1
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "id": "skyroot_crafting_table",
+  "lang": "block.skyroot_crafting_table",
+  "tab": "machines",
+  "model": "block",
+  "block": "skyroot_crafting_table",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

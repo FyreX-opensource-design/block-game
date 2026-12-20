@@ -1,0 +1,11 @@
+{
+  "id": "gold_ingot_from_smelting_raw_gold",
+  "type": "smelting",
+  "ingredient": "raw_gold",
+  "result": {
+    "item": "gold_ingot",
+    "count": 1
+  },
+  "cookingtime": 10.0,
+  "experience": 0.7
+}

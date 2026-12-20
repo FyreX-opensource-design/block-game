@@ -1,0 +1,17 @@
+{
+  "id": "platinum_axe",
+  "type": "crafting_shaped",
+  "pattern": [
+    "##",
+    "#X",
+    " X"
+  ],
+  "key": {
+    "#": "platinum_ingot",
+    "X": "#sticks"
+  },
+  "result": {
+    "item": "platinum_axe",
+    "count": 1
+  }
+}

@@ -13,6 +13,18 @@
     "redwood_leaves",
     "redwood_leaves_persistent",
     "jungle_leaves",
-    "jungle_leaves_persistent"
+    "jungle_leaves_persistent",
+    "skyroot_leaves",
+    "skyroot_leaves_persistent",
+    "golden_oak_leaves",
+    "golden_oak_leaves_persistent",
+    "silver_birch_leaves",
+    "silver_birch_leaves_persistent",
+    "bronze_pine_leaves",
+    "bronze_pine_leaves_persistent",
+    "platinum_spruce_leaves",
+    "platinum_spruce_leaves_persistent",
+    "palladium_acacia_leaves",
+    "palladium_acacia_leaves_persistent"
   ]
 }

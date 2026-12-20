@@ -1,0 +1,22 @@
+{
+  "id": "golden_oak_wood",
+  "lang": "block.golden_oak_wood",
+  "tab": [
+    "building",
+    "natural"
+  ],
+  "model": "cube",
+  "hardness": 3.0,
+  "tool": "axe",
+  "mining_level": 4,
+  "loot_table": "blocks/golden_oak_wood",
+  "sound": "wood",
+  "properties": {
+    "rotation": "axis"
+  },
+  "textures": {
+    "top": "golden_oak_log_side",
+    "side": "golden_oak_log_side",
+    "bottom": "golden_oak_log_side"
+  }
+}

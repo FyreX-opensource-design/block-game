@@ -34,6 +34,8 @@ class Item:
         attack_speed=1.0,
         reach=6.0,
         attack_reach=3.5,
+        undead_attack=None,
+        living_attack=None,
     ):
         self.id = item_id
         self.name = name
@@ -58,8 +60,28 @@ class Item:
         self.reach = float(reach)
         # attack_reach: entity attack distance (melee).
         self.attack_reach = float(attack_reach)
+        self.undead_attack = None if undead_attack is None else float(undead_attack)
+        self.living_attack = None if living_attack is None else float(living_attack)
         self.book = None
         self.icon = (0.0, 0.0, 1.0, 1.0)
+
+
+UNDEAD_MOBS = frozenset({"zombie", "desert_zombie", "skeleton", "desert_skeleton"})
+
+
+def attack_damage(item, target=None):
+    """Return melee damage, applying zekalium-style undead and living modifiers."""
+    if item is None:
+        return 1.0
+    base = float(getattr(item, "attack", 1.0) or 1.0)
+    undead = getattr(item, "undead_attack", None)
+    living = getattr(item, "living_attack", None)
+    if undead is None and living is None:
+        return base
+    mob_type = str(getattr(target, "mob_type", None) or getattr(target, "type", "") or "")
+    if mob_type in UNDEAD_MOBS:
+        return float(undead if undead is not None else base)
+    return float(living if living is not None else base)
 
 
 def canonical_item(value):
@@ -243,6 +265,8 @@ def _item_from_entry(entry, name, tab_ids):
         attack_speed=attack_speed,
         reach=reach,
         attack_reach=attack_reach,
+        undead_attack=entry.get("undead_attack"),
+        living_attack=entry.get("living_attack"),
     )
     book = entry.get("book")
     if book not in (None, ""):

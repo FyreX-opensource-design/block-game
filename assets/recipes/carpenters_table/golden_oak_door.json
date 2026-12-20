@@ -1,0 +1,16 @@
+{
+  "id": "golden_oak_door",
+  "type": "carpenters_table",
+  "pattern": [
+    "##",
+    "##",
+    "##"
+  ],
+  "key": {
+    "#": "golden_oak_planks"
+  },
+  "result": {
+    "item": "golden_oak_door",
+    "count": 3
+  }
+}

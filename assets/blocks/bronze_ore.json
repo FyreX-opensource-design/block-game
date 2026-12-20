@@ -1,0 +1,43 @@
+{
+  "id": "bronze_ore",
+  "lang": "block.bronze_ore",
+  "creative": false,
+  "model": "cube",
+  "hardness": 3.6,
+  "tool": "pickaxe",
+  "mining_level": 3,
+  "loot_table": "blocks/bronze_ore",
+  "sound": "stone",
+  "textures": {
+    "top": "bronze_ore/bronze_ore_var_1",
+    "side": "bronze_ore/bronze_ore_var_1",
+    "bottom": "bronze_ore/bronze_ore_var_1"
+  },
+  "palettes": [
+    {
+      "top": "bronze_ore/bronze_ore_var_1",
+      "side": "bronze_ore/bronze_ore_var_1",
+      "bottom": "bronze_ore/bronze_ore_var_1"
+    },
+    {
+      "top": "bronze_ore/bronze_ore_var_2",
+      "side": "bronze_ore/bronze_ore_var_2",
+      "bottom": "bronze_ore/bronze_ore_var_2"
+    },
+    {
+      "top": "bronze_ore/bronze_ore_var_3",
+      "side": "bronze_ore/bronze_ore_var_3",
+      "bottom": "bronze_ore/bronze_ore_var_3"
+    },
+    {
+      "top": "bronze_ore/bronze_ore_var_4",
+      "side": "bronze_ore/bronze_ore_var_4",
+      "bottom": "bronze_ore/bronze_ore_var_4"
+    },
+    {
+      "top": "bronze_ore/bronze_ore_var_5",
+      "side": "bronze_ore/bronze_ore_var_5",
+      "bottom": "bronze_ore/bronze_ore_var_5"
+    }
+  ]
+}

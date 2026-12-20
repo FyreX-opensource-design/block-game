@@ -1,0 +1,19 @@
+{
+  "id": "platinum_spruce_planks_stairs",
+  "lang": "block.platinum_spruce_planks_stairs",
+  "type": "stairs",
+  "tab": [
+    "building"
+  ],
+  "model": "stairs",
+  "hardness": 2.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "sound": "wood",
+  "loot_table": "blocks/platinum_spruce_planks_stairs",
+  "textures": {
+    "top": "platinum_spruce_planks",
+    "side": "platinum_spruce_planks",
+    "bottom": "platinum_spruce_planks"
+  }
+}

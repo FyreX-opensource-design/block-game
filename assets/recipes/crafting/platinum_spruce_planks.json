@@ -1,0 +1,11 @@
+{
+  "id": "platinum_spruce_planks",
+  "type": "crafting_shapeless",
+  "ingredients": [
+    "platinum_spruce_log"
+  ],
+  "result": {
+    "item": "platinum_spruce_planks",
+    "count": 4
+  }
+}

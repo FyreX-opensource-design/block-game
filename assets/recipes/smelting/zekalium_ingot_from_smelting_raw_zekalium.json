@@ -1,0 +1,11 @@
+{
+  "id": "zekalium_ingot_from_smelting_raw_zekalium",
+  "type": "smelting",
+  "ingredient": "raw_zekalium",
+  "result": {
+    "item": "zekalium_ingot",
+    "count": 1
+  },
+  "cookingtime": 10.0,
+  "experience": 0.7
+}

@@ -1,0 +1,16 @@
+{
+  "id": "silver_birch",
+  "shape": "birch",
+  "trunk": "silver_birch_log",
+  "leaves": "silver_birch_leaves",
+  "valid_blocks": [
+    "holygrass",
+    "holysoil"
+  ],
+  "trunk_min": 6,
+  "trunk_extra": 2,
+  "extra_threshold": 0.5,
+  "radius": 2,
+  "leaf_down": 2,
+  "leaf_up": 1
+}

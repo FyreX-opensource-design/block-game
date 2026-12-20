@@ -1,0 +1,15 @@
+{
+  "id": "golden_oak_wood",
+  "type": "crafting_shaped",
+  "pattern": [
+    "##",
+    "##"
+  ],
+  "key": {
+    "#": "golden_oak_log"
+  },
+  "result": {
+    "item": "golden_oak_wood",
+    "count": 3
+  }
+}

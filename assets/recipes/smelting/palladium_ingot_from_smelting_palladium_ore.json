@@ -1,0 +1,11 @@
+{
+  "id": "palladium_ingot_from_smelting_palladium_ore",
+  "type": "smelting",
+  "ingredient": "palladium_ore",
+  "result": {
+    "item": "palladium_ingot",
+    "count": 1
+  },
+  "cookingtime": 10.0,
+  "experience": 0.7
+}

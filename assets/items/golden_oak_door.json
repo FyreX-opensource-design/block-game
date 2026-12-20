@@ -1,0 +1,12 @@
+{
+  "id": "golden_oak_door",
+  "lang": "item.golden_oak_door",
+  "tab": "building",
+  "model": "flat",
+  "block": "golden_oak_door",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0,
+  "texture": "golden_oak_door"
+}

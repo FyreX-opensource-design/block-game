@@ -1,0 +1,11 @@
+{
+  "id": "palladium_acacia_planks",
+  "lang": "block.palladium_acacia_planks",
+  "tab": "building",
+  "model": "block",
+  "block": "palladium_acacia_planks",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

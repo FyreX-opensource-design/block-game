@@ -1,0 +1,20 @@
+{
+  "id": "palladium_axe",
+  "lang": "item.palladium_axe",
+  "tab": "tools",
+  "model": "flat",
+  "texture": "palladium_axe",
+  "tool": "axe",
+  "max_stack": 1,
+  "left": "mine",
+  "right": "none",
+  "durability": 1680,
+  "mining_level": 8,
+  "mining_speed": 13.0,
+  "attack": 11.0,
+  "attack_speed": 1.1,
+  "reach": 6.0,
+  "attack_reach": 3.5,
+  "food": 0,
+  "repair": "palladium_ingot"
+}

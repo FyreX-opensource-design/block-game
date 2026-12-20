@@ -1,13 +1,19 @@
 {
-    "values": [
-        "flint_axe",
-        "stone_axe",
-        "bronze_axe",
-        "iron_axe",
-        "malachite_axe",
-        "ruby_axe",
-        "sapphire_axe",
-        "diamond_axe",
-        "emerald_axe"
-    ]
+  "values": [
+    "flint_axe",
+    "stone_axe",
+    "bronze_axe",
+    "iron_axe",
+    "malachite_axe",
+    "ruby_axe",
+    "sapphire_axe",
+    "diamond_axe",
+    "emerald_axe",
+    "gold_axe",
+    "silver_axe",
+    "platinum_axe",
+    "palladium_axe",
+    "zekalium_axe",
+    "arcanium_axe"
+  ]
 }

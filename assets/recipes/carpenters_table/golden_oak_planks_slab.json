@@ -1,0 +1,14 @@
+{
+  "id": "golden_oak_planks_slab",
+  "type": "carpenters_table",
+  "pattern": [
+    "###"
+  ],
+  "key": {
+    "#": "golden_oak_planks"
+  },
+  "result": {
+    "item": "golden_oak_planks_slab",
+    "count": 6
+  }
+}

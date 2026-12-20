@@ -1,0 +1,14 @@
+{
+  "id": "palladium_acacia_sapling",
+  "lang": "block.palladium_acacia_sapling",
+  "tab": [
+    "natural"
+  ],
+  "model": "flat",
+  "block": "palladium_acacia_sapling",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0,
+  "texture": "palladium_acacia_sapling"
+}

@@ -1,0 +1,14 @@
+{
+  "id": "bronze_pine_planks_slab",
+  "type": "carpenters_table",
+  "pattern": [
+    "###"
+  ],
+  "key": {
+    "#": "bronze_pine_planks"
+  },
+  "result": {
+    "item": "bronze_pine_planks_slab",
+    "count": 6
+  }
+}

@@ -107,6 +107,7 @@ class Block:
         station=None,
         recipe_types=None,
         cook_speed=1.0,
+        fuel_sets=None,
         slots=None,
         slab=False,
         slab_half=None,
@@ -228,6 +229,15 @@ class Block:
         self.cook_speed = float(c_speed)
         if self.cook_speed != 1.0:
             self.properties["cook_speed"] = self.cook_speed
+        raw_fuel_sets = fuel_sets if fuel_sets is not None else self.properties.get("fuel_sets")
+        if raw_fuel_sets is not None:
+            self.fuel_sets = (str(raw_fuel_sets),) if isinstance(raw_fuel_sets, str) else tuple(str(s) for s in raw_fuel_sets)
+        elif self.station == "furnace":
+            self.fuel_sets = ("furnace",)
+        else:
+            self.fuel_sets = None
+        if self.fuel_sets:
+            self.properties["fuel_sets"] = self.fuel_sets
         slots_raw = slots if slots is not None else self.properties.get("slots", self.properties.get("inventory_slots"))
         chest_station = self.station in ("chest", "storage", "container")
         if slots_raw is not None:
@@ -3836,6 +3846,7 @@ def _load_registry():
         station_val = entry.get("station") or properties.get("station") or entry.get("container") or properties.get("container")
         recipe_types_val = entry.get("recipe_types") or properties.get("recipe_types") or entry.get("recipe_type") or properties.get("recipe_type")
         cook_speed_val = float(entry.get("cook_speed") or properties.get("cook_speed") or 1.0)
+        fuel_sets_val = entry.get("fuel_sets") or properties.get("fuel_sets") or entry.get("fuel_set") or properties.get("fuel_set")
         slots_val = entry.get("slots", entry.get("inventory_slots", properties.get("slots", properties.get("inventory_slots"))))
         slots_int = None
         if slots_val is not None:
@@ -3928,6 +3939,7 @@ def _load_registry():
             station=station_val,
             recipe_types=recipe_types_val,
             cook_speed=cook_speed_val,
+            fuel_sets=fuel_sets_val,
             slots=slots_int,
             slab=is_slab_type,
             slab_half=("bottom" if is_slab_type else None),
@@ -6354,7 +6366,7 @@ def atlas_bytes():
     return image.tobytes(), (image.shape[1], image.shape[0])
 
 
-SOIL_BLOCKS = ("dirt", "grass", "mud", "muddy_grass", "podzol")
+SOIL_BLOCKS = ("dirt", "grass", "mud", "muddy_grass", "podzol", "holysoil", "holygrass")
 
 
 def is_soil(block):

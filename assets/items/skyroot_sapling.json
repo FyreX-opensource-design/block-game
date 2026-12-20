@@ -1,0 +1,14 @@
+{
+  "id": "skyroot_sapling",
+  "lang": "block.skyroot_sapling",
+  "tab": [
+    "natural"
+  ],
+  "model": "flat",
+  "block": "skyroot_sapling",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0,
+  "texture": "skyroot_sapling"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "zekalium_block",
+  "lang": "block.zekalium_block",
+  "tab": [
+    "building",
+    "materials"
+  ],
+  "model": "cube",
+  "hardness": 5.0,
+  "tool": "pickaxe",
+  "mining_level": 2,
+  "loot_table": "blocks/zekalium_block",
+  "sound": "stone",
+  "textures": {
+    "top": "zekalium_block",
+    "side": "zekalium_block",
+    "bottom": "zekalium_block"
+  }
+}

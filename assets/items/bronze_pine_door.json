@@ -1,0 +1,12 @@
+{
+  "id": "bronze_pine_door",
+  "lang": "item.bronze_pine_door",
+  "tab": "building",
+  "model": "flat",
+  "block": "bronze_pine_door",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0,
+  "texture": "bronze_pine_door"
+}

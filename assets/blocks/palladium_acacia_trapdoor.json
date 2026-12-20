@@ -1,0 +1,26 @@
+{
+  "id": "palladium_acacia_trapdoor",
+  "lang": "block.palladium_acacia_trapdoor",
+  "tab": [
+    "building"
+  ],
+  "model": "trapdoor",
+  "type": "trapdoor",
+  "render": "cutout",
+  "solid": true,
+  "hardness": 3.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "sound": "wood",
+  "loot_table": "blocks/palladium_acacia_trapdoor",
+  "properties": {
+    "trapdoor": true,
+    "half": "bottom",
+    "facing": "north",
+    "open": false
+  },
+  "textures": {
+    "texture": "palladium_acacia_trapdoor",
+    "edge": "palladium_acacia_doors_side"
+  }
+}

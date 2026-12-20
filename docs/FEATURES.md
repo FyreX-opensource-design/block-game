@@ -236,7 +236,33 @@ The simulation runs in a separate weather process. The world is the master clock
 
 ---
 
-## 13. HUD Readouts & In-Game Commands
+## 13. Skylands
+
+The skylands are a second dimension of floating islands. Holy grass grows on holy soil, and holy stone fills the island cores. Island tops rise and fall across each island, and neighboring islands sit at different heights. Six biomes grow skyroot, golden oak, silver birch, bronze pine, platinum spruce, and palladium acacia. Those metal woods need axes of matching mining level, and each wood has its own building set.
+
+Gold, silver, platinum, and palladium generate as ores in the main world. Bronze is an alloy of copper and tin. Falling out of the bottom of the skylands puts the player at the top of the main world. Rising through the top of the main world enters the skylands.
+
+Holy stone in the islands holds amberite, zekalium, and arcanium. Amberite is the skylands coal: it crafts amberite torches that glow yellow and give off infrared, and it burns in the amberite fuel set. A regular furnace, kiln, and oven take the furnace fuel set. A blast furnace takes both. Zekalium works like iron, except its tools hit zombies and skeletons harder and living creatures softer. Arcanium smelts only in a blast furnace.
+
+Walk into a lit skylands portal to travel to the other world. The portal block is also in the Machines creative tab.
+
+In survival, craft skylands portal frames from lichen stone or lichen sandstone and the skylands metals: bronze, gold, silver, platinum, or palladium. A finished frame is a 4 by 5 ring. Light the opening with a skylands igniter, made from a lichenete eye, fluorescent lichen, a lichen stem, and one of those metal ingots. Breaking a frame block puts the portal out.
+
+Ruined skylands portals generate on the surface, more often on lichen atolls. Building ruins also generate across the main world's land biomes: cottages, halls, and towers with loot chests that can hold a guide book. The structure system that places them reads `assets/structures`.
+
+Main-world hostiles and livestock stay out of the skylands. Cloud spirits fly the islands and fire holy orbs that knock a player back. Arcane arachnids hunt players with 12 or more hunger, wrap them in magenta silk, carry them into a tree, drain hunger until sprinting is gone, then drop them at ground level with the silk. They skip catches near island edges. Hitting one applies a venom bind that freezes movement and actions until it wears off. Winged cows and winged pigs graze the holy grass, and holy tall grass grows on the islands.
+
+The skylands can run as their own server. The main world is the master clock, and the skylands process follows it with Precision Time Protocol, the same way the weather server does.
+
+```bash
+python3 -m server.skylands_server --world 127.0.0.1:25565 --port 25567
+```
+
+More launch options are in `docs/MULTIPLAYER.md`.
+
+---
+
+## 14. HUD Readouts & In-Game Commands
 
 - **On-Screen HUD**:
   - Current coordinates: `X`, `Y`, `Z`.

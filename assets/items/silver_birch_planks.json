@@ -1,0 +1,11 @@
+{
+  "id": "silver_birch_planks",
+  "lang": "block.silver_birch_planks",
+  "tab": "building",
+  "model": "block",
+  "block": "silver_birch_planks",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

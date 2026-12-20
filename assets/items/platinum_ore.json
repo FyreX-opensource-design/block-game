@@ -1,0 +1,13 @@
+{
+  "id": "platinum_ore",
+  "lang": "block.platinum_ore",
+  "tab": [
+    "natural"
+  ],
+  "model": "block",
+  "block": "platinum_ore",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

@@ -1,0 +1,26 @@
+{
+  "id": "platinum_spruce_trapdoor",
+  "lang": "block.platinum_spruce_trapdoor",
+  "tab": [
+    "building"
+  ],
+  "model": "trapdoor",
+  "type": "trapdoor",
+  "render": "cutout",
+  "solid": true,
+  "hardness": 3.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "sound": "wood",
+  "loot_table": "blocks/platinum_spruce_trapdoor",
+  "properties": {
+    "trapdoor": true,
+    "half": "bottom",
+    "facing": "north",
+    "open": false
+  },
+  "textures": {
+    "texture": "platinum_spruce_trapdoor",
+    "edge": "platinum_spruce_doors_side"
+  }
+}

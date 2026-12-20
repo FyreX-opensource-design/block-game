@@ -1,0 +1,11 @@
+{
+  "id": "bronze_pine_leaves",
+  "lang": "block.bronze_pine_leaves",
+  "tab": "natural",
+  "model": "block",
+  "block": "bronze_pine_leaves",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

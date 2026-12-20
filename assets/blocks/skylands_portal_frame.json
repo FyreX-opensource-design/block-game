@@ -1,0 +1,17 @@
+{
+  "id": "skylands_portal_frame",
+  "lang": "block.skylands_portal_frame",
+  "tab": ["building", "machines"],
+  "model": "cube",
+  "hardness": 4.0,
+  "tool": "pickaxe",
+  "mining_level": 1,
+  "loot_table": "blocks/skylands_portal_frame",
+  "sound": "stone",
+  "light": {"r": 2, "g": 5, "b": 6, "uv": 2, "ir": 1},
+  "textures": {
+    "top": "skylands_portal_frame",
+    "side": "skylands_portal_frame",
+    "bottom": "skylands_portal_frame"
+  }
+}

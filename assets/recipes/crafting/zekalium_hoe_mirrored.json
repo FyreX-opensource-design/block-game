@@ -1,0 +1,17 @@
+{
+  "id": "zekalium_hoe_mirrored",
+  "type": "crafting_shaped",
+  "pattern": [
+    "##",
+    "X ",
+    "X "
+  ],
+  "key": {
+    "#": "zekalium_ingot",
+    "X": "#sticks"
+  },
+  "result": {
+    "item": "zekalium_hoe",
+    "count": 1
+  }
+}

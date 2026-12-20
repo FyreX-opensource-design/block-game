@@ -1,0 +1,17 @@
+{
+  "id": "silver_birch_crafting_table",
+  "type": "crafting_shaped",
+  "pattern": [
+    "#k",
+    "bb"
+  ],
+  "key": {
+    "#": "silver_birch_log",
+    "b": "bricks",
+    "k": "flint"
+  },
+  "result": {
+    "item": "silver_birch_crafting_table",
+    "count": 1
+  }
+}

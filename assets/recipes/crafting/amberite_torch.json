@@ -1,0 +1,16 @@
+{
+  "id": "amberite_torch",
+  "type": "crafting_shaped",
+  "pattern": [
+    "C",
+    "S"
+  ],
+  "key": {
+    "C": "amberite",
+    "S": "#sticks"
+  },
+  "result": {
+    "item": "amberite_torch",
+    "count": 4
+  }
+}

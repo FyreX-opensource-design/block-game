@@ -1,0 +1,11 @@
+{
+  "id": "zekalium_ingots_from_block",
+  "type": "crafting_shapeless",
+  "ingredients": [
+    "zekalium_block"
+  ],
+  "result": {
+    "item": "zekalium_ingot",
+    "count": 9
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "id": "palladium_acacia_trapdoor",
+  "type": "carpenters_table",
+  "pattern": [
+    "###",
+    "###"
+  ],
+  "key": {
+    "#": "palladium_acacia_planks"
+  },
+  "result": {
+    "item": "palladium_acacia_trapdoor",
+    "count": 2
+  }
+}

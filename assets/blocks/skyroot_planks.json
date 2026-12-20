@@ -1,0 +1,16 @@
+{
+  "id": "skyroot_planks",
+  "lang": "block.skyroot_planks",
+  "tab": "building",
+  "model": "cube",
+  "hardness": 2.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "loot_table": "blocks/skyroot_planks",
+  "sound": "wood",
+  "textures": {
+    "top": "skyroot_planks",
+    "side": "skyroot_planks",
+    "bottom": "skyroot_planks"
+  }
+}

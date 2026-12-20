@@ -1,0 +1,11 @@
+{
+  "id": "arcanium_ingot_from_blasting_raw_arcanium",
+  "type": "blasting",
+  "ingredient": "raw_arcanium",
+  "result": {
+    "item": "arcanium_ingot",
+    "count": 1
+  },
+  "cookingtime": 10.0,
+  "experience": 0.7
+}

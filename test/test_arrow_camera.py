@@ -101,6 +101,42 @@ class ArrowCameraTest(unittest.TestCase):
         frame = menu.layout(800, 600)
         self.assertIn("Arrow Key Camera: ON", [label.text for label in frame.labels])
 
+    def test_arrow_keys_scroll_inventory_and_world_lists(self):
+        import tempfile
+
+        from server.storage import WorldCatalog
+
+        saves = tempfile.mkdtemp()
+        catalog = WorldCatalog(saves)
+        for index in range(8):
+            catalog.create(f"World {index}", index + 1)
+        game = Game(smoke=True, saves_dir=saves, profile_dir=tempfile.mkdtemp())
+        try:
+            game.mode = "worlds"
+            game.menu.screen = "worlds"
+            game.menu.worlds = game.catalog.list_worlds()
+            game.menu.selected = 0
+            game.menu.scroll = 0
+            game.on_key_press(key.DOWN, 0)
+            self.assertEqual(game.menu.selected, 1)
+            for _ in range(6):
+                game.on_key_press(key.DOWN, 0)
+            self.assertEqual(game.menu.selected, 7)
+            self.assertGreater(game.menu.scroll, 0)
+
+            game.mode = "inventory"
+            game.gamemode = "creative"
+            game.inventory.container_type = "player"
+            game.inventory.tab = "building"
+            game.inventory.scroll = 0
+            game.on_key_press(key.DOWN, 0)
+            self.assertGreaterEqual(game.inventory.scroll, 1)
+            tab = game.inventory.tab
+            game.on_key_press(key.RIGHT, 0)
+            self.assertNotEqual(game.inventory.tab, tab)
+        finally:
+            game.close()
+
 
 if __name__ == "__main__":
     unittest.main()

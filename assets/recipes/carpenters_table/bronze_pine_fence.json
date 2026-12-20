@@ -1,0 +1,16 @@
+{
+  "id": "bronze_pine_fence",
+  "type": "carpenters_table",
+  "pattern": [
+    "#S#",
+    "#S#"
+  ],
+  "key": {
+    "#": "bronze_pine_planks",
+    "S": "#sticks"
+  },
+  "result": {
+    "item": "bronze_pine_fence",
+    "count": 3
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "id": "holy_orb",
+  "item": "holy_orb",
+  "damage": 3,
+  "speed": 1,
+  "gravity": 0,
+  "effects": []
+}

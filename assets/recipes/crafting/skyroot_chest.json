@@ -1,0 +1,16 @@
+{
+  "id": "skyroot_chest",
+  "type": "crafting_shaped",
+  "pattern": [
+    "PPP",
+    "P P",
+    "PPP"
+  ],
+  "key": {
+    "P": "skyroot_planks"
+  },
+  "result": {
+    "item": "skyroot_chest",
+    "count": 1
+  }
+}

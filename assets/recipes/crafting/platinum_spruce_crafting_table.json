@@ -1,0 +1,17 @@
+{
+  "id": "platinum_spruce_crafting_table",
+  "type": "crafting_shaped",
+  "pattern": [
+    "#k",
+    "bb"
+  ],
+  "key": {
+    "#": "platinum_spruce_log",
+    "b": "bricks",
+    "k": "flint"
+  },
+  "result": {
+    "item": "platinum_spruce_crafting_table",
+    "count": 1
+  }
+}

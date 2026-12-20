@@ -1,0 +1,11 @@
+{
+  "id": "arcanium_ingots_from_block",
+  "type": "crafting_shapeless",
+  "ingredients": [
+    "arcanium_block"
+  ],
+  "result": {
+    "item": "arcanium_ingot",
+    "count": 9
+  }
+}

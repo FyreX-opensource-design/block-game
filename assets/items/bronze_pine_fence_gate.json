@@ -1,0 +1,13 @@
+{
+  "id": "bronze_pine_fence_gate",
+  "lang": "block.bronze_pine_fence_gate",
+  "tab": [
+    "building"
+  ],
+  "model": "block",
+  "block": "bronze_pine_fence_gate",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

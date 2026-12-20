@@ -1,0 +1,8 @@
+{
+  "id": "holy_tall_grass",
+  "block": "holy_tall_grass",
+  "chance": 0.22,
+  "surfaces": [
+    "holygrass"
+  ]
+}

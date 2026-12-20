@@ -1,0 +1,16 @@
+{
+  "id": "golden_oak_fence_gate",
+  "type": "carpenters_table",
+  "pattern": [
+    "S#S",
+    "S#S"
+  ],
+  "key": {
+    "#": "golden_oak_planks",
+    "S": "#sticks"
+  },
+  "result": {
+    "item": "golden_oak_fence_gate",
+    "count": 1
+  }
+}

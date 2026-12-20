@@ -1,0 +1,11 @@
+{
+  "id": "holygrass",
+  "lang": "block.holygrass",
+  "tab": "natural",
+  "model": "block",
+  "block": "holygrass",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

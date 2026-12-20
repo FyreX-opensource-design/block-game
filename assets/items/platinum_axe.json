@@ -1,0 +1,20 @@
+{
+  "id": "platinum_axe",
+  "lang": "item.platinum_axe",
+  "tab": "tools",
+  "model": "flat",
+  "texture": "platinum_axe",
+  "tool": "axe",
+  "max_stack": 1,
+  "left": "mine",
+  "right": "none",
+  "durability": 720,
+  "mining_level": 6,
+  "mining_speed": 11.0,
+  "attack": 9.0,
+  "attack_speed": 1.1,
+  "reach": 6.0,
+  "attack_reach": 3.5,
+  "food": 0,
+  "repair": "platinum_ingot"
+}

@@ -49,6 +49,11 @@ class Furnace:
         else:
             self.cook_speed = 1.0
 
+        if b_obj is not None and getattr(b_obj, "fuel_sets", None):
+            self.fuel_sets = tuple(b_obj.fuel_sets)
+        else:
+            self.fuel_sets = ("furnace",)
+
     @property
     def is_lit(self):
         return self.burn_time > 0
@@ -77,7 +82,7 @@ class Furnace:
             if self.burn_time <= 0:
                 fuel_id = stack_id(self.fuel)
                 fuel_cnt = stack_count(self.fuel)
-                fuel_time = fuel_burn_time(fuel_id)
+                fuel_time = fuel_burn_time(fuel_id, fuel_sets=self.fuel_sets)
                 if fuel_time > 0 and fuel_cnt > 0:
                     new_cnt = fuel_cnt - 1
                     self.fuel = make_stack(fuel_id, new_cnt) if new_cnt > 0 else empty_stack()

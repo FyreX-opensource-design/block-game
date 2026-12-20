@@ -1,0 +1,16 @@
+{
+  "id": "bronze_pine_planks",
+  "lang": "block.bronze_pine_planks",
+  "tab": "building",
+  "model": "cube",
+  "hardness": 2.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "loot_table": "blocks/bronze_pine_planks",
+  "sound": "wood",
+  "textures": {
+    "top": "bronze_pine_planks",
+    "side": "bronze_pine_planks",
+    "bottom": "bronze_pine_planks"
+  }
+}

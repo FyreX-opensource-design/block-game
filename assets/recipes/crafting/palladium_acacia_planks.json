@@ -1,0 +1,11 @@
+{
+  "id": "palladium_acacia_planks",
+  "type": "crafting_shapeless",
+  "ingredients": [
+    "palladium_acacia_log"
+  ],
+  "result": {
+    "item": "palladium_acacia_planks",
+    "count": 4
+  }
+}

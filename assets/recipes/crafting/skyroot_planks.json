@@ -1,0 +1,11 @@
+{
+  "id": "skyroot_planks",
+  "type": "crafting_shapeless",
+  "ingredients": [
+    "skyroot_log"
+  ],
+  "result": {
+    "item": "skyroot_planks",
+    "count": 4
+  }
+}

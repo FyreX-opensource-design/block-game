@@ -597,9 +597,10 @@ def find_fluid_meet(fluid_a, fluid_b, target_is_source=False):
 
 
 class Fuel:
-    def __init__(self, item_id, burn_time):
+    def __init__(self, item_id, burn_time, fuel_set="furnace"):
         self.item = item_id
         self.burn_time = float(burn_time)
+        self.fuel_set = str(fuel_set or "furnace")
 
 
 def fuel_from_mapping(entry, source):
@@ -611,16 +612,19 @@ def fuel_from_mapping(entry, source):
     burn_time = float(entry.get("burn_time", entry.get("burn_duration", entry.get("burn_ticks", 0.0))))
     if burn_time <= 0:
         raise ValueError(f"{source}: burn_time must be positive")
-    return Fuel(str(item), burn_time)
+    fuel_set = str(entry.get("fuel_set") or entry.get("set") or "furnace")
+    return Fuel(str(item), burn_time, fuel_set)
 
 
 def _load_fuels():
     folder = Path(ASSETS) / "fuels"
     fuels = {}
+    fuel_sets = {}
     if folder.is_dir():
         for path in sorted(folder.glob("*.json")):
             fuel = fuel_from_mapping(json.loads(path.read_text()), path.name)
             fuels[fuel.item] = fuel.burn_time
+            fuel_sets[fuel.item] = fuel.fuel_set
 
     items_folder = Path(ASSETS) / "items"
     if items_folder.is_dir():
@@ -634,6 +638,7 @@ def _load_fuels():
                         burn_val = float(burn)
                         if burn_val > 0 and item_id not in fuels:
                             fuels[item_id] = burn_val
+                            fuel_sets[item_id] = str(entry.get("fuel_set") or "furnace")
             except Exception:
                 pass
 
@@ -663,21 +668,49 @@ def _load_fuels():
     for k, v in defaults.items():
         if k not in fuels:
             fuels[k] = v
-    return fuels
+        fuel_sets.setdefault(k, "furnace")
+    return fuels, fuel_sets
 
 
-FUELS = _load_fuels()
+FUELS, FUEL_SETS = _load_fuels()
 
 
-def fuel_burn_time(item_id):
+def _fuel_key(item_id):
+    if not item_id:
+        return ""
+    if item_id in BLOCKS and getattr(BLOCKS[item_id], "base_id", None):
+        return BLOCKS[item_id].base_id
+    return item_id
+
+
+def fuel_set_of(item_id):
+    key = _fuel_key(item_id)
+    if key in FUEL_SETS:
+        return FUEL_SETS[key]
+    if item_id in FUEL_SETS:
+        return FUEL_SETS[item_id]
+    if key in FUELS or item_id in FUELS:
+        return "furnace"
+    return ""
+
+
+def fuel_burn_time(item_id, fuel_sets=None):
     if not item_id:
         return 0.0
-    norm = BLOCKS[item_id].base_id if item_id in BLOCKS and getattr(BLOCKS[item_id], "base_id", None) else item_id
+    norm = _fuel_key(item_id)
+    burn = 0.0
     if norm in FUELS:
-        return FUELS[norm]
-    if item_id in FUELS:
-        return FUELS[item_id]
-    return 0.0
+        burn = FUELS[norm]
+    elif item_id in FUELS:
+        burn = FUELS[item_id]
+    if burn <= 0:
+        return 0.0
+    if fuel_sets is None:
+        return burn
+    allowed = {str(s) for s in fuel_sets}
+    if fuel_set_of(item_id) not in allowed:
+        return 0.0
+    return burn
 
 
 def _load_one(path):

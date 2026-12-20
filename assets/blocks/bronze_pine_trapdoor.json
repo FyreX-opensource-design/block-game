@@ -1,0 +1,26 @@
+{
+  "id": "bronze_pine_trapdoor",
+  "lang": "block.bronze_pine_trapdoor",
+  "tab": [
+    "building"
+  ],
+  "model": "trapdoor",
+  "type": "trapdoor",
+  "render": "cutout",
+  "solid": true,
+  "hardness": 3.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "sound": "wood",
+  "loot_table": "blocks/bronze_pine_trapdoor",
+  "properties": {
+    "trapdoor": true,
+    "half": "bottom",
+    "facing": "north",
+    "open": false
+  },
+  "textures": {
+    "texture": "bronze_pine_trapdoor",
+    "edge": "bronze_pine_doors_side"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "id": "skyroot_wood",
+  "type": "crafting_shaped",
+  "pattern": [
+    "##",
+    "##"
+  ],
+  "key": {
+    "#": "skyroot_log"
+  },
+  "result": {
+    "item": "skyroot_wood",
+    "count": 3
+  }
+}

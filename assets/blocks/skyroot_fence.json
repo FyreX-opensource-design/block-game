@@ -1,0 +1,23 @@
+{
+  "id": "skyroot_fence",
+  "lang": "block.skyroot_fence",
+  "tab": [
+    "building"
+  ],
+  "model": "fence_post",
+  "type": "fence",
+  "solid": true,
+  "hardness": 2.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "sound": "wood",
+  "loot_table": "blocks/skyroot_fence",
+  "properties": {
+    "fence": true
+  },
+  "textures": {
+    "top": "skyroot_planks",
+    "side": "skyroot_planks",
+    "texture": "skyroot_planks"
+  }
+}

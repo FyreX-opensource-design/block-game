@@ -1,0 +1,16 @@
+{
+  "id": "golden_oak_planks",
+  "lang": "block.golden_oak_planks",
+  "tab": "building",
+  "model": "cube",
+  "hardness": 2.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "loot_table": "blocks/golden_oak_planks",
+  "sound": "wood",
+  "textures": {
+    "top": "golden_oak_planks",
+    "side": "golden_oak_planks",
+    "bottom": "golden_oak_planks"
+  }
+}

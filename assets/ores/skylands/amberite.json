@@ -1,0 +1,13 @@
+{
+  "id": "amberite",
+  "block": "amberite_ore",
+  "target": "holystone",
+  "min_y": 72,
+  "max_y": 188,
+  "scale": 0.14,
+  "threshold": 0.6,
+  "octaves": 2,
+  "seed_offset": 901,
+  "max_vein_size": 16,
+  "enabled": true
+}

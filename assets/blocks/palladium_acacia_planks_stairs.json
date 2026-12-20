@@ -1,0 +1,19 @@
+{
+  "id": "palladium_acacia_planks_stairs",
+  "lang": "block.palladium_acacia_planks_stairs",
+  "type": "stairs",
+  "tab": [
+    "building"
+  ],
+  "model": "stairs",
+  "hardness": 2.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "sound": "wood",
+  "loot_table": "blocks/palladium_acacia_planks_stairs",
+  "textures": {
+    "top": "palladium_acacia_planks",
+    "side": "palladium_acacia_planks",
+    "bottom": "palladium_acacia_planks"
+  }
+}

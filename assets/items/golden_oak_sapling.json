@@ -1,0 +1,14 @@
+{
+  "id": "golden_oak_sapling",
+  "lang": "block.golden_oak_sapling",
+  "tab": [
+    "natural"
+  ],
+  "model": "flat",
+  "block": "golden_oak_sapling",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0,
+  "texture": "golden_oak_sapling"
+}

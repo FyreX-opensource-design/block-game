@@ -1,0 +1,14 @@
+{
+  "id": "golden_oak_wood",
+  "lang": "block.golden_oak_wood",
+  "tab": [
+    "building",
+    "natural"
+  ],
+  "model": "block",
+  "block": "golden_oak_wood",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

@@ -1,0 +1,20 @@
+{
+  "id": "platinum_peaks",
+  "name": "Platinum Peaks",
+  "surface": "holygrass",
+  "soil": "holysoil",
+  "soil_depth": 3,
+  "scale": 0.006,
+  "octaves": 2,
+  "seed_offset": 190,
+  "ceiling": 0.82,
+  "tree_chance": 0.01,
+  "trees": [
+    "platinum_spruce"
+  ],
+  "decorations": [
+    "holy_tall_grass"
+  ],
+  "grass_color": "#d5dee6",
+  "rainfall": 0.7
+}

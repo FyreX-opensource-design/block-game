@@ -28,6 +28,7 @@ from server.blocks import (
     WATER_LEVEL,
     WORLD_HEIGHT,
     block_from_index,
+    ASSETS,
     block_index,
     get_double_vertical_slab_info,
     get_vertical_slab_info,
@@ -463,20 +464,35 @@ def _label_mask(mask):
 
 
 class World:
-    def __init__(self, seed=0, store=None, caves=None, biomes=None, ores=None, day_time=1000.0, features=None, spawn_point=None, underground_biomes=None, load_entities=True):
+    def __init__(self, seed=0, store=None, caves=None, biomes=None, ores=None, day_time=1000.0, features=None, spawn_point=None, underground_biomes=None, load_entities=True, dimension="overworld", structures=None):
         self.seed = int(seed)
         self.store = store
         self.day_time = float(day_time)
+        self.dimension = str(dimension or "overworld")
+        self.clock_slave = False
         self.weather = None
         self.weather_at = 0.0
-        self.caves = load_caves() if caves is None else tuple(caves)
-        self.biomes = BIOMES if biomes is None else tuple(biomes)
-        self.ores = load_ores() if ores is None else tuple(ores)
+        if self.dimension == "skylands":
+            from server.skylands import SKYLANDS_BIOMES
+
+            self.caves = () if caves is None else tuple(caves)
+            self.biomes = SKYLANDS_BIOMES if biomes is None else tuple(biomes)
+            self.ores = load_ores(ASSETS / "ores" / "skylands") if ores is None else tuple(ores)
+        else:
+            self.caves = load_caves() if caves is None else tuple(caves)
+            self.biomes = BIOMES if biomes is None else tuple(biomes)
+            self.ores = load_ores() if ores is None else tuple(ores)
         from server.features import FEATURES, load_features
+        from server.structures import STRUCTURES, load_structures
         from server.underground_biomes import load_underground_biomes
 
-        self.features = FEATURES if features is None else tuple(features)
-        self.underground_biomes = load_underground_biomes() if underground_biomes is None else tuple(underground_biomes)
+        if self.dimension == "skylands":
+            self.features = () if features is None else tuple(features)
+            self.underground_biomes = () if underground_biomes is None else tuple(underground_biomes)
+        else:
+            self.features = FEATURES if features is None else tuple(features)
+            self.underground_biomes = load_underground_biomes() if underground_biomes is None else tuple(underground_biomes)
+        self.structures = STRUCTURES if structures is None else tuple(structures)
         self.chunks = {}
         self.dirty = set()
         self.modified = set()
@@ -545,6 +561,8 @@ class World:
 
     def advance_time(self, dt):
         """Advance world time by dt seconds (20 ticks per second, 24000 ticks per day cycle)."""
+        if getattr(self, "clock_slave", False):
+            return
         self.day_time = (self.day_time + dt * 20.0) % 24000.0
 
     def is_night(self):
@@ -765,7 +783,7 @@ class World:
         self._notify_entity_spawn(mob)
         return mob
 
-    def spawn_arrow(self, arrow_id, pos=None, vel=None, damage=1.0, power=1.0, gravity=12.0, effects=(), owner="", age=0.0, recoverable=True):
+    def spawn_arrow(self, arrow_id, pos=None, vel=None, damage=1.0, power=1.0, gravity=12.0, effects=(), owner="", age=0.0, recoverable=True, knockback=5.5):
         from server.entity import ArrowEntity
 
         entity = ArrowEntity(
@@ -779,6 +797,7 @@ class World:
             owner=owner,
             age=age,
             recoverable=recoverable,
+            knockback=knockback,
         )
         self.entities.append(entity)
         self._notify_entity_spawn(entity)
@@ -1091,7 +1110,7 @@ class World:
 
     def blocks_movement(self, x, y, z):
         if y < 0:
-            return True
+            return getattr(self, "dimension", "overworld") != "skylands"
         if y >= WORLD_HEIGHT:
             return False
         cx, cy, cz = self.chunk_key(x, y, z)
@@ -1106,6 +1125,8 @@ class World:
 
     def get_collision_boxes(self, x, y, z):
         if y < 0:
+            if getattr(self, "dimension", "overworld") == "skylands":
+                return []
             return [(float(x), float(y), float(z), float(x + 1), float(y + 1), float(z + 1))]
         if y >= WORLD_HEIGHT:
             return []
@@ -1251,6 +1272,10 @@ class World:
                 if block is not None and block.solid:
                     return cy * CHUNK_SIZE + ly
         if not found:
+            if getattr(self, "dimension", "overworld") == "skylands":
+                from server.skylands import island_top
+
+                return island_top(x, z, self.seed)
             return terrain_height(x, z, self.seed, self.biomes)
         return 0
 
@@ -1376,6 +1401,14 @@ class World:
                     )
         if getattr(self, "on_block_set", None) is not None:
             self.on_block_set(x, y, z, block_id if block_id not in ("", None) else AIR)
+        if (
+            old_block is not None
+            and getattr(old_block, "id", "") == "skylands_portal_frame"
+            and block_id != "skylands_portal_frame"
+        ):
+            from server.portal import extinguish_around
+
+            extinguish_around(self, x, y, z)
         if not simulate:
             return True
         is_furnace = block_id == "furnace" or (block_id in BLOCKS and (getattr(BLOCKS[block_id], "base_id", "") == "furnace" or getattr(BLOCKS[block_id], "station", None) == "furnace"))
@@ -1706,6 +1739,7 @@ class World:
                         self.ores,
                         self.features,
                         self.underground_biomes,
+                        getattr(self, "dimension", "overworld"),
                     ),
                 )
             except Exception:
@@ -1942,6 +1976,10 @@ class World:
         return [self.generate_chunk(cx, cy, cz) for cy in range(SECTION_COUNT)]
 
     def generate_chunk(self, cx, cy, cz, remember=True):
+        if getattr(self, "dimension", "overworld") == "skylands":
+            from server.skylands import generate_skylands_chunk
+
+            return generate_skylands_chunk(self, cx, cy, cz, remember=remember)
         chunk = Chunk(cx, cy, cz)
         x0 = cx * CHUNK_SIZE
         y0 = cy * CHUNK_SIZE
@@ -2119,6 +2157,10 @@ class World:
             blocked_below=blocked_below,
             blocked_above=blocked_above,
         )
+
+        from server.structures import place_structures
+
+        place_structures(self, data, x0, y0, z0)
 
         if remember:
             self._remember(chunk)
@@ -2880,6 +2922,9 @@ class World:
             self.saplings.scan_chunk(key)
         if getattr(self, "crops", None) is not None:
             self.crops.scan_chunk(key)
+        from server.structures import fill_structure_chests
+
+        fill_structure_chests(self, chunk)
         self._reconcile_tall_plant_seams(chunk)
 
     def _tall_plant_index_maps(self):
@@ -3211,6 +3256,10 @@ class World:
         return self._spawn_point
 
     def find_spawn(self, origin_x=0, origin_z=0):
+        if getattr(self, "dimension", "overworld") == "skylands":
+            from server.skylands import find_skylands_spawn
+
+            return find_skylands_spawn(self, origin_x, origin_z)
         ox, oz = int(origin_x), int(origin_z)
         for radius in range(0, 33):
             for dz in range(-radius, radius + 1):
@@ -3961,7 +4010,7 @@ class World:
 _worker_world = None
 
 
-def _init_world_gen_worker(seed, store_folder=None, caves=None, biomes=None, ores=None, features=None, underground_biomes=None):
+def _init_world_gen_worker(seed, store_folder=None, caves=None, biomes=None, ores=None, features=None, underground_biomes=None, dimension="overworld"):
     global _worker_world
     store = None
     if store_folder is not None:
@@ -3976,6 +4025,7 @@ def _init_world_gen_worker(seed, store_folder=None, caves=None, biomes=None, ore
         features=features,
         underground_biomes=underground_biomes,
         load_entities=False,
+        dimension=dimension,
     )
     _worker_world.simulate_blocks = False
 

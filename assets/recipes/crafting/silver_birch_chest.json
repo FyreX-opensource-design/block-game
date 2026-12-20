@@ -1,0 +1,16 @@
+{
+  "id": "silver_birch_chest",
+  "type": "crafting_shaped",
+  "pattern": [
+    "PPP",
+    "P P",
+    "PPP"
+  ],
+  "key": {
+    "P": "silver_birch_planks"
+  },
+  "result": {
+    "item": "silver_birch_chest",
+    "count": 1
+  }
+}

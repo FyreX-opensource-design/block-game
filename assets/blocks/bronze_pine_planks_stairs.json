@@ -1,0 +1,19 @@
+{
+  "id": "bronze_pine_planks_stairs",
+  "lang": "block.bronze_pine_planks_stairs",
+  "type": "stairs",
+  "tab": [
+    "building"
+  ],
+  "model": "stairs",
+  "hardness": 2.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "sound": "wood",
+  "loot_table": "blocks/bronze_pine_planks_stairs",
+  "textures": {
+    "top": "bronze_pine_planks",
+    "side": "bronze_pine_planks",
+    "bottom": "bronze_pine_planks"
+  }
+}

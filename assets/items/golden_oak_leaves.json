@@ -1,0 +1,11 @@
+{
+  "id": "golden_oak_leaves",
+  "lang": "block.golden_oak_leaves",
+  "tab": "natural",
+  "model": "block",
+  "block": "golden_oak_leaves",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

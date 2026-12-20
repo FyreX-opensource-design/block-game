@@ -1,0 +1,16 @@
+{
+  "id": "palladium_acacia_planks_vertical_slab",
+  "type": "carpenters_table",
+  "pattern": [
+    "#",
+    "#",
+    "#"
+  ],
+  "key": {
+    "#": "palladium_acacia_planks_slab"
+  },
+  "result": {
+    "item": "palladium_acacia_planks_vertical_slab",
+    "count": 3
+  }
+}

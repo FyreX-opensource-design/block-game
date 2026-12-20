@@ -593,6 +593,20 @@ class CreativeInventory:
         rows = max(1, math.ceil(len(creative_items(self.tab)) / COLUMNS))
         self.scroll = max(0, min(max(0, rows - VISIBLE_ROWS), self.scroll + delta))
 
+    def cycle_tab(self, delta, gamemode="creative"):
+        if self.container_type != "player":
+            return
+        tabs = [tab for tab in TABS if (gamemode == "creative" or tab.screen == "player")]
+        if not tabs:
+            return
+        ids = [tab.id for tab in tabs]
+        try:
+            index = ids.index(self.tab)
+        except ValueError:
+            index = 0
+        self.tab = ids[(index + int(delta)) % len(ids)]
+        self.scroll = 0
+
     def apply(
         self,
         action,
@@ -938,7 +952,8 @@ class CreativeInventory:
                 source_slots[index] = make_stack(item_id, leftover)
                 count = leftover
 
-        if fuel_burn_time(item_id) > 0:
+        fuel_sets = getattr(furnace, "fuel_sets", None) if furnace is not None else None
+        if fuel_burn_time(item_id, fuel_sets=fuel_sets) > 0:
             fuel = normalize_stack(furnace.fuel)
             if not stack_id(fuel) or (stack_id(fuel) == item_id and stack_count(fuel) < stack_limit(item_id)):
                 slots = [furnace.fuel]

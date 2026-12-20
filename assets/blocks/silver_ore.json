@@ -1,0 +1,45 @@
+{
+  "id": "silver_ore",
+  "lang": "block.silver_ore",
+  "tab": [
+    "natural"
+  ],
+  "model": "cube",
+  "hardness": 4.0,
+  "tool": "pickaxe",
+  "mining_level": 5,
+  "loot_table": "blocks/silver_ore",
+  "sound": "stone",
+  "textures": {
+    "top": "silver_ore/silver_ore_var_1",
+    "side": "silver_ore/silver_ore_var_1",
+    "bottom": "silver_ore/silver_ore_var_1"
+  },
+  "palettes": [
+    {
+      "top": "silver_ore/silver_ore_var_1",
+      "side": "silver_ore/silver_ore_var_1",
+      "bottom": "silver_ore/silver_ore_var_1"
+    },
+    {
+      "top": "silver_ore/silver_ore_var_2",
+      "side": "silver_ore/silver_ore_var_2",
+      "bottom": "silver_ore/silver_ore_var_2"
+    },
+    {
+      "top": "silver_ore/silver_ore_var_3",
+      "side": "silver_ore/silver_ore_var_3",
+      "bottom": "silver_ore/silver_ore_var_3"
+    },
+    {
+      "top": "silver_ore/silver_ore_var_4",
+      "side": "silver_ore/silver_ore_var_4",
+      "bottom": "silver_ore/silver_ore_var_4"
+    },
+    {
+      "top": "silver_ore/silver_ore_var_5",
+      "side": "silver_ore/silver_ore_var_5",
+      "bottom": "silver_ore/silver_ore_var_5"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "id": "golden_oak_crafting_table",
+  "lang": "block.golden_oak_crafting_table",
+  "station": "crafting_table",
+  "tab": "machines",
+  "model": "cube",
+  "hardness": 2.5,
+  "tool": "axe",
+  "mining_level": 0,
+  "sound": "wood",
+  "catalysts": 2,
+  "loot_table": "blocks/golden_oak_crafting_table",
+  "textures": {
+    "up": "golden_oak_crafting_table_top",
+    "north": "golden_oak_crafting_table_north_south",
+    "east": "golden_oak_crafting_table_east_west",
+    "south": "golden_oak_crafting_table_north_south",
+    "west": "golden_oak_crafting_table_east_west",
+    "down": "golden_oak_log_top"
+  }
+}

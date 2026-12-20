@@ -1,0 +1,21 @@
+{
+  "id": "palladium_acacia_crafting_table",
+  "lang": "block.palladium_acacia_crafting_table",
+  "station": "crafting_table",
+  "tab": "machines",
+  "model": "cube",
+  "hardness": 2.5,
+  "tool": "axe",
+  "mining_level": 0,
+  "sound": "wood",
+  "catalysts": 2,
+  "loot_table": "blocks/palladium_acacia_crafting_table",
+  "textures": {
+    "up": "palladium_acacia_crafting_table_top",
+    "north": "palladium_acacia_crafting_table_north_south",
+    "east": "palladium_acacia_crafting_table_east_west",
+    "south": "palladium_acacia_crafting_table_north_south",
+    "west": "palladium_acacia_crafting_table_east_west",
+    "down": "palladium_acacia_log_top"
+  }
+}

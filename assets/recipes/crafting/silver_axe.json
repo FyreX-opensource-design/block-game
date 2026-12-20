@@ -1,0 +1,17 @@
+{
+  "id": "silver_axe",
+  "type": "crafting_shaped",
+  "pattern": [
+    "##",
+    "#X",
+    " X"
+  ],
+  "key": {
+    "#": "silver_ingot",
+    "X": "#sticks"
+  },
+  "result": {
+    "item": "silver_axe",
+    "count": 1
+  }
+}

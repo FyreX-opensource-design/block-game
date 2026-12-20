@@ -40,7 +40,7 @@ from server.lua import load_table
 
 _ID = re.compile(r"[a-z0-9_]+")
 _LIGHT_CHANNELS = ("sky", "red", "green", "blue", "uv", "infrared")
-_GOAL_TYPES = ("panic", "wander", "melee", "spider", "shoot", "eat_grass", "retaliate")
+_GOAL_TYPES = ("panic", "wander", "melee", "spider", "shoot", "eat_grass", "retaliate", "orb", "catch")
 
 
 class LightBound:
@@ -72,6 +72,7 @@ class SpawnRule:
         group_size,
         time_of_day,
         light,
+        dimensions=("overworld",),
     ):
         self.group = group
         self.order = int(order)
@@ -86,6 +87,10 @@ class SpawnRule:
         self.group_size = (int(group_size[0]), int(group_size[1]))
         self.time_of_day = time_of_day
         self.light = light
+        self.dimensions = frozenset(dimensions or ("overworld",))
+
+    def allows_dimension(self, dimension):
+        return str(dimension or "overworld") in self.dimensions
 
     def allows_biome(self, biome_id):
         if self.biomes and biome_id not in self.biomes:
@@ -327,6 +332,9 @@ def _parse_goals(fields, source, roots):
                 "preferred": float(goal.get("preferred", 14) or 14),
                 "bow": str(goal.get("bow") or "wood_bow"),
                 "arrow": str(goal.get("arrow") or "arrow"),
+                "orb": str(goal.get("orb") or "holy_orb"),
+                "knockback": float(goal.get("knockback", 9.5) or 9.5),
+                "shot_speed": float(goal.get("shot_speed", 14) or 14),
             }
         )
     return goals
@@ -348,6 +356,7 @@ def _parse_spawn(fields, source, roots):
     time_of_day = str(fields.get("time") or "any")
     if time_of_day not in ("any", "day", "night"):
         raise ValueError(f"{source}: spawn time must be any, day, or night")
+    dimensions = _names(fields.get("dimensions"), source, "dimensions") or ["overworld"]
     weights = fields.get("biome_weights") or {}
     if not isinstance(weights, dict):
         raise ValueError(f"{source}: biome_weights must be an object")
@@ -367,6 +376,7 @@ def _parse_spawn(fields, source, roots):
         size,
         time_of_day,
         _light_bounds(fields.get("light"), source),
+        dimensions,
     )
 
 
@@ -442,9 +452,15 @@ def load_mobs(folder=None):
     return found
 
 
-def mobs_in_group(group, biome_id, catalog=None):
+def mobs_in_group(group, biome_id, catalog=None, dimension=None):
     catalog = MOBS if catalog is None else catalog
-    chosen = [mob for mob in catalog.values() if mob.spawn.group == group and mob.spawn.weight_for(biome_id) > 0]
+    chosen = []
+    for mob in catalog.values():
+        if mob.spawn.group != group or mob.spawn.weight_for(biome_id) <= 0:
+            continue
+        if dimension is not None and not mob.spawn.allows_dimension(dimension):
+            continue
+        chosen.append(mob)
     chosen.sort(key=lambda mob: (mob.spawn.order, mob.id))
     return chosen
 
@@ -497,6 +513,8 @@ def _is_night(world):
 def spawn_allowed(mob, world, x, y, z, skylight=None, blocklight=None):
     """True when this mob's spawn rule accepts the ground block at (x, y, z)."""
     rule = mob.spawn
+    if not rule.allows_dimension(getattr(world, "dimension", "overworld")):
+        return False
     if rule.time_of_day == "day" and _is_night(world):
         return False
     if rule.time_of_day == "night" and not _is_night(world):
@@ -557,6 +575,8 @@ def build_goals(mob, definition):
         RetaliateGoal,
         WanderGoal,
         ZombieAttackGoal,
+        OrbShootGoal,
+        CatchGoal,
     )
 
     selector = GoalSelector()
@@ -580,6 +600,18 @@ def build_goals(mob, definition):
                 bow_id=goal["bow"],
                 arrow_id=goal["arrow"],
             )
+        elif kind == "orb":
+            made = OrbShootGoal(
+                mob,
+                target_range=goal["range"],
+                preferred=goal["preferred"],
+                orb_id=goal.get("orb") or "holy_orb",
+                damage=goal["damage"],
+                knockback=goal.get("knockback", 9.5),
+                speed=goal.get("shot_speed", 14),
+            )
+        elif kind == "catch":
+            made = CatchGoal(mob, target_range=goal["range"], reach=goal["reach"], damage=goal["damage"])
         elif kind == "eat_grass":
             made = EatGrassGoal(mob)
         else:

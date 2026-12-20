@@ -1,0 +1,13 @@
+{
+  "id": "golden_oak_trapdoor",
+  "lang": "block.golden_oak_trapdoor",
+  "tab": [
+    "building"
+  ],
+  "model": "block",
+  "block": "golden_oak_trapdoor",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

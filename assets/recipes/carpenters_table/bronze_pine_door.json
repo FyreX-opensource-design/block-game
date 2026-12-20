@@ -1,0 +1,16 @@
+{
+  "id": "bronze_pine_door",
+  "type": "carpenters_table",
+  "pattern": [
+    "##",
+    "##",
+    "##"
+  ],
+  "key": {
+    "#": "bronze_pine_planks"
+  },
+  "result": {
+    "item": "bronze_pine_door",
+    "count": 3
+  }
+}

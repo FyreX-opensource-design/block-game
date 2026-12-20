@@ -1,0 +1,17 @@
+{
+  "id": "holysoil",
+  "lang": "block.holysoil",
+  "tab": "natural",
+  "model": "cube",
+  "soil": true,
+  "hardness": 0.5,
+  "tool": "shovel",
+  "mining_level": 0,
+  "loot_table": "blocks/holysoil",
+  "sound": "dirt",
+  "textures": {
+    "top": "holysoil",
+    "side": "holysoil",
+    "bottom": "holysoil"
+  }
+}

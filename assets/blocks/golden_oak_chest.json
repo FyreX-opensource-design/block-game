@@ -1,0 +1,22 @@
+{
+  "id": "golden_oak_chest",
+  "lang": "block.golden_oak_chest",
+  "station": "chest",
+  "slots": 15,
+  "tab": "machines",
+  "model": "orientable",
+  "hardness": 2.5,
+  "tool": "axe",
+  "mining_level": 0,
+  "sound": "wood",
+  "loot_table": "blocks/golden_oak_chest",
+  "properties": {
+    "rotation": "horizontal"
+  },
+  "textures": {
+    "top": "golden_oak_chest_top",
+    "bottom": "golden_oak_chest_top",
+    "side": "golden_oak_chest_side",
+    "front": "golden_oak_chest_front"
+  }
+}

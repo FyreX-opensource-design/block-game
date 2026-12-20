@@ -1,0 +1,13 @@
+{
+  "id": "palladium_acacia_fence",
+  "lang": "block.palladium_acacia_fence",
+  "tab": [
+    "building"
+  ],
+  "model": "block",
+  "block": "palladium_acacia_fence",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

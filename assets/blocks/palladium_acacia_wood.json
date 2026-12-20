@@ -1,0 +1,22 @@
+{
+  "id": "palladium_acacia_wood",
+  "lang": "block.palladium_acacia_wood",
+  "tab": [
+    "building",
+    "natural"
+  ],
+  "model": "cube",
+  "hardness": 4.0,
+  "tool": "axe",
+  "mining_level": 8,
+  "loot_table": "blocks/palladium_acacia_wood",
+  "sound": "wood",
+  "properties": {
+    "rotation": "axis"
+  },
+  "textures": {
+    "top": "palladium_acacia_log_side",
+    "side": "palladium_acacia_log_side",
+    "bottom": "palladium_acacia_log_side"
+  }
+}

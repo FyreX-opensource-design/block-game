@@ -1,0 +1,30 @@
+{
+  "id": "silver",
+  "block": "silver_ore",
+  "target": [
+    "stone",
+    "granite",
+    "smooth_granite",
+    "gravelly_granite",
+    "diorite",
+    "smooth_diorite",
+    "gravelly_diorite",
+    "andesite",
+    "smooth_andesite",
+    "gravelly_andesite",
+    "marble",
+    "smooth_marble",
+    "gravelly_marble",
+    "limestone",
+    "smooth_limestone",
+    "gravelly_limestone"
+  ],
+  "min_y": 6,
+  "max_y": 40,
+  "scale": 0.14,
+  "threshold": 0.72,
+  "octaves": 2,
+  "seed_offset": 617,
+  "max_vein_size": 8,
+  "enabled": true
+}

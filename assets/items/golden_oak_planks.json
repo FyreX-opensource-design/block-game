@@ -1,0 +1,11 @@
+{
+  "id": "golden_oak_planks",
+  "lang": "block.golden_oak_planks",
+  "tab": "building",
+  "model": "block",
+  "block": "golden_oak_planks",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

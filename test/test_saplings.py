@@ -35,7 +35,24 @@ class SaplingTests(unittest.TestCase):
         saplings = {sapling.id: sapling for sapling in load_saplings()}
         tree_ids = {tree.id for tree in DECORATORS}
 
-        self.assertEqual(set(saplings), {"oak_sapling", "pine_sapling", "birch_sapling", "spruce_sapling", "redwood_sapling"})
+        self.assertEqual(
+            set(saplings),
+            {
+                "oak_sapling",
+                "pine_sapling",
+                "birch_sapling",
+                "spruce_sapling",
+                "redwood_sapling",
+                "jungle_sapling",
+                "lichen_sapling",
+                "skyroot_sapling",
+                "golden_oak_sapling",
+                "silver_birch_sapling",
+                "bronze_pine_sapling",
+                "platinum_spruce_sapling",
+                "palladium_acacia_sapling",
+            },
+        )
         self.assertEqual(saplings["redwood_sapling"].width, 2)
         self.assertEqual(saplings["spruce_sapling"].width, 1)
         self.assertEqual(saplings["oak_sapling"].block, "oak_sapling")

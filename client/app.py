@@ -299,6 +299,8 @@ class Game(pyglet.window.Window):
             self._apply_arrow_look(min(dt, 0.05))
             prev_pos = list(self.player.pos)
             self.player.update(min(dt, 0.05))
+            if self.network_client is None:
+                self._cross_local_dimension()
             self._update_walk_sound(prev_pos)
             if self.network_client is None:
                 self._update_local_health(min(dt, 0.05))
@@ -326,7 +328,13 @@ class Game(pyglet.window.Window):
             if self.player is not None and self.network_client is None and self.mode == "play":
                 self.player.held_item = selected_item_id(self.hotbar, self.selected)
             if self.network_client is None:
-                self.world.advance_time(min(dt, 0.05))
+                overworld = getattr(self, "overworld", None) or self.world
+                overworld.advance_time(min(dt, 0.05))
+                sky = getattr(self, "skylands", None)
+                if sky is not None:
+                    sky.day_time = overworld.day_time
+                if self.world is not overworld:
+                    self.world.day_time = overworld.day_time
                 if self.weather_port is not None:
                     self.weather_port.poll(min(dt, 0.05))
             self.world.update_entities(min(dt, 0.05))
@@ -497,7 +505,11 @@ class Game(pyglet.window.Window):
             elif p_type == "login_ack":
                 self.gamemode = pkt.get("gamemode", "survival")
                 self._reset_breaking()
-                self.world = World(seed=pkt.get("seed", 0), day_time=pkt.get("day_time", 1000.0))
+                self.world = World(
+                    seed=pkt.get("seed", 0),
+                    day_time=pkt.get("day_time", 1000.0),
+                    dimension=pkt.get("dimension", "overworld"),
+                )
                 self.world.remote_players = self.other_players
                 self.world.spawner = None
                 # The server is authoritative in multiplayer. Applying its
@@ -525,6 +537,12 @@ class Game(pyglet.window.Window):
                 if "saturation" in pkt:
                     self.player.saturation = float(pkt["saturation"])
                 self.player.hurt_time = float(pkt.get("hurt_time", 0.0))
+                if getattr(self, "_transfer_health", None) is not None:
+                    self.player.set_health(self._transfer_health)
+                    self._transfer_health = None
+                if getattr(self, "_transfer_hunger", None) is not None:
+                    self.player.set_hunger(self._transfer_hunger)
+                    self._transfer_hunger = None
                 self.eye = (pos[0], pos[1] + self.player.eye, pos[2])
                 self.camera = self.eye
                 self.ready = True
@@ -544,6 +562,9 @@ class Game(pyglet.window.Window):
                         self.world.entities.append(e)
                 if not self._smoke:
                     self.set_exclusive_mouse(True)
+            elif p_type == "dimension_transfer":
+                self._follow_dimension_transfer(pkt)
+                return
             elif p_type == "teleport":
                 if self.player is not None:
                     pos = list(pkt.get("pos", self.player.pos))
@@ -564,6 +585,16 @@ class Game(pyglet.window.Window):
                     self.player.hurt_time = float(pkt.get("hurt_time", self.player.hurt_time))
                     if "fire_kind" in pkt:
                         self.player.fire_kind = str(pkt.get("fire_kind") or "")
+                    if "bound_time" in pkt:
+                        self.player.bound_time = float(pkt.get("bound_time") or 0.0)
+                    if "bound_kind" in pkt:
+                        self.player.bound_kind = str(pkt.get("bound_kind") or "")
+                    if "carried_by" in pkt:
+                        carrier_id = pkt.get("carried_by")
+                        carrier = None
+                        if carrier_id is not None and self.world is not None:
+                            carrier = next((e for e in self.world.entities if e.id == carrier_id), None)
+                        self.player.carried_by = carrier
                     if pkt.get("dead"):
                         self.player.dead = True
             elif p_type == "gamemode":
@@ -924,6 +955,10 @@ class Game(pyglet.window.Window):
             return
         if self._fresh_spawn:
             self.player.spawn(math.floor(self.player.pos[0]), math.floor(self.player.pos[2]))
+        if self.network_client is None and self.world is not None:
+            from server.skylands import clear_testing_spawn_portal
+
+            clear_testing_spawn_portal(self.world)
         self.ready = True
         self.mode = "play"
         self._persist_world()
@@ -1064,7 +1099,7 @@ class Game(pyglet.window.Window):
         if self.world is None:
             return
         changed = []
-        previous = self.world.on_block_set
+        previous = getattr(self.world, "on_block_set", None)
 
         def _collect(x, y, z, _block):
             changed.append((x, y, z))
@@ -1105,7 +1140,7 @@ class Game(pyglet.window.Window):
         if self.world is None:
             return
         changed = []
-        previous = self.world.on_block_set
+        previous = getattr(self.world, "on_block_set", None)
 
         def _collect(x, y, z, _block):
             changed.append((x, y, z))
@@ -1122,7 +1157,7 @@ class Game(pyglet.window.Window):
 
     def _apply_input(self):
         inp = self.player.input
-        if self.chat.open:
+        if self.chat.open or (self.player is not None and self.player.is_bound()):
             inp.forward = False
             inp.back = False
             inp.left = False
@@ -1137,14 +1172,10 @@ class Game(pyglet.window.Window):
         inp.left = key.A in self.keys
         inp.right = key.D in self.keys
         inp.jump = key.SPACE in self.keys
-        inp.sprint = key.LSHIFT in self.keys or key.RSHIFT in self.keys
-        inp.sneak = (
-            key.LSHIFT in self.keys
-            or key.RSHIFT in self.keys
-            or key.LCTRL in self.keys
-            or key.RCTRL in self.keys
-            or key.C in self.keys
-        )
+        inp.sprint = key.LCTRL in self.keys or key.RCTRL in self.keys
+        inp.sneak = key.LSHIFT in self.keys or key.RSHIFT in self.keys or key.C in self.keys
+        if inp.sneak:
+            inp.sprint = False
         inp.down = inp.sneak
 
     def _apply_arrow_look(self, dt):
@@ -1425,6 +1456,8 @@ class Game(pyglet.window.Window):
                 self.sound_manager.start_breaking_sound(self._breaking_target_block, loop=True)
 
     def _break_block(self):
+        if self.player is not None and self.player.is_bound():
+            return
         self._aim()
         hit = self.target
         if hit is None:
@@ -3223,9 +3256,12 @@ class Game(pyglet.window.Window):
             store=self.catalog.store_for(info.id),
             day_time=getattr(info, "day_time", 1000.0),
             spawn_point=getattr(info, "spawn", None),
+            dimension="overworld",
         )
-        self.world.remote_players = self.other_players
-        self.world.on_block_set = lambda bx, by, bz, bid: self._upload_block_change(bx, by, bz)
+        self.overworld = self.world
+        self.skylands = None
+        self._portal_armed = True
+        self._bind_local_world(self.world)
         self.player = Player(self.world)
         self.player.gamemode = self.gamemode
         skin = load_skin_rgba(self.profile["skin"])
@@ -3250,6 +3286,8 @@ class Game(pyglet.window.Window):
                 self.inventory.held = stack_id(carried)
                 self.inventory.held_count = stack_count(carried)
                 self.inventory.stash_held(self.hotbar, self.storage, self.craft)
+            if saved.get("dimension") == "skylands":
+                self._enter_local_skylands(keep_pos=True)
             self.selected = int(saved.get("slot", 0)) % HOTBAR_SLOTS
             self.player.max_health = float(saved.get("max_health", DEFAULT_MAX_HEALTH))
             self.player.set_health(saved.get("health", self.player.max_health))
@@ -3292,13 +3330,162 @@ class Game(pyglet.window.Window):
         self._status = "Generating terrain"
         self._start_weather()
 
+    def _skylands_store(self):
+        from server.storage import ChunkStore
+
+        folder = self.catalog._folder(self.info.id) / "skylands" / "chunks"
+        return ChunkStore(folder)
+
+    def _ensure_skylands(self):
+        if getattr(self, "skylands", None) is not None:
+            return self.skylands
+        overworld = getattr(self, "overworld", None) or self.world
+        store = self._skylands_store() if self.info is not None else None
+        self.skylands = World(
+            seed=overworld.seed,
+            store=store,
+            day_time=overworld.day_time,
+            dimension="skylands",
+        )
+        self.skylands.clock_slave = True
+        self._bind_local_world(self.skylands)
+        return self.skylands
+
+    def _bind_local_world(self, world):
+        if world is None:
+            return
+        world.remote_players = self.other_players
+        world.on_block_set = lambda bx, by, bz, bid: self._upload_block_change(bx, by, bz)
+
+    def _switch_local_world(self, world, pos):
+        player = self.player
+        if player is None:
+            return
+        if self.world is not None and player.uuid:
+            self.world.unregister_player(player.uuid)
+        for key in list(self.renderer.chunks):
+            self.renderer.drop(key)
+        self.world = world
+        self._bind_local_world(world)
+        player.world = world
+        world.register_player(player)
+        player.pos[:] = [float(pos[0]), float(pos[1]), float(pos[2])]
+        player.vel = [0.0, 0.0, 0.0]
+        self._last_stream_center = None
+        self._fresh_spawn = False
+        self._portal_armed = False
+        self.ready = False
+        self.mode = "loading"
+        self._status = "Crossing worlds"
+        self._gen_left = None
+        self._mesh_queue = []
+
+    def _enter_local_skylands(self, keep_pos=False):
+        sky = self._ensure_skylands()
+        if keep_pos and self.player is not None:
+            pos = list(self.player.pos)
+        else:
+            from server.skylands import arrival_in_skylands
+
+            pos = arrival_in_skylands(sky, self.player.pos[0], self.player.pos[2])
+        self._switch_local_world(sky, pos)
+
+    def _cross_local_dimension(self):
+        if self.player is None or self.world is None:
+            return
+        from server.skylands import (
+            arrival_in_overworld,
+            arrival_in_skylands,
+            crossed_overworld_ceiling,
+            crossed_skylands_floor,
+            player_touches_portal,
+            portal_arrival_in_overworld,
+            portal_arrival_in_skylands,
+        )
+
+        overworld = getattr(self, "overworld", None)
+        if overworld is not None:
+            overworld.day_time = overworld.day_time
+            sky = getattr(self, "skylands", None)
+            if sky is not None:
+                sky.day_time = overworld.day_time
+        dimension = getattr(self.world, "dimension", "overworld")
+        in_portal = player_touches_portal(self.world, self.player.pos)
+        if not in_portal:
+            self._portal_armed = True
+        use_portal = in_portal and getattr(self, "_portal_armed", True)
+        if dimension == "skylands" and (use_portal or crossed_skylands_floor(self.player.pos[1])):
+            if overworld is None:
+                return
+            if use_portal:
+                pos = portal_arrival_in_overworld(overworld, self.player.pos[0], self.player.pos[2])
+            else:
+                pos = arrival_in_overworld(self.player.pos[0], self.player.pos[2])
+            self._switch_local_world(overworld, pos)
+        elif dimension != "skylands" and (use_portal or crossed_overworld_ceiling(self.player.pos[1])):
+            sky = self._ensure_skylands()
+            if use_portal:
+                pos = portal_arrival_in_skylands(sky, self.player.pos[0], self.player.pos[2])
+            else:
+                pos = arrival_in_skylands(sky, self.player.pos[0], self.player.pos[2])
+            self._switch_local_world(sky, pos)
+
+    def _follow_dimension_transfer(self, packet):
+        host = str(packet.get("host") or "127.0.0.1")
+        port = int(packet.get("port") or 0)
+        token = str(packet.get("token") or "")
+        if not port:
+            return
+        hotbar = list(self.hotbar)
+        storage = list(self.storage)
+        craft = list(self.craft)
+        selected = self.selected
+        health = float(self.player.health) if self.player is not None else None
+        hunger = float(getattr(self.player, "hunger", 20.0)) if self.player is not None else None
+        if self.network_client is not None:
+            self.network_client.disconnect()
+            self.network_client = None
+        self.other_players.clear()
+        for key in list(self.renderer.chunks):
+            self.renderer.drop(key)
+        self.world = None
+        self.player = None
+        skin = load_skin_rgba(self.profile["skin"])
+        self.network_client = NetworkClient(
+            host, port, self.profile["uuid"], username=self.profile.get("username", "Player"), skin_rgba=skin
+        )
+        if not self.network_client.connect(timeout=4.0, transfer=token):
+            self.mode = "servers"
+            self.menu.screen = "servers"
+            self.menu.message = "Could not enter the other world."
+            return
+        self.hotbar = hotbar
+        self.storage = storage
+        self.craft = craft
+        self.selected = selected
+        self._transfer_health = health
+        self._transfer_hunger = hunger
+        self.ready = False
+        self.mode = "loading"
+        self._status = f"Entering {packet.get('dimension', 'world')}"
+
     def _persist_world(self):
         if self.world is None or self.info is None or self.player is None:
             return
         self.world.flush()
-        if hasattr(self.world, "day_time"):
+        sky = getattr(self, "skylands", None)
+        if sky is not None and sky is not self.world:
+            sky.flush()
+        overworld = getattr(self, "overworld", None)
+        if overworld is not None:
+            overworld.flush()
+            if hasattr(overworld, "day_time"):
+                self.info.day_time = float(overworld.day_time)
+            if hasattr(overworld, "get_spawn_point"):
+                self.info.spawn = list(overworld.get_spawn_point())
+        elif hasattr(self.world, "day_time"):
             self.info.day_time = float(self.world.day_time)
-        if hasattr(self.world, "get_spawn_point"):
+        if overworld is None and hasattr(self.world, "get_spawn_point"):
             self.info.spawn = list(self.world.get_spawn_point())
         self.info.player = {
             "x": float(self.player.pos[0]),
@@ -3310,6 +3497,7 @@ class Game(pyglet.window.Window):
             "hotbar": [pack_stack(slot) for slot in self.hotbar],
             "inventory": [pack_stack(slot) for slot in self.storage],
             "craft": [pack_stack(slot) for slot in self.craft],
+            "dimension": getattr(self.world, "dimension", "overworld"),
             "carried": pack_stack(make_stack(self.inventory.held, self.inventory.held_count))
             if self.inventory.held and not self.inventory.held_infinite
             else "",
@@ -3344,14 +3532,15 @@ class Game(pyglet.window.Window):
                 self.chat.add_message(line, sender=self.profile.get("username", "Player"))
 
     def _start_weather(self):
-        if self.network_client is not None or self.world is None or not self.weather_enabled:
+        weather_world = getattr(self, "overworld", None) or self.world
+        if self.network_client is not None or weather_world is None or not self.weather_enabled:
             return
         self._stop_weather()
         from server.weather_link import WeatherPort
         from server.weather_server import spawn_weather_process
 
         host = "0.0.0.0" if self.weather_bind_port else "127.0.0.1"
-        self.weather_port = WeatherPort(self.world, host, self.weather_bind_port or 0)
+        self.weather_port = WeatherPort(weather_world, host, self.weather_bind_port or 0)
         address = f"127.0.0.1:{self.weather_port.port}"
         print(f"Weather link on {self.weather_port.host}:{self.weather_port.port}")
         print(f"  python -m server.weather_server --world {address}")
@@ -3381,6 +3570,16 @@ class Game(pyglet.window.Window):
             self.world.stop_background_generator()
             if self.player is not None and self.player.uuid:
                 self.world.unregister_player(self.player.uuid)
+        sky = getattr(self, "skylands", None)
+        if sky is not None and sky is not self.world:
+            sky.stop_background_generator()
+            sky.flush()
+        overworld = getattr(self, "overworld", None)
+        if overworld is not None and overworld is not self.world:
+            overworld.stop_background_generator()
+            overworld.flush()
+        self.skylands = None
+        self.overworld = None
         self.world = None
         self.player = None
         self.ready = False
@@ -4090,6 +4289,14 @@ class Game(pyglet.window.Window):
         if self.mode in ("worlds", "servers") and symbol in (key.UP, key.DOWN):
             self.menu.move_selection(-1 if symbol == key.UP else 1)
             return
+        if self.mode == "inventory" and symbol in (key.UP, key.DOWN, key.LEFT, key.RIGHT):
+            if symbol == key.UP:
+                self.inventory.scroll_by(-1)
+            elif symbol == key.DOWN:
+                self.inventory.scroll_by(1)
+            else:
+                self.inventory.cycle_tab(-1 if symbol == key.LEFT else 1, self.gamemode)
+            return
         if symbol == key.E and self.mode == "book":
             self._close_book()
             return
@@ -4568,6 +4775,8 @@ class Game(pyglet.window.Window):
             self._close_book()
 
     def _on_right_click(self, modifiers=0):
+        if self.player is not None and self.player.is_bound():
+            return
         if self._begin_bow_draw():
             return
         if self._open_held_book():
@@ -4683,6 +4892,9 @@ class Game(pyglet.window.Window):
             return
 
         if self._handle_pit_kiln(hit, modifiers):
+            return
+
+        if self._handle_portal_igniter(hit):
             return
 
         if self._handle_igniter(hit):
@@ -4978,6 +5190,29 @@ class Game(pyglet.window.Window):
                     [0.0, 2.0, 0.0],
                     pickup_delay=0.2,
                 )
+
+    def _handle_portal_igniter(self, hit):
+        """Light a finished skylands portal frame."""
+        if hit is None or self.world is None or self.selected >= len(self.hotbar):
+            return False
+        held_slot = self.hotbar[self.selected]
+        held_id = stack_id(held_slot)
+        from server.portal import IGNITER_ITEM, light_portal
+
+        if held_id != IGNITER_ITEM:
+            return False
+        changed = light_portal(self.world, hit["x"], hit["y"], hit["z"])
+        if not changed:
+            return True
+        for x, y, z, block in changed:
+            if self.network_client is not None:
+                self.network_client.send_set_block(x, y, z, block)
+            self._upload_block_change(x, y, z)
+        if self.gamemode != "creative":
+            from server.stacks import damage_tool
+
+            self.hotbar[self.selected] = damage_tool(held_slot)
+        return True
 
     def _handle_igniter(self, hit):
         """Flint and steel, sulfuric steel, and fire sticks light the face they click."""
@@ -5444,6 +5679,8 @@ class Game(pyglet.window.Window):
                 self._on_right_click(modifiers)
             return
         if self.mode == "play":
+            if self.player is not None and self.player.is_bound():
+                return
             # Check if hitting a living mob or another player first
             if self.player is not None and self.world is not None:
                 held_id = stack_id(self.hotbar[self.selected]) if self.selected < len(self.hotbar) else ""
@@ -5462,10 +5699,11 @@ class Game(pyglet.window.Window):
                         return
                     attack_speed = float(getattr(held_item, "attack_speed", 1.0) or 1.0)
                     self._attack_cooldown = 1.0 / max(attack_speed, 0.01)
-                    attack_dmg = float(getattr(held_item, "attack", 1.0) or 1.0) if held_item else 1.0
+                    from server.items import attack_damage
 
                     if target[0] == "mob":
                         mob = target[1]
+                        attack_dmg = attack_damage(held_item, mob)
                         if self.network_client is not None:
                             self.network_client.send_attack_mob(mob.id, item_id=held_id)
                             mob.hurt_time = 0.4

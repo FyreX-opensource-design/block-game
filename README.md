@@ -26,6 +26,10 @@ python3 play.py
   ```bash
   python3 -m server.network --port 25565 --world multiplayer --gamemode survival
   ```
+- **Run a Skylands Server** (follows the main world clock):
+  ```bash
+  python3 -m server.skylands_server --world 127.0.0.1:25565 --port 25567
+  ```
 - **Run the Split-Screen Multiplayer Test Harness**:
   ```bash
   ./run_mp_test.sh
@@ -45,6 +49,7 @@ pytest
 | `W`, `A`, `S`, `D` | Move (Walk / Strafe) |
 | `Space` | Jump / Swim upward |
 | `Left Shift` | Sneak (prevent falling off edges / bypass container open) |
+| `Left Ctrl` | Sprint |
 | `Left Mouse Button` | Mine block / Attack entity |
 | `Right Mouse Button` | Place block / Interact (open Crafting Table, Furnace, use Buckets) |
 | `1` – `9` | Select hotbar slot |
@@ -75,10 +80,11 @@ Comprehensive documentation is organized in the [`docs/`](file:///home/nathan/bl
   - Trees (`assets/trees/`)
   - Caves (`assets/caves/`)
   - Environmental Features (`assets/features/`)
+  - Structures (`assets/structures/`)
   - Loot Tables (`assets/loot/`)
   - Ores (`assets/ores/`)
   - Fuels (`assets/fuels/`)
 
 - 🌐 **[Multiplayer Guide & Server Setup](docs/MULTIPLAYER.md)**:
-  Instructions for launching dedicated servers, CLI configuration flags, direct connecting, server list management, automated local split-screen testing, port forwarding, and in-game commands (`/tp`, `/biome`, `/time`, `/light`, `/spawn`, etc.).
+  Instructions for launching dedicated servers, CLI configuration flags, direct connecting, server list management, automated local split-screen testing, port forwarding, weather and skylands processes, and in-game commands (`/tp`, `/biome`, `/time`, `/light`, `/spawn`, etc.).
 

@@ -1,0 +1,25 @@
+{
+  "id": "bronze_pine_fence_gate",
+  "lang": "block.bronze_pine_fence_gate",
+  "tab": [
+    "building"
+  ],
+  "model": "fence_gate",
+  "type": "fence_gate",
+  "solid": true,
+  "hardness": 2.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "sound": "wood",
+  "loot_table": "blocks/bronze_pine_fence_gate",
+  "properties": {
+    "fence_gate": true,
+    "facing": "north",
+    "open": false
+  },
+  "textures": {
+    "top": "bronze_pine_planks",
+    "side": "bronze_pine_planks",
+    "texture": "bronze_pine_planks"
+  }
+}

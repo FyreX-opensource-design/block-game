@@ -1,0 +1,23 @@
+{
+  "id": "platinum_spruce_fence",
+  "lang": "block.platinum_spruce_fence",
+  "tab": [
+    "building"
+  ],
+  "model": "fence_post",
+  "type": "fence",
+  "solid": true,
+  "hardness": 2.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "sound": "wood",
+  "loot_table": "blocks/platinum_spruce_fence",
+  "properties": {
+    "fence": true
+  },
+  "textures": {
+    "top": "platinum_spruce_planks",
+    "side": "platinum_spruce_planks",
+    "texture": "platinum_spruce_planks"
+  }
+}

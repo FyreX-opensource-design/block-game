@@ -30,6 +30,9 @@ The preferred way to host a dedicated server is directly through `play.py`:
 
 # Alternatively via the server module:
 ./.venv/bin/python3 -m server.network --port 25565
+
+# Skylands server, following that world as the master clock
+./.venv/bin/python3 -m server.skylands_server --world 127.0.0.1:25565 --port 25567
 ```
 
 When started, the server automatically detects your local network interface IPs and displays them in the console so other devices know what address to connect to.
@@ -44,6 +47,8 @@ When started, the server automatically detects your local network interface IPs 
 | `--gamemode` | `survival` | Default game mode for joining players: `survival` or `creative`. |
 | `--saves-dir` | `saves/` | Custom directory path for world saves and databases. |
 | `--no-spawn-weather` | off | Do not start a local weather process. The world waits for one to connect. |
+| `--no-spawn-skylands` | off | Do not start a local skylands process. The world waits for one to connect. |
+| `--skylands-port` | `25567` | Port the local skylands server listens on. |
 
 ### Stopping the Server
 Press `Ctrl+C` in the server terminal to cleanly flush all modified chunks, save player inventories, and disconnect clients.
@@ -206,5 +211,30 @@ From the other machine:
 ```
 
 Without `--weather-port`, the link binds to `127.0.0.1` on a free port, so only a process on this machine can reach it. A non-zero `--weather-port` binds `0.0.0.0` on that port. A client that joined a dedicated server does not start its own weather link. That world's server already owns it.
+
+---
+
+## 9. Skylands Server
+
+The skylands run in their own process. The main world server is the clock. The skylands process connects in, follows that clock with Precision Time Protocol, and hosts the island world for players. Falling out of the bottom of the skylands sends the player back to the top of the main world. A lit portal is the short way across.
+
+`play.py --server` starts a local skylands process aimed at that server. The console prints the port players use to enter the islands.
+
+```bash
+# World server, and a skylands process on the same machine
+./.venv/bin/python3 play.py --server --port 25565
+
+# World server only. Start the skylands process yourself.
+./.venv/bin/python3 play.py --server --no-spawn-skylands
+./.venv/bin/python3 -m server.skylands_server --world 127.0.0.1:25565 --port 25567
+```
+
+A skylands process on another machine uses the world server's host and game port, the same port players use:
+
+```bash
+./.venv/bin/python3 -m server.skylands_server --world 192.168.1.50:25565 --port 25567
+```
+
+It opens with a `skylands_hello` packet. The world answers with the seed and the time, then keeps the two clocks aligned. In singleplayer the islands stay in the same process, and the main world still owns the day.
 
 
