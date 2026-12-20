@@ -1,0 +1,22 @@
+{
+  "id": "fire_resistance",
+  "name": "Fire Resistance Potion",
+  "fluid": "fire_resistance_potion",
+  "color": [
+    230,
+    115,
+    25
+  ],
+  "duration": 45,
+  "amplifier": 0,
+  "splash": true,
+  "effects": [
+    {
+      "id": "fire_resistance"
+    }
+  ],
+  "splash_duration": 33,
+  "taken": {
+    "lava": 0.0
+  }
+}

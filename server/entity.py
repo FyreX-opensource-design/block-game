@@ -15,6 +15,30 @@ def _has_box_collision(world):
     return isinstance(getattr(world, "chunks", None), dict) and hasattr(world, "collides_box")
 
 
+def _nearest_player_xz_dist_sq(entity, world):
+    if world is None:
+        return None
+    best = None
+    pos = entity.pos
+    players = getattr(world, "players", None)
+    if isinstance(players, dict):
+        for player in players.values():
+            other = getattr(player, "pos", None)
+            if other is None:
+                continue
+            dist = (pos[0] - other[0]) ** 2 + (pos[2] - other[2]) ** 2
+            if best is None or dist < best:
+                best = dist
+    extra = getattr(world, "_singleplayer_player", None)
+    if extra is not None:
+        other = getattr(extra, "pos", None)
+        if other is not None:
+            dist = (pos[0] - other[0]) ** 2 + (pos[2] - other[2]) ** 2
+            if best is None or dist < best:
+                best = dist
+    return best
+
+
 class ItemEntity:
     _next_id = 1
 
@@ -85,14 +109,35 @@ class ItemEntity:
                         return True
         return False
 
+    def _is_resting(self):
+        return (
+            self.on_ground
+            and abs(self.vel[0]) < 0.01
+            and abs(self.vel[1]) < 0.01
+            and abs(self.vel[2]) < 0.01
+        )
+
     def update(self, dt, world=None):
         self.age += dt
         self.despawn_timer -= dt
+        if self.pickup_delay > 0:
+            self.pickup_delay = max(0.0, self.pickup_delay - dt)
+
+        if world is not None and self._is_resting():
+            self._rest_acc = getattr(self, "_rest_acc", 0.0) + dt
+            if self._rest_acc < 0.2:
+                return
+            self._rest_acc = 0.0
+            if self.in_lava(world):
+                self.count = 0
+                return
+            self._move(0.0, world)
+            return
+
+        self._rest_acc = 0.0
         if world is not None and self.in_lava(world):
             self.count = 0
             return
-        if self.pickup_delay > 0:
-            self.pickup_delay = max(0.0, self.pickup_delay - dt)
 
         water = self.in_water(world) if world is not None else False
         flow_x, flow_y, flow_z = 0.0, 0.0, 0.0
@@ -144,8 +189,9 @@ class ItemEntity:
 
         # Move with collision against world
         if world is not None:
+            was_grounded = self.on_ground
             self._move(dt, world)
-            if self.on_ground and hasattr(world, "notify_neighbors_falling"):
+            if self.on_ground and not was_grounded and hasattr(world, "notify_neighbors_falling"):
                 by = math.floor(self.pos[1] - 0.05)
                 bx = math.floor(self.pos[0])
                 bz = math.floor(self.pos[2])
@@ -403,6 +449,7 @@ class FallingBlockEntity:
         if not self.alive:
             return
 
+        dt = min(dt, 0.05)
         self.time_falling += dt
         self.despawn_timer -= dt
         if self.despawn_timer <= 0:
@@ -422,25 +469,28 @@ class FallingBlockEntity:
 
         bx = math.floor(self.pos[0])
         bz = math.floor(self.pos[2])
-
-        # Check landing:
-        target_y = math.floor(new_y)
-        if target_y <= 0:
-            place_y = max(1, target_y)
-            self._land(world, bx, place_y, bz)
+        if dy >= 0:
+            self.pos[1] = new_y
             return
 
-        if world.is_solid(bx, target_y, bz):
-            place_y = target_y + 1
-            self._land(world, bx, place_y, bz)
-        else:
-            self.pos[1] = new_y
+        # Sweep every cell between here and the destination so a hitch cannot
+        # skip the floor and drop the sand into the void.
+        start_cell = math.floor(self.pos[1] - 1e-6)
+        end_cell = math.floor(new_y)
+        for cell_y in range(start_cell, end_cell - 1, -1):
+            if cell_y <= 0:
+                self._land(world, bx, 1, bz)
+                return
+            if world.is_solid(bx, cell_y, bz):
+                self._land(world, bx, cell_y + 1, bz)
+                return
+        self.pos[1] = new_y
 
     def _land(self, world, bx, by, bz):
-        from server.blocks import BLOCKS
+        from server.blocks import BLOCKS, WORLD_HEIGHT
 
         self.alive = False
-        if by <= 0 or by >= 16 * 16:
+        if by <= 0 or by >= WORLD_HEIGHT:
             return
         # A non-simulating world (multiplayer client) must not write the landed
         # block itself: the server owns placement and broadcasts the landing as
@@ -448,19 +498,20 @@ class FallingBlockEntity:
         if not getattr(world, "simulate_blocks", True):
             return
 
-        cur_id = world.get_block(bx, by, bz)
-        cur_block = BLOCKS.get(cur_id)
+        def _can_place(y):
+            cur_id = world.get_block(bx, y, bz)
+            cur_block = BLOCKS.get(cur_id)
+            return cur_id in ("", "air", None) or (cur_block is not None and not cur_block.solid)
 
-        # If landing spot is air, fluid, or non-solid, place block here
-        if cur_id in ("", "air", None) or (cur_block is not None and not cur_block.solid):
-            world.set_block(bx, by, bz, self.block_id)
-        else:
-            above_id = world.get_block(bx, by + 1, bz)
-            above_block = BLOCKS.get(above_id)
-            if above_id in ("", "air", None) or (above_block is not None and not above_block.solid):
-                world.set_block(bx, by + 1, bz, self.block_id)
-            elif self.drop_on_fail:
-                world.spawn_item(self.block_id, 1, pos=[bx + 0.5, by + 0.5, bz + 0.5])
+        # Walk up so two sand blocks that hit the same cell on one tick stack
+        # instead of the second set_block no-op deleting the extra sand.
+        place_y = by
+        while place_y < WORLD_HEIGHT and not _can_place(place_y):
+            place_y += 1
+        if place_y < WORLD_HEIGHT and _can_place(place_y):
+            world.set_block(bx, place_y, bz, self.block_id, cause="gravity")
+        elif self.drop_on_fail:
+            world.spawn_item(self.block_id, 1, pos=[bx + 0.5, by + 0.5, bz + 0.5])
 
     def to_dict(self):
         return {
@@ -520,6 +571,10 @@ class Mob:
         self.health = float(health)
         self.max_health = float(max_health)
         self.hurt_time = 0.0
+        from server.effects import EffectSet
+
+        self.effects = EffectSet()
+        self.damage_taken = {}
         self.fire_kind = ""
         self.panic_timer = 0.0
         self.panic_source = None
@@ -617,9 +672,13 @@ class Mob:
     def in_panic(self):
         return self.panic_timer > 0
 
-    def take_damage(self, amount, attacker=None, knockback_dir=None, world=None):
+    def take_damage(self, amount, attacker=None, knockback_dir=None, world=None, damage_type=None, item=None, _typed=False, **_k):
         if self.hurt_time > 0 or not self.alive:
             return False
+        if not _typed:
+            from server.damage import scaled_damage
+
+            amount, damage_type = scaled_damage(amount, damage_type, target=self, attacker=attacker, item=item)
 
         self.health -= float(amount)
         self.hurt_time = 0.4
@@ -845,6 +904,24 @@ class Mob:
                 return float(gy + 1)
         return self.pos[1]
 
+    def standing_fluid(self, world):
+        if world is None:
+            return ""
+        from server.fluid import get_fluid_type, is_fluid
+
+        x = math.floor(self.pos[0])
+        y = math.floor(self.pos[1] + 0.2)
+        z = math.floor(self.pos[2])
+        block = world.get_block(x, y, z)
+        if is_fluid(block):
+            return get_fluid_type(block) or ""
+        return ""
+
+    def _apply_standing_fluid_effects(self, world):
+        from server.effects import apply_fluid_contact
+
+        apply_fluid_contact(self, self.standing_fluid(world), drink=False)
+
     def in_water(self, world):
         if world is None:
             return False
@@ -888,6 +965,10 @@ class Mob:
             self.world = world
 
         dt = min(dt, 0.05)
+        if getattr(self, "effects", None) is not None:
+            self.effects.tick(dt, host=self)
+            if world is not None:
+                self._apply_standing_fluid_effects(world)
         if self.hurt_time > 0:
             self.hurt_time = max(0.0, self.hurt_time - dt)
         if self.panic_timer > 0:
@@ -933,9 +1014,13 @@ class Mob:
                 self.walk_time += dt * hspeed * 2.5
             return
 
-        # Tick AI goals
+        # Tick AI goals. Distant mobs keep last heading but stop chasing.
         if self.goals is not None:
-            self.goals.tick(dt)
+            dist_sq = _nearest_player_xz_dist_sq(self, world)
+            if dist_sq is None or dist_sq <= 40.0 * 40.0:
+                self.goals.tick(dt)
+            else:
+                self.desired_speed = 0.0
 
         # Smooth yaw turning towards target_yaw
         yaw_diff = (self.target_yaw - self.yaw + math.pi) % (2 * math.pi) - math.pi
@@ -1445,8 +1530,8 @@ class Zombie(Mob):
     def in_panic(self):
         return False
 
-    def take_damage(self, amount, attacker=None, knockback_dir=None, world=None):
-        res = super().take_damage(amount, attacker=attacker, knockback_dir=knockback_dir, world=world)
+    def take_damage(self, amount, attacker=None, knockback_dir=None, world=None, **kwargs):
+        res = super().take_damage(amount, attacker=attacker, knockback_dir=knockback_dir, world=world, **kwargs)
         self.panic_timer = 0.0
         if attacker is not None and self.goals is not None:
             # Retaliate / focus target on attacker if within goals
@@ -1735,8 +1820,8 @@ class Spider(Mob):
             self.climbing = False
             self.on_ceiling = False
 
-    def take_damage(self, amount, attacker=None, knockback_dir=None, world=None):
-        res = super().take_damage(amount, attacker=attacker, knockback_dir=knockback_dir, world=world)
+    def take_damage(self, amount, attacker=None, knockback_dir=None, world=None, **kwargs):
+        res = super().take_damage(amount, attacker=attacker, knockback_dir=knockback_dir, world=world, **kwargs)
         self.panic_timer = 0.0
         if attacker is not None and self.goals is not None:
             for _, goal in self.goals.goals:
@@ -1846,8 +1931,8 @@ class Skeleton(Mob):
     def in_panic(self):
         return False
 
-    def take_damage(self, amount, attacker=None, knockback_dir=None, world=None):
-        res = super().take_damage(amount, attacker=attacker, knockback_dir=knockback_dir, world=world)
+    def take_damage(self, amount, attacker=None, knockback_dir=None, world=None, **kwargs):
+        res = super().take_damage(amount, attacker=attacker, knockback_dir=knockback_dir, world=world, **kwargs)
         self.panic_timer = 0.0
         if attacker is not None and self.goals is not None:
             for _, goal in self.goals.goals:
@@ -1921,6 +2006,8 @@ class ArrowEntity:
         age=0.0,
         entity_id=None,
         recoverable=True,
+        potion_id="",
+        splash_radius=3.0,
     ):
         if entity_id is None:
             self.id = ItemEntity._next_id
@@ -1939,6 +2026,8 @@ class ArrowEntity:
         self.effects = tuple(dict(effect) for effect in (effects or ()))
         self.owner = str(owner or "")
         self.recoverable = bool(recoverable)
+        self.potion_id = str(potion_id or "")
+        self.splash_radius = max(0.5, float(splash_radius or 3.0))
         self.age = float(age)
         self.lifetime = 8.0
         self.alive = True
@@ -1964,7 +2053,10 @@ class ArrowEntity:
             return
         self.age += dt
         if self.age > self.lifetime:
-            self._drop(world)
+            if self.potion_id:
+                self._burst(world)
+            else:
+                self._drop(world)
             self.alive = False
             return
         speed = math.sqrt(self.vel[0] ** 2 + self.vel[1] ** 2 + self.vel[2] ** 2)
@@ -1986,6 +2078,10 @@ class ArrowEntity:
                 continue
             kind, target, point = hit
             self.pos[0], self.pos[1], self.pos[2] = point
+            if self.potion_id:
+                self._burst(world)
+                self.alive = False
+                return
             if kind == "block":
                 self._drop(world)
                 self.alive = False
@@ -2107,7 +2203,18 @@ class ArrowEntity:
         article = "an" if name[:1].lower() in "aeiou" else "a"
         return f"shot by {article} {name}"
 
+    def _burst(self, world):
+        from server.potions import apply_splash
+
+        extra = []
+        if world is not None:
+            extra.extend(getattr(world, "players", {}).values())
+        apply_splash(world, self.pos, self.potion_id, extra_hosts=extra)
+
     def _drop(self, world):
+        if self.potion_id:
+            self._burst(world)
+            return
         if not self.recoverable or world is None or not hasattr(world, "spawn_item"):
             return
         world.spawn_item(
@@ -2131,6 +2238,8 @@ class ArrowEntity:
             "effects": [dict(effect) for effect in self.effects],
             "owner": self.owner,
             "recoverable": self.recoverable,
+            "potion": self.potion_id,
+            "splash_radius": self.splash_radius,
             "age": round(self.age, 3),
         }
 
@@ -2148,6 +2257,8 @@ class ArrowEntity:
             age=data.get("age", 0),
             entity_id=data.get("id"),
             recoverable=data.get("recoverable", True),
+            potion_id=data.get("potion", data.get("potion_id", "")),
+            splash_radius=data.get("splash_radius", 3.0),
         )
         return arrow
 

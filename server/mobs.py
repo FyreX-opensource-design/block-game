@@ -29,6 +29,11 @@ for each channel, the blocks underfoot, and a y range.
 Livestock can also declare ``breed``. ``food`` is item ids or ``#tags``.
 ``babies`` is one number or ``{min, max}``. ``grow_time`` is seconds until
 the baby is grown; the default is one in-game day.
+
+Damage affinities are optional. ``weak_to`` multiplies incoming types (bare
+names use 1.5). ``strong_to`` resists them (bare names use 0.5). ``immune_to``
+sets the multiplier to 0. ``damage`` is an explicit type-to-multiplier map and
+wins over weak/strong for the same key. Values above 1.0 are weaknesses.
 """
 
 import json
@@ -144,7 +149,7 @@ class BreedRule:
 
 
 class MobDef:
-    def __init__(self, mob_id, name, health, radius, height, eye, walk_speed, run_speed, climb_speed, loot, model, goals, spawn, breed, source, can_fly=False, fly_height=1.6):
+    def __init__(self, mob_id, name, health, radius, height, eye, walk_speed, run_speed, climb_speed, loot, model, goals, spawn, breed, source, can_fly=False, fly_height=1.6, damage_taken=None):
         self.id = mob_id
         self.name = name
         self.health = float(health)
@@ -161,6 +166,7 @@ class MobDef:
         self.breed = breed
         self.can_fly = bool(can_fly)
         self.fly_height = float(fly_height)
+        self.damage_taken = dict(damage_taken or {})
         self.source = source
 
 
@@ -398,6 +404,65 @@ def _parse_breed(fields, source):
     )
 
 
+_WEAK_DEFAULT = 1.5
+_STRONG_DEFAULT = 0.5
+
+
+def _parse_affinity_group(value, default, source, label):
+    table = {}
+    if value in (None, "", False):
+        return table
+    if isinstance(value, str):
+        value = (value,)
+    if isinstance(value, dict):
+        for key, raw in value.items():
+            name = str(key).strip().lower()
+            if not name:
+                continue
+            if raw in (None, True, ""):
+                table[name] = float(default)
+            else:
+                try:
+                    table[name] = max(0.0, float(raw))
+                except (TypeError, ValueError):
+                    raise ValueError(f"{source}: {label}.{name} must be a number") from None
+        return table
+    if isinstance(value, (list, tuple)):
+        for entry in value:
+            if isinstance(entry, str):
+                name = entry.strip().lower()
+                if name:
+                    table[name] = float(default)
+            elif isinstance(entry, dict) and (entry.get("id") or entry.get("type")):
+                name = str(entry.get("id") or entry.get("type")).strip().lower()
+                raw = entry.get("amount", entry.get("share", entry.get("multiplier", default)))
+                try:
+                    table[name] = max(0.0, float(raw))
+                except (TypeError, ValueError):
+                    raise ValueError(f"{source}: {label} entry must use a number") from None
+            else:
+                raise ValueError(f"{source}: {label} entries must be type ids")
+        return table
+    raise ValueError(f"{source}: {label} must be a list or object of damage types")
+
+
+def parse_damage_taken(fields, source=""):
+    """Merge weak_to / strong_to / immune_to / damage into type -> multiplier.
+
+    Values above 1.0 are weaknesses. Below 1.0 are strengths. 0 is immunity.
+    A bare name in ``weak_to`` uses 1.5; in ``strong_to`` it uses 0.5.
+    """
+    if not isinstance(fields, dict):
+        return {}
+    table = {}
+    table.update(_parse_affinity_group(fields.get("strong_to") or fields.get("resistances") or fields.get("resistant"), _STRONG_DEFAULT, source, "strong_to"))
+    table.update(_parse_affinity_group(fields.get("weak_to") or fields.get("weaknesses") or fields.get("weak"), _WEAK_DEFAULT, source, "weak_to"))
+    table.update(_parse_affinity_group(fields.get("damage") or fields.get("damage_taken"), 1.0, source, "damage"))
+    for name in _parse_affinity_group(fields.get("immune_to") or fields.get("immune"), 0.0, source, "immune_to"):
+        table[name] = 0.0
+    return table
+
+
 def mob_from_mapping(fields, source, roots):
     if not isinstance(fields, dict):
         raise ValueError(f"{source}: mob file must be an object")
@@ -422,6 +487,7 @@ def mob_from_mapping(fields, source, roots):
         str(source),
         bool(fields.get("fly", False)),
         _number(fields.get("fly_height", 1.6), "fly_height", source, 1.6),
+        damage_taken=parse_damage_taken(fields, source),
     )
 
 
@@ -593,7 +659,7 @@ def build_goals(mob, definition):
 
 
 def apply_mob_asset(mob, catalog=None):
-    """Copy size, speeds, loot, and goals from the mob's asset. Returns False if it has none."""
+    """Copy size, speeds, loot, affinities, and goals from the mob's asset. Returns False if it has none."""
     catalog = MOBS if catalog is None else catalog
     definition = catalog.get(getattr(mob, "mob_type", ""))
     if definition is None:
@@ -621,6 +687,7 @@ def apply_mob_asset(mob, catalog=None):
         mob.love_duration = definition.breed.love_time
         mob.breed_cooldown = definition.breed.cooldown
     mob.goals = build_goals(mob, definition)
+    mob.damage_taken = dict(definition.damage_taken)
     return True
 
 

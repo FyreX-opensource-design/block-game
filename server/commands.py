@@ -53,6 +53,18 @@ class CommandHandler:
             context.error(f"Unknown command: /{cmd_name}. Type /help for a list of commands.")
             return True
 
+        from server.mods import fire as fire_mod
+
+        event = fire_mod(
+            "command",
+            command=cmd_name,
+            args=args,
+            context=context,
+            player=context.player,
+        )
+        if event.cancelled:
+            return True
+
         try:
             cmd["handler"](context, args)
         except Exception as exc:
@@ -168,6 +180,12 @@ class CommandHandler:
             "Clears your personal spawn point.",
             usage="/delhome",
         )
+        self.register(
+            "perf",
+            self._cmd_perf,
+            "Show the last frame profiler sample, toggle the F3 overlay, or write a log.",
+            usage="/perf [on | off | toggle | log | save]",
+        )
 
     def _cmd_help(self, ctx, args):
         if args:
@@ -198,6 +216,55 @@ class CommandHandler:
             ctx.reply(f"Position: X: {p[0]:.2f}, Y: {p[1]:.2f}, Z: {p[2]:.2f}")
         else:
             ctx.error("Player position not available.")
+
+    def _cmd_perf(self, ctx, args):
+        app = getattr(ctx, "app", None)
+        perf = getattr(app, "perf", None) if app is not None else None
+        if perf is None:
+            ctx.error("Profiler is only available in the local game client.")
+            return
+        word = (args[0].lower() if args else "show")
+        if word in ("on", "enable"):
+            perf.enabled = True
+            perf.log_hitches = True
+            ctx.reply("Profiler overlay on. F3 also toggles it. Hitches append to perf.log.")
+            return
+        if word in ("off", "disable"):
+            perf.enabled = False
+            ctx.reply("Profiler overlay off.")
+            return
+        if word in ("toggle", "t"):
+            perf.enabled = not perf.enabled
+            if perf.enabled:
+                perf.log_hitches = True
+            ctx.reply("Profiler overlay on." if perf.enabled else "Profiler overlay off.")
+            return
+        if word == "log":
+            mode = (args[1].lower() if len(args) > 1 else "on")
+            if mode in ("off", "disable"):
+                perf.log_hitches = False
+                perf.log_all = False
+                ctx.reply("Performance file log off.")
+                return
+            if mode in ("all", "every", "full"):
+                perf.log_all = True
+                perf.log_hitches = True
+                where = perf.log_path or "perf.log"
+                ctx.reply(f"Logging every frame to {where}.")
+                return
+            perf.log_hitches = True
+            perf.log_all = False
+            where = perf.log_path or "perf.log"
+            ctx.reply(f"Logging hitches over {perf.hitch_ms:.0f}ms to {where}.")
+            return
+        if word == "save":
+            path = perf.save_history()
+            if path is None:
+                ctx.error("Could not write the profiler history.")
+                return
+            ctx.reply(f"Wrote {len(perf.history)} frames to {path}.")
+            return
+        ctx.reply(perf.dump() if perf.frame_ms or perf.history else "Profiler idle. /perf on or press F3.")
 
     def _cmd_biome(self, ctx, args):
         world = ctx.world or (ctx.server.world if ctx.server is not None else None)

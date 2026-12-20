@@ -1,0 +1,14 @@
+{
+  "id": "brew_healing",
+  "type": "brewing",
+  "ingredient": "raspberry",
+  "fluid": "awkward_potion",
+  "result_fluid": "healing_potion",
+  "cauldrons": [
+    "#cauldrons"
+  ],
+  "fire": [
+    "*"
+  ],
+  "heat_time": 8.0
+}

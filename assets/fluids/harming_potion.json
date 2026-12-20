@@ -1,0 +1,11 @@
+{
+  "id": "harming_potion",
+  "block": "harming_potion",
+  "flow_distance": 4,
+  "speed": 0.7,
+  "dropoff_distance": 3,
+  "infinite_source": false,
+  "push_strength": 0.5,
+  "effects": [],
+  "contact_duration": 4.0
+}

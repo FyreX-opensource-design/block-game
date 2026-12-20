@@ -99,12 +99,17 @@ class TestBronzeAndStones(unittest.TestCase):
         self.assertEqual(ingot_to_nuggets[1], 9)
 
     def test_tool_crafting_recipes(self):
+        strips = (("leather_strip", 1), ("leather_strip", 1))
         # Bronze tools
-        bp = craft_match(("bronze_ingot", "bronze_ingot", "bronze_ingot", "", "stick", "", "", "stick", ""))
+        bp_grid = ("bronze_ingot", "bronze_ingot", "bronze_ingot", "", "stick", "", "", "stick", "")
+        self.assertIsNone(craft_match(bp_grid))
+        bp = craft_match(bp_grid, catalysts=strips)
         self.assertIsNotNone(bp)
         self.assertEqual(bp[0], "bronze_pickaxe")
 
-        ba = craft_match(("bronze_ingot", "bronze_ingot", "", "bronze_ingot", "stick", "", "", "stick", ""))
+        ba_grid = ("bronze_ingot", "bronze_ingot", "", "bronze_ingot", "stick", "", "", "stick", "")
+        self.assertIsNone(craft_match(ba_grid))
+        ba = craft_match(ba_grid, catalysts=strips)
         self.assertIsNotNone(ba)
         self.assertEqual(ba[0], "bronze_axe")
 
@@ -116,12 +121,22 @@ class TestBronzeAndStones(unittest.TestCase):
         self.assertIsNotNone(bsw)
         self.assertEqual(bsw[0], "bronze_sword")
 
+        bh_grid = ("bronze_ingot", "bronze_ingot", "", "", "stick", "", "", "stick", "")
+        self.assertIsNone(craft_match(bh_grid))
+        bh = craft_match(bh_grid, catalysts=strips)
+        self.assertIsNotNone(bh)
+        self.assertEqual(bh[0], "bronze_hoe")
+
         # Iron tools
-        ip = craft_match(("iron_ingot", "iron_ingot", "iron_ingot", "", "stick", "", "", "stick", ""))
+        ip_grid = ("iron_ingot", "iron_ingot", "iron_ingot", "", "stick", "", "", "stick", "")
+        self.assertIsNone(craft_match(ip_grid))
+        ip = craft_match(ip_grid, catalysts=strips)
         self.assertIsNotNone(ip)
         self.assertEqual(ip[0], "iron_pickaxe")
 
-        ia = craft_match(("iron_ingot", "iron_ingot", "", "iron_ingot", "stick", "", "", "stick", ""))
+        ia_grid = ("iron_ingot", "iron_ingot", "", "iron_ingot", "stick", "", "", "stick", "")
+        self.assertIsNone(craft_match(ia_grid))
+        ia = craft_match(ia_grid, catalysts=strips)
         self.assertIsNotNone(ia)
         self.assertEqual(ia[0], "iron_axe")
 
@@ -132,6 +147,12 @@ class TestBronzeAndStones(unittest.TestCase):
         isw = craft_match(("", "iron_ingot", "", "", "iron_ingot", "", "", "stick", ""))
         self.assertIsNotNone(isw)
         self.assertEqual(isw[0], "iron_sword")
+
+        ih_grid = ("iron_ingot", "iron_ingot", "", "", "stick", "", "", "stick", "")
+        self.assertIsNone(craft_match(ih_grid))
+        ih = craft_match(ih_grid, catalysts=strips)
+        self.assertIsNotNone(ih)
+        self.assertEqual(ih[0], "iron_hoe")
 
     def test_stone_types_registered_and_loot(self):
         stone_types = ["granite", "diorite", "andesite", "marble", "limestone"]

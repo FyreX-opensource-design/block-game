@@ -41,11 +41,13 @@ class FarmingTests(unittest.TestCase):
         made = craft_match(grid)
         self.assertIsNotNone(made)
         self.assertEqual(made[0], "wood_hoe")
-        stone = craft_match((
+        stone_grid = (
             "stone", "stone", "",
             "", "stick", "",
             "", "stick", "",
-        ))
+        )
+        self.assertIsNone(craft_match(stone_grid))
+        stone = craft_match(stone_grid, catalysts=(("leather_strip", 1), ("leather_strip", 1)))
         self.assertEqual(stone[0], "stone_hoe")
 
     def test_hoe_tills_soil_from_the_interaction_asset(self):

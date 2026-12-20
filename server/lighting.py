@@ -335,7 +335,10 @@ class LightingSystem:
             if not re_invalidated:
                 break
             for ckey in sorted(re_invalidated, key=lambda k: -k[1]):
-                self.compute_chunk_lighting(*ckey)
+                # Neighbors of the edited chunks need a recompute, but must
+                # not spread again or a sand/fluid batch flood-fills dirty
+                # keys across the whole loaded world.
+                self.compute_chunk_lighting(*ckey, spread=False)
 
     def close(self):
         self._executor.shutdown(wait=False)
@@ -377,6 +380,11 @@ class LightingSystem:
         if furnace is not None and furnace.is_lit:
             # Lit furnace emits high warm RGB, low UV, max Infrared
             return (15, 11, 4, 2, 15)
+        brewing = getattr(self.world, "brewing", None)
+        if brewing is not None:
+            camp = brewing.campfire_at(x, y, z)
+            if camp is not None and camp.lit:
+                return (12, 8, 3, 0, 8)
         if block_id is None:
             block_id = self.world.get_block(x, y, z)
         from server.blocks import BLOCKS
@@ -638,6 +646,18 @@ class LightingSystem:
                             (15, 11, 4, 2, 15),
                         )
                         has_emit = True
+
+        brewing = getattr(self.world, "brewing", None)
+        if brewing is not None:
+            for (fx, fy, fz), camp in list(brewing.campfires.items()):
+                if camp is None or not camp.lit:
+                    continue
+                if x0 <= fx < x0 + CHUNK_SIZE and y0 <= fy < y0 + CHUNK_SIZE and z0 <= fz < z0 + CHUNK_SIZE:
+                    bl_grid[fy - y0 + 1, fz - z0 + 1, fx - x0 + 1] = np.maximum(
+                        bl_grid[fy - y0 + 1, fz - z0 + 1, fx - x0 + 1],
+                        (12, 8, 3, 0, 8),
+                    )
+                    has_emit = True
 
         # Check registered light sources
         if self.light_sources:

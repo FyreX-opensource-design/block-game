@@ -1,0 +1,14 @@
+{
+  "id": "brew_strength",
+  "type": "brewing",
+  "ingredient": "iron_ingot",
+  "fluid": "awkward_potion",
+  "result_fluid": "strength_potion",
+  "cauldrons": [
+    "#cauldrons"
+  ],
+  "fire": [
+    "*"
+  ],
+  "heat_time": 10.0
+}

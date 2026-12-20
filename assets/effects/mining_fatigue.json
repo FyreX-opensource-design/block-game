@@ -1,0 +1,13 @@
+{
+  "id": "mining_fatigue",
+  "name": "Mining Fatigue",
+  "color": [
+    70,
+    70,
+    50
+  ],
+  "harmful": true,
+  "modifiers": {
+    "mining": -0.3
+  }
+}

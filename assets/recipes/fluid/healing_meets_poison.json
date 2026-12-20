@@ -1,0 +1,10 @@
+{
+  "id": "healing_meets_poison",
+  "type": "fluid_meet",
+  "fluids": [
+    "healing_potion",
+    "poison_potion"
+  ],
+  "result": "awkward_potion",
+  "source_result": "awkward_potion"
+}

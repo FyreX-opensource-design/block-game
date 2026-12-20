@@ -75,6 +75,116 @@ class TestFallingBlocksAndClay(unittest.TestCase):
         self.assertEqual(self.world.get_block(3, 7, 3), "air")
         self.assertEqual(self.world.get_block(3, 8, 3), "air")
 
+    def test_tall_column_conserves_sand(self):
+        height = 24
+        extra = Chunk(0, 1, 0)
+        extra.data.fill(0)
+        self.world.chunks[(0, 1, 0)] = extra
+        self.world.set_block(3, 1, 3, "stone")
+        self.world.set_block(3, 2, 3, "stone")
+        for y in range(3, 3 + height):
+            self.world.set_block(3, y, 3, "sand")
+        self.world.set_block(3, 2, 3, "air")
+        falling = [e for e in self.world.entities if isinstance(e, FallingBlockEntity)]
+        self.assertEqual(len(falling), height)
+        for _ in range(80):
+            self.world.update_entities(0.05)
+            if not any(getattr(e, "is_falling_block", False) and e.alive for e in self.world.entities):
+                break
+        still_falling = sum(1 for e in self.world.entities if getattr(e, "is_falling_block", False) and e.alive)
+        placed = sum(1 for y in range(0, 40) if self.world.get_block(3, y, 3) == "sand")
+        dropped = sum(e.count for e in self.world.entities if isinstance(e, ItemEntity) and e.item == "sand")
+        self.assertEqual(still_falling, 0)
+        self.assertEqual(placed + dropped, height)
+
+    def test_sand_spawned_while_updating_is_not_discarded(self):
+        # Worldgen-style floating sand is only converted when a neighbor update
+        # runs. Landing next to it must keep that sand as a block or entity.
+        self.world.set_block(5, 2, 5, "stone")
+        self.chunk.data[3, 5, 6] = block_index("sand")
+        self.assertEqual(self.world.get_block(6, 3, 5), "sand")
+        self.world.spawn_falling_block("sand", pos=[5.5, 8.0, 5.5])
+        for _ in range(40):
+            self.world.update_entities(0.05)
+        placed = sum(
+            1
+            for x, y in ((5, 3), (5, 4), (6, 1), (6, 2), (6, 3), (6, 4))
+            if self.world.get_block(x, y, 5) == "sand"
+        )
+        falling = sum(
+            1
+            for entity in self.world.entities
+            if getattr(entity, "is_falling_block", False) and entity.alive and entity.block_id == "sand"
+        )
+        dropped = sum(entity.count for entity in self.world.entities if isinstance(entity, ItemEntity) and entity.item == "sand")
+        self.assertEqual(placed + falling + dropped, 2)
+
+    def test_falling_sand_does_not_tunnel_through_floor(self):
+        extra = Chunk(0, 1, 0)
+        extra.data.fill(0)
+        self.world.chunks[(0, 1, 0)] = extra
+        self.world.set_block(4, 2, 4, "stone")
+        falling = self.world.spawn_falling_block("sand", pos=[4.5, 20.0, 4.5])
+        falling.vel[1] = -25.0
+        self.world.update_entities(0.25)
+        placed = self.world.get_block(4, 3, 4) == "sand"
+        still_above = falling.alive and falling.pos[1] >= 3.0
+        self.assertTrue(placed or still_above)
+        below = any(self.world.get_block(4, y, 4) == "sand" for y in range(0, 2))
+        self.assertFalse(below)
+
+    def test_dead_bush_breaks_when_sand_falls_from_under_it(self):
+        self.world.set_block(4, 1, 4, "stone")
+        self.world.set_block(4, 2, 4, "sand")
+        self.world.set_block(4, 3, 4, "dead_bush")
+        self.world.set_block(4, 1, 4, AIR)
+        self.assertEqual(self.world.get_block(4, 3, 4), AIR)
+        self.assertNotEqual(self.world.get_block(4, 2, 4), "dead_bush")
+
+    def test_gravity_landings_dirty_a_local_neighborhood(self):
+        for cx in range(-2, 3):
+            for cz in range(-2, 3):
+                for cy in range(0, 2):
+                    key = (cx, cy, cz)
+                    if key not in self.world.chunks:
+                        extra = Chunk(cx, cy, cz)
+                        extra.data.fill(0)
+                        self.world.chunks[key] = extra
+        loaded = len(self.world.chunks)
+        self.world.set_block(3, 1, 3, "stone")
+        self.world.set_block(3, 2, 3, "stone")
+        for y in range(3, 15):
+            self.world.set_block(3, y, 3, "sand")
+        self.world.dirty.clear()
+        self.world.set_block(3, 2, 3, AIR)
+        for _ in range(40):
+            self.world.update_entities(0.05)
+            if not any(getattr(e, "is_falling_block", False) and e.alive for e in self.world.entities):
+                break
+        self.assertGreater(loaded, 20)
+        self.assertLessEqual(len(self.world.dirty), 40)
+        self.assertLess(len(self.world.dirty), loaded)
+
+    def test_dry_sand_fall_does_not_fill_the_fluid_queue(self):
+        self.chunk.data[2, 4, 4] = block_index("sand")
+        self.world.fluid.queue.clear()
+        self.world.check_falling(4, 2, 4)
+        self.assertEqual(self.world.get_block(4, 2, 4), AIR)
+        self.assertEqual(len(self.world.fluid.queue), 0)
+        self.world.fluid.queue.clear()
+        for _ in range(40):
+            self.world.update_entities(0.05)
+            if not any(getattr(e, "is_falling_block", False) and e.alive for e in self.world.entities):
+                break
+        self.assertEqual(len(self.world.fluid.queue), 0)
+
+    def test_sand_falling_beside_water_still_schedules_fluid(self):
+        self.chunk.data[2, 4, 4] = block_index("sand")
+        self.chunk.data[2, 4, 5] = block_index("water")
+        self.world.fluid.queue.clear()
+        self.world.check_falling(4, 2, 4)
+        self.assertGreater(len(self.world.fluid.queue), 0)
+
     def test_falling_and_landing_on_ground(self):
         # Stone floor at y=2
         self.world.set_block(4, 2, 4, "stone")
@@ -377,4 +487,25 @@ class TestFallingBlocksAndClay(unittest.TestCase):
 
         self.world.notify_neighbors_falling(0, 5, 5)
         self.assertLess(len(self.world.entities), 5)
+
+
+class MeshUploadBatchTests(unittest.TestCase):
+    def test_block_changes_in_one_tick_upload_once(self):
+        from client.app import Game
+
+        class Stub:
+            pass
+
+        uploads = []
+        game = Stub()
+        game._mesh_upload_batch = None
+        game._upload_block_changes = lambda coords: uploads.append(list(coords))
+        Game._begin_mesh_upload_batch(game)
+        Game._upload_block_change(game, 4, 8, 4)
+        Game._upload_block_change(game, 4, 9, 4)
+        Game._upload_block_change(game, 4, 10, 4)
+        self.assertEqual(uploads, [])
+        Game._flush_mesh_upload_batch(game)
+        self.assertEqual(len(uploads), 1)
+        self.assertEqual(len(uploads[0]), 3)
 

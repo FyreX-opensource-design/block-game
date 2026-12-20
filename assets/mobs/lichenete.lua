@@ -10,6 +10,8 @@ return {
   fly = true,
   fly_height = 1.8,
   loot = "entities/lichenete",
+  weak_to = { slashing = 1.35, lava = 1.5 },
+  strong_to = { piercing = 0.7, poison = 0.4, blunt = 0.85 },
   model = {
     type = "lua",
     texture = "entity/lichenete.png",

@@ -332,6 +332,8 @@ Defines inventory items, hand models, and tool behaviors.
 - `attack_speed` (float, optional): Attacks per second while holding the item (default `1.0`). Both the client and the server drop clicks that come faster than this.
 - `reach` (float, optional): Block targeting distance in blocks for the aim ray (default `6.0`).
 - `attack_reach` (float, optional): Entity attack distance in blocks (default `3.5`). The server enforces this for melee attacks on mobs and players.
+- `damage_type` (string, optional): Single combat type. Overrides the automatic type from the item's tool.
+- `damage_types` (object or list, optional): Split the attack across types. Shares are fractions (0-1) or percents (0-100). The total is capped at 100% of `attack`. Leftover share is simply not dealt. Example: `{"slashing": 0.7, "piercing": 0.3}`.
 - `durability` (int, optional): Uses before breaking.
 - `food` (int, optional): Health points restored by the item when eaten (e.g. `4` for an apple). Defaults to `0` for inedible items. Items set their right-click action to `eat` to be edible.
 
@@ -397,6 +399,18 @@ stonecutter cuts, and block-hit reactions.
 }
 ```
 *Ingredients can use tags like `"X": "#logs"`.*
+
+Recipes that need extra items in a paired crafting table's catalyst slots
+list them as `catalysts`. Each entry is its own slot. `"consume": true` uses
+the items up; a bare name only has to be present (tools take damage unless
+consumed). Stone pickaxes, axes, and hoes spend two leather strips this way.
+
+```json
+"catalysts": [
+  {"item": "leather_strip", "count": 1, "consume": true},
+  {"item": "leather_strip", "count": 1, "consume": true}
+]
+```
 
 ### B. Shapeless Recipe
 ```json
@@ -632,21 +646,44 @@ Defines subterranean ore vein placement.
 
 ## 12. Damage Types (`assets/damage/`)
 
-Defines environmental damage applied to survival players. Each `.json` or `.lua`
-file describes one damage type. Health is a 20 HP pool and creative-mode players
-are immune.
+Each `.json` or `.lua` file is one damage type. Environmental kinds (`fall`,
+`suffocation`, `starvation`, `contact`) hook into player health. Combat kinds
+(`combat`, `magic`, `poison`) are used by weapons, potions, and brewing.
+
+Weapons pick a type automatically from `weapons` (tool names such as `sword` or
+`pickaxe`). An item can set `damage_type` to override that, or `damage_types`
+to split `attack` across several types (shares cap at 100%). Types can scale
+other incoming types through `vs`, apply potion effects on hit with `on_hit`,
+and stretch or shrink potion duration/amplifier through `effect_modifiers`.
 
 ### Fields
 - `id` (string, required): Unique lowercase identifier (also the filename).
 - `name` (string): Display name. Defaults to the id with words capitalized.
-- `kind` (string, required): Engine hook. Currently `fall` or `suffocation`.
+- `kind` (string, required): Engine hook. One of `fall`, `suffocation`,
+  `starvation`, `contact`, `combat`, `magic`, `poison`.
 - `damage` (float): Hit points dealt per trigger. Default `1.0`.
 - `message` (string): Death message shown when this damage kills the player.
 - `min_distance` (float, `fall` only): Safe fall distance in blocks. Default `3.0`.
 - `per_block` (bool, `fall` only): When true, damage is `damage` multiplied by
   the number of blocks fallen beyond `min_distance`. Default `true`.
-- `interval` (float, `suffocation` only): Seconds between damage ticks while the
-  player's head is inside a solid block. Default `0.5`.
+- `interval` (float, `suffocation` / `poison` tick): Seconds between damage ticks.
+- `weapons` (list of strings): Tool names that use this type automatically.
+- `vs` (object): Multipliers keyed by other damage type ids, or `*`.
+- `on_hit` (list): `{ "effect", "duration", "amplifier", "chance" }` applied on a hit.
+- `effect_modifiers` (object): Per-effect `{ "duration": 1.2, "amplifier": 0 }` when
+  this type is the source of a potion effect.
+
+Mobs (`assets/mobs/`) can be strong or weak to these types. `weak_to` and
+`strong_to` are lists of type ids (defaults 1.5 and 0.5) or maps of custom
+multipliers. `immune_to` zeros a type. `damage` is an explicit type-to-multiplier
+table and overrides weak/strong for the same key. `*` is a fallback for types
+not listed. Players have no table, so they take 1.0 of every type.
+
+```lua
+weak_to = { slashing = 1.4, magic = 1.5 },
+strong_to = { piercing = 0.7 },
+immune_to = { "poison" },
+```
 
 Landing in water never causes fall damage. At 0 HP the player dies and respawns
 at their personal spawn point (`/spawnpoint`), then the world spawn.
@@ -758,4 +795,100 @@ Burn times for logs, planks, and leaves are the `times` object in
 `assets/tags/blocks/burnable.json`. Plants are not solid, so a flame replaces
 them immediately. A pit kiln's own flame stays in place for the firing and does
 not spread.
+
+---
+
+## 15. Potion Effects (`assets/effects/`)
+
+Each file is one status effect. Players and mobs store active instances and tick
+them. Effects can change speed, jump, gravity, mining speed, and damage taken
+or dealt, or they can heal/hurt on an interval.
+
+```json
+{
+  "id": "poison",
+  "name": "Poison",
+  "color": [78, 147, 49],
+  "harmful": true,
+  "tick": { "interval": 1.25, "damage": 1, "damage_type": "poison", "min_health": 1 }
+}
+```
+
+`modifiers.damage` is a map of damage type id to a taken multiplier (`lava`: 0
+for fire resistance, `*` for resistance). Instant effects (`instant`: true)
+apply once (heal, or `clears` to strip every effect). Sneak-use a milk or
+potion bucket to drink it. Craft glass bottles from three glass (`G G` / ` G `)
+and fill them from a cauldron (three bottles per bucket) or from a water
+source. Right-click a potion bottle to drink it. Splash bottles are a
+different item; throwing one applies the potion in a radius.
+
+## 16. Brewing Cauldrons and Campfires
+
+Place a cauldron (`wood_cauldron`, `clay_cauldron`, or `cauldron`) and fill it
+from a bucket. A lit campfire (or fire/lava) under the cauldron heats the
+fluid. Right-click with a glass bottle to take one of three doses. A source
+block sitting on an empty cauldron pours in instead of spreading. Right-click
+the heated cauldron with an ingredient from
+`assets/recipes/brewing/` (loaded separately from crafting recipes). Cauldron
+kind, fluid, fire type, and ingredient all have to match. The result is a
+potion fluid in the cauldron.
+
+Campfires also cook `cooking` recipes on four slots while lit. Light them with
+a fire stick; they only emit light while burning. Water buckets put them out.
+
+```json
+{
+  "id": "brew_poison",
+  "type": "brewing",
+  "ingredient": "spider_eye",
+  "fluid": "awkward_potion",
+  "result_fluid": "poison_potion",
+  "cauldrons": ["#cauldrons"],
+  "fire": ["*"],
+  "heat_time": 8.0
+}
+```
+
+Potion fluids live in `assets/fluids/` like water. `flow_distance`, `speed`, and
+`push_strength` control how they spread. `effects` apply while a body stands in
+the fluid. `fluid_meet` recipes let two potions mix in the world. A brewing
+ingredient is drawn as crossed cutout planes using its item texture, packed
+into the world atlas.
+
+## 17. Potions (`assets/potions/`)
+
+Each file is one drinkable potion, optionally with a splash form. Duration is
+how long the effects last when drunk. Amplifier is intensity (0 is the base
+level). Splash uses `splash_duration` (default 75% of drink time) and
+`splash_radius`.
+
+```json
+{
+  "id": "poison",
+  "name": "Poison Potion",
+  "fluid": "poison_potion",
+  "color": [78, 147, 49],
+  "duration": 12,
+  "amplifier": 0,
+  "splash": true,
+  "splash_duration": 9,
+  "splash_radius": 3,
+  "effects": [{ "id": "poison" }],
+  "hit": { "damage": 0, "type": "poison" },
+  "taken": { "slashing": 1.0 },
+  "dealt": { "blunt": 1.0 }
+}
+```
+
+- `fluid` is the cauldron / bottle fluid id.
+- `effects` lists status effects from `assets/effects/`. Omitted duration and
+  amplifier fall back to the potion's.
+- `hit` deals instant typed damage on drink or splash (harming uses `magic`).
+- `taken` / `dealt` are extra damage-type multipliers while the potion lasts
+  (weaker or stronger to a type, or more/less damage dealt of a type).
+- Drink bottles are `{fluid}_bottle`. Splash bottles are `splash_{fluid}_bottle`.
+  Craft an empty `splash_bottle` from a glass bottle and sulfur, or add sulfur
+  to a filled drink bottle. Fill splash bottles from a cauldron, then
+  right-click to throw.
+- Creative tab `potions` lists every drink and splash bottle.
 

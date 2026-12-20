@@ -1,0 +1,15 @@
+{
+  "id": "swiftness_potion",
+  "lang": "block.swiftness_potion",
+  "tab": [],
+  "model": "block",
+  "block": "swiftness_potion",
+  "max_stack": 64,
+  "left": "none",
+  "right": "place",
+  "durability": 0,
+  "mining_level": 0,
+  "mining_speed": 1,
+  "attack": 0,
+  "food": 0
+}

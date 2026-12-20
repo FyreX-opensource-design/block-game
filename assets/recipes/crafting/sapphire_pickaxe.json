@@ -13,5 +13,17 @@
   "result": {
     "item": "sapphire_pickaxe",
     "count": 1
-  }
+  },
+  "catalysts": [
+    {
+      "item": "leather_strip",
+      "count": 1,
+      "consume": true
+    },
+    {
+      "item": "leather_strip",
+      "count": 1,
+      "consume": true
+    }
+  ]
 }

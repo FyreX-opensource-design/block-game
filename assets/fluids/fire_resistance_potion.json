@@ -1,0 +1,17 @@
+{
+  "id": "fire_resistance_potion",
+  "block": "fire_resistance_potion",
+  "flow_distance": 4,
+  "speed": 0.65,
+  "dropoff_distance": 3,
+  "infinite_source": false,
+  "push_strength": 0.5,
+  "effects": [
+    {
+      "id": "fire_resistance",
+      "duration": 16,
+      "amplifier": 0
+    }
+  ],
+  "contact_duration": 4.0
+}

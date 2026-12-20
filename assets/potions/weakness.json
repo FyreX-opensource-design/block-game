@@ -1,0 +1,24 @@
+{
+  "id": "weakness",
+  "name": "Weakness Potion",
+  "fluid": "weakness_potion",
+  "color": [
+    90,
+    70,
+    90
+  ],
+  "duration": 22,
+  "amplifier": 0,
+  "splash": true,
+  "effects": [
+    {
+      "id": "weakness"
+    }
+  ],
+  "splash_duration": 16,
+  "taken": {
+    "slashing": 1.4,
+    "blunt": 1.4,
+    "piercing": 1.4
+  }
+}

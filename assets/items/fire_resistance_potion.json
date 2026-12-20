@@ -1,0 +1,15 @@
+{
+  "id": "fire_resistance_potion",
+  "lang": "block.fire_resistance_potion",
+  "tab": [],
+  "model": "block",
+  "block": "fire_resistance_potion",
+  "max_stack": 64,
+  "left": "none",
+  "right": "place",
+  "durability": 0,
+  "mining_level": 0,
+  "mining_speed": 1,
+  "attack": 0,
+  "food": 0
+}

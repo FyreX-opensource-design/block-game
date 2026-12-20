@@ -28,6 +28,8 @@ VIEW_DISTANCE = 4.0
 # Minecraft item units: 16 texture pixels = 1.0 local; thickness = 1 pixel.
 _ITEM_PIXEL = 1.0 / 16.0
 _EXTRUDE_CACHE = {}
+_ITEM_MESH_CACHE = {}
+_IDENTITY = np.eye(4, dtype=np.float32)
 
 
 class PlayerMeshes:
@@ -89,16 +91,22 @@ def first_person_pose(player, time):
 
 
 def held_item_mesh(item_id, matrix, atlas="block"):
-    item = ITEMS.get(item_id)
-    if item is None:
-        return None
-    if item.model == "block" and item.block in BLOCKS:
-        return _block_cube(item.block, matrix), "block"
-    if item.model == "flat":
-        return _flat_item(item, matrix), "item"
-    if item.model == "axes":
-        return _debug_axes_mesh(item, matrix), "item"
-    return None
+    cached = _ITEM_MESH_CACHE.get(item_id)
+    if cached is None:
+        item = ITEMS.get(item_id)
+        if item is None:
+            return None
+        if item.model == "block" and item.block in BLOCKS:
+            cached = (_block_cube(item.block, _IDENTITY), "block")
+        elif item.model == "flat":
+            cached = (_flat_item(item, _IDENTITY), "item")
+        elif item.model == "axes":
+            cached = (_debug_axes_mesh(item, _IDENTITY), "item")
+        else:
+            return None
+        _ITEM_MESH_CACHE[item_id] = cached
+    (vertices, indices), kind = cached
+    return (transform_vertices(vertices, matrix), indices), kind
 
 
 def _debug_axes_mesh(item, matrix):

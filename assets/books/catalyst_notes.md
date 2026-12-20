@@ -22,4 +22,6 @@ Closing the table gives the catalysts back into your inventory.
 
 Most catalysts stay in the slot and are only required to be present. A recipe can mark a catalyst to consume it, the same way a tool in a recipe can take damage instead of disappearing.
 
-Put fiber, flint, or whatever the recipe names in those slots before you take the result. If the output will not appear, check the pair, then check the catalysts.
+Pickaxes, axes, and hoes above flint each take two leather strips, one in each catalyst slot, and both strips are used up. Hide plus a stick makes four strips. Flint tools and wooden hoes skip the strips.
+
+Put fiber, flint, leather strips, or whatever the recipe names in those slots before you take the result. If the output will not appear, check the pair, then check the catalysts.

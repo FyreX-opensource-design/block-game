@@ -1,0 +1,14 @@
+{
+  "id": "awkward",
+  "name": "Awkward Potion",
+  "fluid": "awkward_potion",
+  "color": [
+    108,
+    56,
+    140
+  ],
+  "duration": 0,
+  "amplifier": 0,
+  "splash": true,
+  "effects": []
+}

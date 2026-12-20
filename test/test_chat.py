@@ -248,6 +248,49 @@ class CommandHandlerTests(unittest.TestCase):
         self.assertTrue(handled)
         self.assertEqual(self.player.gamemode, "survival")
 
+    def test_perf_command_toggles_overlay_and_logs(self):
+        from pathlib import Path
+        from unittest.mock import MagicMock
+
+        from server.perf import FrameProfiler
+
+        with tempfile.TemporaryDirectory() as folder:
+            perf = FrameProfiler(log_path=Path(folder) / "perf.log")
+            mock_app = MagicMock()
+            mock_app.perf = perf
+            ctx = CommandContext(player=self.player, world=self.world)
+            ctx.app = mock_app
+
+            handled = self.handler.execute(ctx, "/perf")
+            self.assertTrue(handled)
+            self.assertTrue(any("Profiler idle" in r[0] for r in ctx.responses))
+
+            ctx.responses.clear()
+            handled = self.handler.execute(ctx, "/perf on")
+            self.assertTrue(handled)
+            self.assertTrue(perf.enabled)
+            self.assertTrue(perf.log_hitches)
+
+            ctx.responses.clear()
+            handled = self.handler.execute(ctx, "/perf log all")
+            self.assertTrue(handled)
+            self.assertTrue(perf.log_all)
+
+            ctx.responses.clear()
+            handled = self.handler.execute(ctx, "/perf log off")
+            self.assertTrue(handled)
+            self.assertFalse(perf.log_hitches)
+            self.assertFalse(perf.log_all)
+
+            perf.note("chunks", 4)
+            with perf.span("tick"):
+                sum(i for i in range(2000))
+            perf.finish_frame()
+            ctx.responses.clear()
+            handled = self.handler.execute(ctx, "/perf save")
+            self.assertTrue(handled)
+            self.assertTrue(any("Wrote" in r[0] and "frames" in r[0] for r in ctx.responses))
+
     def test_gamemode_syncs_app_state_and_resets_breaking(self):
         from unittest.mock import MagicMock
         mock_app = MagicMock()

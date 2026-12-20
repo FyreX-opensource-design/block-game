@@ -41,10 +41,13 @@ class AssetTests(unittest.TestCase):
         alpha = leaves[:, :, 3].reshape(-1)
         self.assertIn(0, alpha)
         self.assertIn(255, alpha)
-        self.assertEqual(len(CREATIVE), len([b for b in BLOCKS.values() if not b.is_variant]))
+        self.assertEqual(
+            len(CREATIVE),
+            len([b for b in BLOCKS.values() if not b.is_variant and b.tabs]),
+        )
         self.assertEqual(
             [tab.id for tab in TABS],
-            ["building", "natural", "colorful", "machines", "tools", "food", "materials", "books", "inventory"],
+            ["building", "natural", "colorful", "machines", "tools", "food", "materials", "books", "potions", "inventory"],
         )
         self.assertEqual(TABS[-1].screen, "player")
         self.assertEqual(BY_NAME["grass"].tabs, ("natural",))
@@ -62,7 +65,7 @@ class AssetTests(unittest.TestCase):
     def test_creative_tabs_group_color_machines_food_and_books(self):
         self.assertEqual(
             [tab.id for tab in TABS],
-            ["building", "natural", "colorful", "machines", "tools", "food", "materials", "books", "inventory"],
+            ["building", "natural", "colorful", "machines", "tools", "food", "materials", "books", "potions", "inventory"],
         )
         self.assertIn("red_wool", creative_items("colorful"))
         self.assertIn("blue_terracotta", creative_items("colorful"))
@@ -104,6 +107,11 @@ class AssetTests(unittest.TestCase):
             self.assertIn(book_id, creative_items("books"), book_id)
             self.assertEqual(ITEMS[book_id].tabs, ("books",))
             self.assertEqual(ITEMS[book_id].book, book_id)
+
+        self.assertIn("healing_potion_bottle", creative_items("potions"))
+        self.assertIn("splash_poison_potion_bottle", creative_items("potions"))
+        self.assertIn("splash_bottle", creative_items("potions"))
+        self.assertNotIn("healing_potion_bottle", creative_items("food"))
 
     def test_inline_model_is_accepted(self):
         elements = _load_model({"elements": [{"from": [0, 0, 0], "to": [16, 16, 16], "faces": {}}]})

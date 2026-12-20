@@ -3192,6 +3192,26 @@ def _map_uv(rect, model_uv):
     return ((left, bottom), (right, bottom), (right, top), (left, top))
 
 
+def item_world_uv(item_id, fallback_uv=None):
+    """Atlas UV for an item shown inside a world block (cauldron, campfire, mortar)."""
+    block = BLOCKS.get(item_id)
+    if block is not None and getattr(block, "face_uvs", None):
+        uv = block.face_uvs[2] or block.face_uvs[0]
+        if uv is not None:
+            return uv
+    tex = str(item_id or "")
+    try:
+        from server.items import ITEMS
+
+        item = ITEMS.get(item_id)
+        if item is not None and getattr(item, "texture", None):
+            tex = str(item.texture)
+    except Exception:
+        pass
+    uv = ATLAS_UVS.get(tex) or ATLAS_UVS.get(str(item_id or ""))
+    return uv if uv is not None else fallback_uv
+
+
 # Per-face CTM keys, most specific first. "side" covers the four horizontal faces.
 _CTM_FACE_KEYS = (
     ("east", "side"),
@@ -3611,6 +3631,19 @@ def _load_registry():
         if ctm_name not in texture_names and (ASSETS / "textures" / f"{ctm_name}.png").is_file():
             texture_names.append(ctm_name)
 
+    items_folder = ASSETS / "items"
+    if items_folder.is_dir():
+        for path in sorted(items_folder.glob("*.json")):
+            try:
+                entry = json.loads(path.read_text())
+            except (OSError, ValueError, json.JSONDecodeError):
+                continue
+            tex = str(entry.get("texture") or "")
+            if not tex or tex in texture_names:
+                continue
+            if (ASSETS / "textures" / f"{tex}.png").is_file():
+                texture_names.append(tex)
+
     images = {}
     for texture_name in texture_names:
         path = ASSETS / "textures" / f"{texture_name}.png"
@@ -3619,7 +3652,8 @@ def _load_registry():
         images[texture_name] = read_png(path)
     atlas, rects = _pack_atlas(images)
 
-    global GLASS_CTM_UVS, GLASS_CTM_RECTS
+    global GLASS_CTM_UVS, GLASS_CTM_RECTS, ATLAS_UVS
+    ATLAS_UVS = {name: _map_uv(rect, [0, 0, 16, 16]) for name, rect in rects.items()}
     glass_ctm_uvs = []
     glass_ctm_rects = {}
     for m in range(16):
@@ -4137,6 +4171,49 @@ def _load_registry():
                 var_props = dict(properties)
                 var_props["rotation"] = "horizontal"
                 var_props["facing"] = facing
+                custom_model = (
+                    len(resolved) != 1
+                    or list(resolved[0].get("from") or []) != [0.0, 0.0, 0.0]
+                    or list(resolved[0].get("to") or []) != [16.0, 16.0, 16.0]
+                )
+                if custom_model:
+                    var_resolved, var_face_uvs = _rotate_vertical_slab_elements(resolved, face_uvs, facing)
+                    var_block = Block(
+                        variant_id,
+                        f"{name} ({facing.capitalize()})",
+                        block.solid,
+                        False,
+                        var_face_uvs,
+                        var_resolved,
+                        cutout,
+                        opacity,
+                        membership,
+                        properties=var_props,
+                        base_id=block.id,
+                        is_variant=True,
+                        hardness=block.hardness,
+                        tool=block.tool,
+                        mining_level=block.mining_level,
+                        loot_table=block.loot_table,
+                        emission=block.emission,
+                        gravity=block.gravity,
+                        fluid_breakable=block.fluid_breakable,
+                        soil=block.soil,
+                        plant=block.plant,
+                        requires_soil=block.requires_soil,
+                        valid_ground=block.valid_ground,
+                        tint=block.tint,
+                        station=block.station,
+                        recipe_types=block.recipe_types,
+                        cook_speed=block.cook_speed,
+                        slots=block.slots,
+                        sound=sound_val,
+                        sounds=sounds_val,
+                        translucent=translucent,
+                        light_opacity=light_opacity_val,
+                    )
+                    _register_block(variant_id, var_block)
+                    continue
                 face_map = _VERTICAL_SLAB_FACE_MAPS[facing]
                 var_face_uvs = [face_uvs[old] for old in face_map]
 
@@ -6338,6 +6415,7 @@ def _load_registry():
     return blocks, by_index, index_of, tuple(creative), tabs, grouped, atlas
 
 
+ATLAS_UVS = {}
 BLOCKS, BY_INDEX, INDEX, CREATIVE, TABS, TAB_ITEMS, ATLAS = _load_registry()
 BY_NAME = BLOCKS
 DEFAULT_HOTBAR = ("",) * HOTBAR_SLOTS

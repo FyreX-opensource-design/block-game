@@ -1,0 +1,18 @@
+{
+  "id": "campfire",
+  "type": "crafting_shaped",
+  "pattern": [
+    " S ",
+    "SCS",
+    "LLL"
+  ],
+  "key": {
+    "S": "#sticks",
+    "C": "charcoal",
+    "L": "#logs"
+  },
+  "result": {
+    "item": "campfire",
+    "count": 1
+  }
+}

@@ -238,6 +238,15 @@ class TestMobSpawner(unittest.TestCase):
         self.assertIn(near_pig, self.world.entities)
         self.assertNotIn(far_pig, self.world.entities)
 
+    def test_distant_mobs_stop_pathing(self):
+        player = MagicMock()
+        player.pos = [0.0, 64.0, 0.0]
+        self.world.players["p1"] = player
+        pig = Pig(pos=[80.0, 64.0, 0.0])
+        pig.desired_speed = pig.walk_speed
+        pig.update(0.05, self.world)
+        self.assertEqual(pig.desired_speed, 0.0)
+
     def _blank(self, cx, cy, cz):
         chunk = Chunk(cx, cy, cz)
         chunk.data.fill(0)

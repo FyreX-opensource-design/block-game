@@ -1,0 +1,12 @@
+{
+  "id": "splash_strength_potion_from_bottle",
+  "type": "crafting_shapeless",
+  "ingredients": [
+    "strength_potion_bottle",
+    "sulfur"
+  ],
+  "result": {
+    "item": "splash_strength_potion_bottle",
+    "count": 1
+  }
+}

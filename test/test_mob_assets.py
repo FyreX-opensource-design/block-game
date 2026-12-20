@@ -5,9 +5,11 @@ from pathlib import Path
 
 from server.ai import SkeletonShootGoal, WanderGoal, ZombieAttackGoal
 from server.blocks import AIR, STONE
+from server.damage import scaled_damage, strike, target_affinity
 from server.entity import Pig, Skeleton, Zombie
 from server.mob_model import _eval_molang
-from server.mobs import MOBS, build_goals, load_mobs, spawn_allowed
+from server.mobs import MOBS, build_goals, load_mobs, parse_damage_taken, spawn_allowed
+from server.player import Player
 from server.world import World
 
 
@@ -144,6 +146,100 @@ return {
 
         mob = world.spawn_mob("cow", pos=[1.0, 2.0, 3.0])
         self.assertEqual(mob.mob_type, "cow")
+
+    def test_parse_damage_taken_merges_aliases(self):
+        table = parse_damage_taken(
+            {
+                "weak_to": ["slashing"],
+                "strong_to": {"piercing": 0.4},
+                "immune_to": "poison",
+                "damage": {"magic": 1.2, "slashing": 1.8},
+            }
+        )
+        self.assertAlmostEqual(table["slashing"], 1.8)
+        self.assertAlmostEqual(table["piercing"], 0.4)
+        self.assertAlmostEqual(table["poison"], 0.0)
+        self.assertAlmostEqual(table["magic"], 1.2)
+
+    def test_lua_mob_loads_damage_affinities(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "mobs").mkdir()
+            (root / "mobs" / "dummy.lua").write_text(
+                """
+return {
+  id = "dummy",
+  name = "Dummy",
+  health = 8,
+  model = { type = "builtin", id = "pig" },
+  goals = { { priority = 1, type = "wander" } },
+  spawn = { group = "passive" },
+  weak_to = { slashing = 1.4 },
+  strong_to = { "blunt" },
+  immune_to = { "poison" },
+}
+""",
+                encoding="utf-8",
+            )
+            catalog = load_mobs(root / "mobs")
+        self.assertAlmostEqual(catalog["dummy"].damage_taken["slashing"], 1.4)
+        self.assertAlmostEqual(catalog["dummy"].damage_taken["blunt"], 0.5)
+        self.assertAlmostEqual(catalog["dummy"].damage_taken["poison"], 0.0)
+
+    def test_shipped_mobs_copy_damage_affinities(self):
+        zombie = Zombie()
+        self.assertAlmostEqual(zombie.damage_taken["slashing"], 1.4)
+        self.assertAlmostEqual(zombie.damage_taken["piercing"], 0.7)
+        self.assertAlmostEqual(MOBS["skeleton"].damage_taken["poison"], 0.0)
+        self.assertAlmostEqual(MOBS["desert_zombie"].damage_taken["lava"], 0.5)
+
+    def test_zombie_takes_more_slashing_than_piercing(self):
+        zombie = Zombie()
+        slash, _ = scaled_damage(10.0, "slashing", target=zombie)
+        pierce, _ = scaled_damage(10.0, "piercing", target=zombie)
+        blunt, _ = scaled_damage(10.0, "blunt", target=zombie)
+        self.assertAlmostEqual(slash, 14.0)
+        self.assertAlmostEqual(pierce, 7.0)
+        self.assertAlmostEqual(blunt, 10.0)
+
+    def test_skeleton_is_immune_to_poison_and_weak_to_blunt(self):
+        skeleton = Skeleton()
+        poison, _ = scaled_damage(8.0, "poison", target=skeleton)
+        blunt, _ = scaled_damage(8.0, "blunt", target=skeleton)
+        pierce, _ = scaled_damage(8.0, "piercing", target=skeleton)
+        self.assertEqual(poison, 0.0)
+        self.assertAlmostEqual(blunt, 12.0)
+        self.assertAlmostEqual(pierce, 4.4)
+
+    def test_players_have_no_mob_affinity(self):
+        class _TinyWorld:
+            def get_block(self, x, y, z):
+                return "air"
+
+            def column_top(self, x, z):
+                return 63
+
+            def get_spawn_point(self):
+                return (0.5, 64.0, 0.5)
+
+        player = Player(_TinyWorld())
+        amount, _ = scaled_damage(10.0, "slashing", target=player)
+        self.assertAlmostEqual(amount, 10.0)
+        self.assertAlmostEqual(target_affinity(player, "slashing"), 1.0)
+
+    def test_split_strike_uses_each_type_affinity(self):
+        from types import SimpleNamespace
+
+        skeleton = Skeleton()
+        before = skeleton.health
+        mixed = SimpleNamespace(
+            damage_type="",
+            damage_types=(("blunt", 0.5), ("piercing", 0.5)),
+            tool="shovel",
+        )
+        strike(skeleton, 10.0, item=mixed)
+        # 5 blunt * 1.5 + 5 piercing * 0.55
+        self.assertAlmostEqual(before - skeleton.health, 5.0 * 1.5 + 5.0 * 0.55)
 
 
 if __name__ == "__main__":

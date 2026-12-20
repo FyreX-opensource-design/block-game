@@ -82,7 +82,7 @@ def can_harvest(block, item):
     return item_level >= min_level
 
 
-def calculate_break_time(block, item):
+def calculate_break_time(block, item, effects=None):
     """Calculate the breaking time in seconds for survival mode."""
     if block is None:
         return 0.0
@@ -101,6 +101,9 @@ def calculate_break_time(block, item):
             speed = max(1.0, float(item_speed))
 
     multiplier = 1.5 if harvest else 5.0
+    if effects is not None:
+        mining = float(effects.modifier("mining"))
+        speed *= max(0.15, 1.0 + mining)
     return (hardness * multiplier) / speed
 
 

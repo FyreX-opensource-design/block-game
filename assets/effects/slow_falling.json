@@ -1,0 +1,13 @@
+{
+  "id": "slow_falling",
+  "name": "Slow Falling",
+  "color": [
+    230,
+    230,
+    210
+  ],
+  "beneficial": true,
+  "modifiers": {
+    "gravity": -0.5
+  }
+}

@@ -11,6 +11,63 @@ _ID = re.compile(r"[a-z0-9_]+")
 ACTIONS = ("none", "break", "place", "use", "mine", "eat", "attack")
 
 
+def _parse_item_damage_types(entry):
+    """Tuples of (type_id, share). Shares are 0-1 and total at most 1."""
+    raw = entry.get("damage_types", entry.get("damage_shares"))
+    rows = []
+    if isinstance(raw, dict):
+        for type_id, share in raw.items():
+            rows.append((str(type_id).strip().lower(), share))
+    elif isinstance(raw, (list, tuple)):
+        for part in raw:
+            if isinstance(part, str):
+                rows.append((part.strip().lower(), 1.0))
+            elif isinstance(part, dict) and (part.get("id") or part.get("type")):
+                rows.append(
+                    (
+                        str(part.get("id") or part.get("type")).strip().lower(),
+                        part.get("share", part.get("percent", part.get("amount", 1.0))),
+                    )
+                )
+    elif entry.get("damage_type"):
+        rows.append((str(entry.get("damage_type")).strip().lower(), 1.0))
+    parsed = []
+    as_percent = False
+    for type_id, share in rows:
+        if not type_id:
+            continue
+        try:
+            value = float(share)
+        except (TypeError, ValueError):
+            continue
+        if value > 1.0:
+            as_percent = True
+        parsed.append([type_id, value])
+    if as_percent:
+        for row in parsed:
+            row[1] = row[1] / 100.0
+    total = sum(max(0.0, row[1]) for row in parsed)
+    cleaned = []
+    for type_id, value in parsed:
+        share = max(0.0, float(value))
+        if share <= 0:
+            continue
+        if total > 1.0:
+            share = share / total
+        cleaned.append((type_id, min(1.0, share)))
+    if not cleaned:
+        return ()
+    capped = 0.0
+    out = []
+    for type_id, share in cleaned:
+        if capped >= 1.0:
+            break
+        share = min(share, 1.0 - capped)
+        out.append((type_id, share))
+        capped += share
+    return tuple(out)
+
+
 class Item:
     def __init__(
         self,
@@ -34,6 +91,8 @@ class Item:
         attack_speed=1.0,
         reach=6.0,
         attack_reach=3.5,
+        damage_type=None,
+        damage_types=(),
     ):
         self.id = item_id
         self.name = name
@@ -58,6 +117,8 @@ class Item:
         self.reach = float(reach)
         # attack_reach: entity attack distance (melee).
         self.attack_reach = float(attack_reach)
+        self.damage_type = str(damage_type).lower() if damage_type else ""
+        self.damage_types = tuple(damage_types or ())
         self.book = None
         self.icon = (0.0, 0.0, 1.0, 1.0)
 
@@ -243,6 +304,8 @@ def _item_from_entry(entry, name, tab_ids):
         attack_speed=attack_speed,
         reach=reach,
         attack_reach=attack_reach,
+        damage_type=entry.get("damage_type"),
+        damage_types=_parse_item_damage_types(entry),
     )
     book = entry.get("book")
     if book not in (None, ""):
@@ -399,6 +462,7 @@ def _number(value, item_id, name):
 
 
 ITEMS, ITEM_ATLAS = _load_items()
+import server.potions  # noqa: E402  # potion defs, splash bottles, overlays
 
 
 def item_atlas_bytes():

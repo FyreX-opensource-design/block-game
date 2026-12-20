@@ -1,0 +1,15 @@
+{
+  "id": "awkward_potion",
+  "lang": "block.awkward_potion",
+  "tab": [],
+  "model": "block",
+  "block": "awkward_potion",
+  "max_stack": 64,
+  "left": "none",
+  "right": "place",
+  "durability": 0,
+  "mining_level": 0,
+  "mining_speed": 1,
+  "attack": 0,
+  "food": 0
+}

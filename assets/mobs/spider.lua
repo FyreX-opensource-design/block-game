@@ -8,6 +8,8 @@ return {
   run_speed = 3.0,
   climb_speed = 2.4,
   loot = "entities/spider",
+  weak_to = { piercing = 1.4, slashing = 1.2 },
+  strong_to = { blunt = 0.7, poison = 0.25 },
   model = { type = "builtin", id = "spider", texture = "entity/spider.png" },
   goals = {
     { priority = 1, type = "spider", damage = 2.5, reach = 1.8, range = 16 },

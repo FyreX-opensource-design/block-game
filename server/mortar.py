@@ -10,7 +10,7 @@ Breaking the block drops any items inside.
 import json
 from pathlib import Path
 
-from server.blocks import AIR, ASSETS, BLOCKS
+from server.blocks import AIR, ASSETS, BLOCKS, item_world_uv
 from server.pit_kiln import split_stacks
 from server.recipes import RECIPES, _cell_name, _shapeless_consumes
 from server.stacks import (
@@ -453,12 +453,7 @@ def _box(origin, extent, uv):
 
 
 def _item_uv(item_id, fallback_uv):
-    block = BLOCKS.get(item_id)
-    if block is not None and getattr(block, "face_uvs", None):
-        uv = block.face_uvs[2] or block.face_uvs[0]
-        if uv is not None:
-            return uv
-    return fallback_uv
+    return item_world_uv(item_id, fallback_uv)
 
 
 def mortar_elements(world, x, y, z, block):

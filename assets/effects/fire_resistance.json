@@ -1,0 +1,15 @@
+{
+  "id": "fire_resistance",
+  "name": "Fire Resistance",
+  "color": [
+    255,
+    140,
+    40
+  ],
+  "beneficial": true,
+  "modifiers": {
+    "damage": {
+      "lava": 0.0
+    }
+  }
+}

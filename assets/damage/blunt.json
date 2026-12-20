@@ -1,0 +1,19 @@
+{
+  "id": "blunt",
+  "name": "Blunt",
+  "kind": "combat",
+  "damage": 1.0,
+  "weapons": [
+    "shovel"
+  ],
+  "priority": 1,
+  "effect_modifiers": {
+    "weakness": {
+      "duration": 1.2
+    },
+    "mining_fatigue": {
+      "duration": 1.15
+    }
+  },
+  "message": "was crushed"
+}

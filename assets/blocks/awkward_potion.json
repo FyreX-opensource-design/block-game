@@ -1,0 +1,22 @@
+{
+  "id": "awkward_potion",
+  "lang": "block.awkward_potion",
+  "model": "cube",
+  "render": "cutout",
+  "solid": false,
+  "opacity": 0.55,
+  "hardness": 100.0,
+  "tool": "none",
+  "mining_level": 0,
+  "properties": {
+    "fluid": "awkward_potion",
+    "level": 8,
+    "potion": true
+  },
+  "textures": {
+    "top": "awkward_potion",
+    "side": "awkward_potion",
+    "bottom": "awkward_potion"
+  },
+  "creative": false
+}

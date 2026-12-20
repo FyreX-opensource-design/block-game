@@ -1,0 +1,12 @@
+{
+  "id": "splash_poison_potion_from_bottle",
+  "type": "crafting_shapeless",
+  "ingredients": [
+    "poison_potion_bottle",
+    "sulfur"
+  ],
+  "result": {
+    "item": "splash_poison_potion_bottle",
+    "count": 1
+  }
+}

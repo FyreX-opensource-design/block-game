@@ -741,6 +741,11 @@ class Renderer:
         self.entity["fog_near"].value = FOG_NEAR
         self.entity["fog_far"].value = FOG_FAR
 
+        self._entity_vbo = None
+        self._entity_ibo = None
+        self._entity_vao = None
+        self._entity_vbo_cap = 0
+        self._entity_ibo_cap = 0
         self.vision_mode = 0
         if "sun_dir" in self.world:
             self.world["sun_dir"].value = (0.35, 0.88, 0.28)
@@ -1604,9 +1609,18 @@ class Renderer:
         self.ctx.enable(moderngl.CULL_FACE)
         self.ctx.disable(moderngl.BLEND)
         self.ctx.screen.depth_mask = True
+        fog_lim = (float(getattr(self, "_fog_far", FOG_FAR)) + 8.0) ** 2
+        cam_x, cam_y, cam_z = camera
         for entity in entities:
             if getattr(entity, "count", 1) <= 0 or getattr(entity, "despawn_timer", 1) <= 0:
                 continue
+            pos = getattr(entity, "pos", None)
+            if pos is not None:
+                dx = pos[0] - cam_x
+                dy = pos[1] - cam_y
+                dz = pos[2] - cam_z
+                if dx * dx + dy * dy + dz * dz > fog_lim:
+                    continue
             if getattr(entity, "is_mob", False):
                 if not getattr(entity, "alive", True):
                     continue
@@ -1772,8 +1786,16 @@ class Renderer:
             texture = self.atlas if kind == "block" else self.items
             self._draw_entity(vp, camera, vertices, indices, texture, fog=True, day_time=day_time)
         for entity in entities:
-            if getattr(entity, "fire_kind", ""):
-                self.draw_entity_flames(vp, entity, day_time)
+            if not getattr(entity, "fire_kind", ""):
+                continue
+            pos = getattr(entity, "pos", None)
+            if pos is not None:
+                dx = pos[0] - cam_x
+                dy = pos[1] - cam_y
+                dz = pos[2] - cam_z
+                if dx * dx + dy * dy + dz * dz > fog_lim:
+                    continue
+            self.draw_entity_flames(vp, entity, day_time)
 
     def draw_particles(self, vp, camera, system):
         particles = getattr(system, "particles", None)
@@ -1831,13 +1853,31 @@ class Renderer:
         if "entity_blocklight_ir" in self.entity:
             self.entity["entity_blocklight_ir"].value = float(blocklight[4]) / 15.0
         texture.use(0)
-        vbo = self.ctx.buffer(np.ascontiguousarray(vertices).tobytes())
-        ibo = self.ctx.buffer(np.ascontiguousarray(indices).tobytes())
-        vao = self.ctx.vertex_array(self.entity, [(vbo, "3f 3f 2f", "in_pos", "in_normal", "in_uv")], ibo)
-        vao.render()
-        vao.release()
-        vbo.release()
-        ibo.release()
+        vbytes = np.ascontiguousarray(vertices, dtype=np.float32)
+        ibytes = np.ascontiguousarray(indices, dtype=np.uint32)
+        vsize = int(vbytes.nbytes)
+        isize = int(ibytes.nbytes)
+        if (
+            self._entity_vbo is None
+            or vsize > self._entity_vbo_cap
+            or isize > self._entity_ibo_cap
+        ):
+            if self._entity_vao is not None:
+                self._entity_vao.release()
+                self._entity_vbo.release()
+                self._entity_ibo.release()
+            self._entity_vbo_cap = max(vsize, int(self._entity_vbo_cap * 1.5) or vsize)
+            self._entity_ibo_cap = max(isize, int(self._entity_ibo_cap * 1.5) or isize)
+            self._entity_vbo = self.ctx.buffer(reserve=self._entity_vbo_cap, dynamic=True)
+            self._entity_ibo = self.ctx.buffer(reserve=self._entity_ibo_cap, dynamic=True)
+            self._entity_vao = self.ctx.vertex_array(
+                self.entity,
+                [(self._entity_vbo, "3f 3f 2f", "in_pos", "in_normal", "in_uv")],
+                self._entity_ibo,
+            )
+        self._entity_vbo.write(vbytes)
+        self._entity_ibo.write(ibytes)
+        self._entity_vao.render(vertices=len(indices))
 
     def draw_outline(self, vp, block, box=None):
         if block is None and box is None:

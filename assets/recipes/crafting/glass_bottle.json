@@ -1,0 +1,16 @@
+{
+  "id": "glass_bottle",
+  "type": "crafting_shaped",
+  "pattern": [
+    "G G",
+    " G ",
+    "   "
+  ],
+  "key": {
+    "G": "glass"
+  },
+  "result": {
+    "item": "glass_bottle",
+    "count": 3
+  }
+}

@@ -9,6 +9,8 @@ from server.ores import load_ores
 from server.recipes import craft_match, smelt_match
 from server.world import World
 
+STRIPS = (("leather_strip", 1), ("leather_strip", 1))
+
 GEMS = ("malachite", "emerald", "ruby", "sapphire", "diamond")
 STONE_PREFIXES = ("", "granite_", "diorite_", "andesite_", "marble_", "limestone_")
 
@@ -98,17 +100,29 @@ class GemstoneTests(unittest.TestCase):
                 else:
                     self.assertEqual(ITEMS[tid].mining_level, ITEMS[f"{gem}_pickaxe"].mining_level)
 
+            pick_grid = (gem, gem, gem, "", "stick", "", "", "stick", "")
+            self.assertIsNone(craft_match(pick_grid))
             self.assertEqual(
-                craft_match((gem, gem, gem, "", "stick", "", "", "stick", ""))[:2],
+                craft_match(pick_grid, catalysts=STRIPS)[:2],
                 (f"{gem}_pickaxe", 1),
             )
+            axe_grid = (gem, gem, "", gem, "stick", "", "", "stick", "")
+            self.assertIsNone(craft_match(axe_grid))
             self.assertEqual(
-                craft_match((gem, gem, "", gem, "stick", "", "", "stick", ""))[:2],
+                craft_match(axe_grid, catalysts=STRIPS)[:2],
                 (f"{gem}_axe", 1),
             )
+            axe_mir = (gem, gem, "", "stick", gem, "", "stick", "", "")
+            self.assertIsNone(craft_match(axe_mir))
             self.assertEqual(
-                craft_match((gem, gem, "", "stick", gem, "", "stick", "", ""))[:2],
+                craft_match(axe_mir, catalysts=STRIPS)[:2],
                 (f"{gem}_axe", 1),
+            )
+            hoe_grid = (gem, gem, "", "", "stick", "", "", "stick", "")
+            self.assertIsNone(craft_match(hoe_grid))
+            self.assertEqual(
+                craft_match(hoe_grid, catalysts=STRIPS)[:2],
+                (f"{gem}_hoe", 1),
             )
             self.assertEqual(
                 craft_match(("", gem, "", "", "stick", "", "", "stick", ""))[:2],

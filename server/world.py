@@ -536,6 +536,9 @@ class World:
         from server.chest import ChestSystem
 
         self.chests = ChestSystem(self)
+        from server.brewing import BrewingSystem
+
+        self.brewing = BrewingSystem(self)
         from server.snow import SnowSystem
 
         self.snow = SnowSystem(self)
@@ -618,6 +621,11 @@ class World:
         kilns = getattr(self, "pit_kilns", None)
         if kilns is not None:
             kilns.update(dt)
+
+    def update_brewing(self, dt):
+        brewing = getattr(self, "brewing", None)
+        if brewing is not None:
+            brewing.update(dt)
 
     def update_furnaces(self, dt):
         for furnace in list(self.furnaces.values()):
@@ -765,7 +773,7 @@ class World:
         self._notify_entity_spawn(mob)
         return mob
 
-    def spawn_arrow(self, arrow_id, pos=None, vel=None, damage=1.0, power=1.0, gravity=12.0, effects=(), owner="", age=0.0, recoverable=True):
+    def spawn_arrow(self, arrow_id, pos=None, vel=None, damage=1.0, power=1.0, gravity=12.0, effects=(), owner="", age=0.0, recoverable=True, potion_id="", splash_radius=3.0):
         from server.entity import ArrowEntity
 
         entity = ArrowEntity(
@@ -779,6 +787,8 @@ class World:
             owner=owner,
             age=age,
             recoverable=recoverable,
+            potion_id=potion_id,
+            splash_radius=splash_radius,
         )
         self.entities.append(entity)
         self._notify_entity_spawn(entity)
@@ -828,41 +838,13 @@ class World:
         below_block = BLOCKS.get(below_id)
         # Air, empty, or non-solid (like water) cannot support falling blocks
         if below_id in ("", "air", None) or (below_block is not None and not below_block.solid):
-            cx, cy, cz = self.chunk_key(x, y, z)
-            chunk = self.chunks.get((cx, cy, cz))
-            if chunk is not None:
-                lx = x - cx * CHUNK_SIZE
-                ly = y - cy * CHUNK_SIZE
-                lz = z - cz * CHUNK_SIZE
-                above_id = self.get_block(x, y + 1, z)
-                from server.fluid import is_fluid
+            above_id = self.get_block(x, y + 1, z)
+            from server.fluid import is_fluid
 
-                replacement_id = above_id if is_fluid(above_id) else AIR
-                chunk.data[ly, lz, lx] = block_index(replacement_id)
-                self.modified.add((cx, cy, cz))
-                self.mark_dirty(cx, cy, cz)
-                if lx == 0:
-                    self.mark_dirty(cx - 1, cy, cz)
-                if lx == CHUNK_SIZE - 1:
-                    self.mark_dirty(cx + 1, cy, cz)
-                if ly == 0:
-                    self.mark_dirty(cx, cy - 1, cz)
-                if ly == CHUNK_SIZE - 1:
-                    self.mark_dirty(cx, cy + 1, cz)
-                if lz == 0:
-                    self.mark_dirty(cx, cy, cz - 1)
-                if lz == CHUNK_SIZE - 1:
-                    self.mark_dirty(cx, cy, cz + 1)
-                if getattr(self, "lighting", None) is not None:
-                    self.lighting.on_block_changed(x, y, z)
-                if getattr(self, "fluid", None) is not None:
-                    self.fluid.schedule(x, y, z)
-                # The block is removed here directly (rather than via
-                # set_block) to avoid re-entering the falling-block scan, so
-                # broadcast the removal explicitly or clients keep a phantom
-                # block where the falling block started.
-                if getattr(self, "on_block_set", None) is not None:
-                    self.on_block_set(x, y, z, replacement_id)
+            replacement_id = above_id if is_fluid(above_id) else AIR
+            # Write without set_block so the falling-block BFS cannot re-enter.
+            if self._commit_block(x, y, z, replacement_id, full_relight=False):
+                self.check_plant_support(x, y + 1, z)
             return self.spawn_falling_block(block_id, pos=[x + 0.5, float(y), z + 0.5])
         return None
 
@@ -871,6 +853,9 @@ class World:
             return
         if getattr(self, "_in_falling_update", False):
             return
+        lighting = getattr(self, "lighting", None)
+        if lighting is not None:
+            lighting.begin_batch()
         self._in_falling_update = True
         try:
             from collections import deque
@@ -887,6 +872,8 @@ class World:
                     queue.append((qx, qy + 1, qz))
         finally:
             self._in_falling_update = False
+            if lighting is not None:
+                lighting.end_batch()
 
     def remove_entity(self, entity_id):
         self.entities = [e for e in self.entities if e.id != int(entity_id)]
@@ -894,27 +881,40 @@ class World:
     def update_entities(self, dt):
         from server.entity import ItemEntity
 
-        if getattr(self, "spawner", None) is not None:
-            self.spawner.update(dt)
+        lighting = getattr(self, "lighting", None)
+        if lighting is not None:
+            lighting.begin_batch()
+        try:
+            if getattr(self, "spawner", None) is not None:
+                self.spawner.update(dt)
 
-        alive = []
-        for entity in self.entities:
-            entity.update(dt, self)
-            is_alive = getattr(entity, "alive", True)
-            despawn_ok = getattr(entity, "despawn_timer", 1.0) > 0
-            count_ok = getattr(entity, "count", 1) > 0
-            if is_alive and despawn_ok and count_ok:
-                alive.append(entity)
-        # Try merging nearby identical items
-        for i in range(len(alive)):
-            if not isinstance(alive[i], ItemEntity) or alive[i].count <= 0:
-                continue
-            for j in range(i + 1, len(alive)):
-                if not isinstance(alive[j], ItemEntity) or alive[i].count <= 0:
+            # Snapshot the starting list so sand that begins falling this tick is
+            # not also landed in the same loop. Newly spawned entities must still
+            # be kept — replacing the list with only the snapshot survivors was
+            # deleting that sand.
+            for entity in list(self.entities):
+                entity.update(dt, self)
+            alive = [
+                entity
+                for entity in self.entities
+                if getattr(entity, "alive", True)
+                and getattr(entity, "despawn_timer", 1.0) > 0
+                and getattr(entity, "count", 1) > 0
+            ]
+            # Try merging nearby identical items
+            for i in range(len(alive)):
+                if not isinstance(alive[i], ItemEntity) or alive[i].count <= 0:
                     continue
-                if alive[j].count > 0:
-                    alive[i].try_merge(alive[j])
-        self.entities = [e for e in alive if getattr(e, "count", 1) > 0 and getattr(e, "alive", True)]
+                for j in range(i + 1, len(alive)):
+                    if not isinstance(alive[j], ItemEntity) or alive[i].count <= 0:
+                        continue
+                    if alive[j].count > 0:
+                        alive[i].try_merge(alive[j])
+            self.entities = [e for e in alive if getattr(e, "count", 1) > 0 and getattr(e, "alive", True)]
+        finally:
+            if lighting is not None:
+                lighting.end_batch()
+                lighting.drain_pending_light(1)
 
     def register_player(self, player):
         if not player.uuid:
@@ -1212,6 +1212,11 @@ class World:
         if is_dripstone(b_obj):
             return dripstone_collision_boxes(self, x, y, z, b_obj)
 
+        from server.brewing import campfire_collision_boxes, is_campfire_block
+
+        if is_campfire_block(b_obj):
+            return campfire_collision_boxes(x, y, z)
+
         return [(float(x), float(y), float(z), float(x + 1), float(y + 1), float(z + 1))]
 
     def collides_box(self, min_x, min_y, min_z, max_x, max_y, max_z):
@@ -1262,9 +1267,120 @@ class World:
             x, z, self.seed, self.biomes, y=y, underground_biomes=self.underground_biomes
         )
 
-    def set_block(self, x, y, z, block_id, simulate=None):
+    def _commit_block(self, x, y, z, block_id, *, full_relight=True, drop_replaced_plant=False):
+        """Write a voxel, dirty its mesh, relight, and broadcast.
+
+        Simulation hooks (stations, mods, doors, leaf decay, support scans)
+        stay with :meth:`set_block`. Gravity uses this so a sand column does
+        not run that work once per landing.
+        """
+        if y <= 0 or y >= WORLD_HEIGHT:
+            return False
+        if block_id in ("", AIR, None):
+            stored = 0
+            stored_id = AIR
+        elif block_id not in BLOCKS:
+            return False
+        else:
+            stored = block_index(block_id)
+            stored_id = block_id
+        cx, cy, cz = self.chunk_key(x, y, z)
+        chunk = self.chunks.get((cx, cy, cz))
+        if chunk is None:
+            return False
+        lx = x - cx * CHUNK_SIZE
+        ly = y - cy * CHUNK_SIZE
+        lz = z - cz * CHUNK_SIZE
+        old_idx = int(chunk.data[ly, lz, lx])
+        if old_idx == stored:
+            if stored_id != SUB_CELL_BLOCK:
+                chunk.sub_cells.pop((lx, ly, lz), None)
+            return False
+        old_block = block_from_index(old_idx)
+        if stored_id != SUB_CELL_BLOCK:
+            chunk.sub_cells.pop((lx, ly, lz), None)
+        if drop_replaced_plant and old_block is not None and getattr(old_block, "fluid_breakable", False):
+            from server.loot import get_block_drops
+
+            drops = get_block_drops(old_block)
+            for drop_id, count in drops:
+                if count > 0:
+                    self.spawn_item(drop_id, count=count, pos=(x + 0.5, y + 0.2, z + 0.5))
+        chunk.data[ly, lz, lx] = stored
+        self.modified.add((cx, cy, cz))
+        self.mark_dirty(cx, cy, cz)
+        if lx == 0:
+            self.mark_dirty(cx - 1, cy, cz)
+        if lx == CHUNK_SIZE - 1:
+            self.mark_dirty(cx + 1, cy, cz)
+        if ly == 0:
+            self.mark_dirty(cx, cy - 1, cz)
+        if ly == CHUNK_SIZE - 1:
+            self.mark_dirty(cx, cy + 1, cz)
+        if lz == 0:
+            self.mark_dirty(cx, cy, cz - 1)
+        if lz == CHUNK_SIZE - 1:
+            self.mark_dirty(cx, cy, cz + 1)
+        if getattr(self, "lighting", None) is not None:
+            from server.lighting import _get_luts
+
+            op_lut, em_lut = _get_luts()
+            old_em = em_lut[old_idx]
+            new_em = em_lut[stored]
+            if op_lut[old_idx] != op_lut[stored] or np.any(old_em != new_em):
+                light_decreased = bool(np.any(old_em > new_em))
+                was_emitter = bool(light_decreased or np.any(old_em > 0) or np.any(new_em > 0))
+                self.lighting.on_block_changed(
+                    x, y, z,
+                    was_emitter=was_emitter,
+                    light_decreased=light_decreased,
+                    full_relight=full_relight,
+                )
+        if getattr(self, "on_block_set", None) is not None:
+            self.on_block_set(x, y, z, stored_id)
+        old_id = old_block.id if old_block is not None else AIR
+        self._schedule_fluid_if_needed(x, y, z, old_id, stored_id)
+        return True
+
+    def _schedule_fluid_if_needed(self, x, y, z, old_id, new_id):
+        """Queue fluid sim only when this cell or a neighbor is actually fluid.
+
+        Gravity sand used to schedule seven cells on every landing, which
+        filled the fluid queue in a dry desert and hitching the next ticks.
+        """
+        fluid = getattr(self, "fluid", None)
+        if fluid is None:
+            return
+        from server.fluid import is_fluid
+
+        if is_fluid(old_id) or is_fluid(new_id):
+            fluid.schedule(x, y, z)
+            return
+        for nx, ny, nz in (
+            (x, y + 1, z),
+            (x, y - 1, z),
+            (x + 1, y, z),
+            (x - 1, y, z),
+            (x, y, z + 1),
+            (x, y, z - 1),
+        ):
+            if is_fluid(self.get_block(nx, ny, nz)):
+                fluid.schedule(x, y, z)
+                return
+
+    def set_block(self, x, y, z, block_id, simulate=None, cause=None):
         if simulate is None:
             simulate = getattr(self, "simulate_blocks", True)
+        if cause == "gravity":
+            if not self._commit_block(
+                x, y, z, block_id, full_relight=False, drop_replaced_plant=bool(simulate)
+            ):
+                return False
+            if simulate:
+                self.notify_neighbors_falling(x, y, z)
+                self.check_plant_support(x, y + 1, z)
+                self.check_torch_support(x, y + 1, z)
+            return True
         if y <= 0 or y >= WORLD_HEIGHT:
             return False
         if block_id in ("", AIR, None):
@@ -1280,12 +1396,29 @@ class World:
         lx = x - cx * CHUNK_SIZE
         ly = y - cy * CHUNK_SIZE
         lz = z - cz * CHUNK_SIZE
-        if block_id != SUB_CELL_BLOCK:
-            chunk.sub_cells.pop((lx, ly, lz), None)
         if int(chunk.data[ly, lz, lx]) == stored:
+            if block_id != SUB_CELL_BLOCK:
+                chunk.sub_cells.pop((lx, ly, lz), None)
             return False
         old_idx = int(chunk.data[ly, lz, lx])
         old_block = block_from_index(old_idx)
+        if simulate:
+            from server.mods import fire as fire_mod
+
+            previous = old_block.id if old_block is not None else AIR
+            event = fire_mod(
+                "block_set",
+                world=self,
+                x=int(x),
+                y=int(y),
+                z=int(z),
+                block_id=block_id if block_id not in ("", None) else AIR,
+                previous=previous,
+            )
+            if event.cancelled:
+                return False
+        if block_id != SUB_CELL_BLOCK:
+            chunk.sub_cells.pop((lx, ly, lz), None)
         was_lit_furnace = False
         is_old_furnace = (
             (old_block and (old_block.id == "furnace" or getattr(old_block, "base_id", "") == "furnace" or getattr(old_block, "station", None) == "furnace"))
@@ -1319,6 +1452,12 @@ class World:
 
         if old_block is not None and is_chest_block(old_block) and getattr(self, "chests", None) is not None:
             self.chests.break_at(x, y, z, spawn=bool(simulate))
+        from server.brewing import is_cauldron_block, is_campfire_block
+
+        brewing = getattr(self, "brewing", None)
+        if old_block is not None and (is_cauldron_block(old_block) or is_campfire_block(old_block)):
+            if brewing is not None:
+                brewing.break_at(x, y, z, spawn=bool(simulate))
         if simulate and old_block and getattr(old_block, "fluid_breakable", False):
             from server.fluid import is_fluid, is_water
 
@@ -1383,6 +1522,11 @@ class World:
             self.get_or_create_furnace(x, y, z)
         if is_chest_block(block_id) and getattr(self, "chests", None) is not None:
             self.chests.get_or_create(x, y, z, block_id=block_id)
+        if brewing is not None:
+            if is_cauldron_block(block_id):
+                brewing.get_or_create_cauldron(x, y, z, block_id=block_id)
+            elif is_campfire_block(block_id):
+                brewing.get_or_create_campfire(x, y, z, block_id=block_id)
         if getattr(self, "fluid", None) is not None:
             self.fluid.schedule(x, y, z)
         if getattr(self, "leaf_decay", None) is not None and old_block:
@@ -1911,6 +2055,8 @@ class World:
             self.mortars.save()
         if getattr(self, "chests", None) is not None:
             self.chests.save()
+        if getattr(self, "brewing", None) is not None:
+            self.brewing.save()
 
     def commit_chunk(self, chunk):
         if chunk is None:

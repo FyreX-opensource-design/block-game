@@ -1,0 +1,13 @@
+{
+  "id": "weakness",
+  "name": "Weakness",
+  "color": [
+    90,
+    70,
+    90
+  ],
+  "harmful": true,
+  "modifiers": {
+    "attack": -0.2
+  }
+}

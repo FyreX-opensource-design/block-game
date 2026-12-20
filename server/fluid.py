@@ -3,6 +3,7 @@
 import collections
 import json
 import math
+import time
 from pathlib import Path
 
 from server.blocks import AIR, ASSETS, BLOCKS, BRACKISH_WATER, CHUNK_SIZE, SALT_WATER, WATER, WORLD_HEIGHT
@@ -36,6 +37,9 @@ class FluidDefinition:
         dropoff_distance=4,
         infinite_source=True,
         push_strength=1.0,
+        effects=(),
+        contact_duration=4.0,
+        drink_clears=False,
     ):
         self.id = str(fluid_id)
         self.block = str(block or fluid_id)
@@ -48,6 +52,9 @@ class FluidDefinition:
         self.dropoff_distance = max(1, int(dropoff_distance))
         self.infinite_source = bool(infinite_source)
         self.push_strength = float(push_strength)
+        self.effects = tuple(effects or ())
+        self.contact_duration = float(contact_duration)
+        self.drink_clears = bool(drink_clears)
 
 
 def fluid_from_mapping(entry, source=""):
@@ -63,6 +70,19 @@ def fluid_from_mapping(entry, source=""):
     dropoff_distance = int(entry.get("dropoff_distance", DROPOFF_MAX_DIST))
     infinite_source = bool(entry.get("infinite_source", True))
     push_strength = float(entry.get("push_strength", 1.0))
+    raw_effects = entry.get("effects", ())
+    effects = []
+    if isinstance(raw_effects, dict):
+        raw_effects = (raw_effects,)
+    for row in raw_effects or ():
+        if isinstance(row, str):
+            effects.append({"id": row, "duration": float(entry.get("contact_duration", 4.0) or 4.0), "amplifier": 0})
+        elif isinstance(row, dict) and row.get("id"):
+            effects.append({
+                "id": str(row["id"]),
+                "duration": float(row.get("duration", entry.get("contact_duration", 4.0)) or 0.0),
+                "amplifier": int(row.get("amplifier", 0) or 0),
+            })
     return FluidDefinition(
         fluid_id=fluid_id,
         block=block,
@@ -72,6 +92,9 @@ def fluid_from_mapping(entry, source=""):
         dropoff_distance=dropoff_distance,
         infinite_source=infinite_source,
         push_strength=push_strength,
+        effects=tuple(effects),
+        contact_duration=float(entry.get("contact_duration", 4.0) or 4.0),
+        drink_clears=bool(entry.get("drink_clears", False)),
     )
 
 
@@ -210,6 +233,82 @@ FILLED_BUCKETS = {
 }
 
 
+def _register_potion_buckets():
+    for fluid_id in FLUIDS:
+        if fluid_id in ("water", "salt_water", "brackish_water", "milk", "lava", "blue_lava", "black_lava"):
+            continue
+        bucket_id = f"{fluid_id}_bucket"
+        if ("iron_bucket", fluid_id) not in BUCKET_FLUID_MAP:
+            BUCKET_FLUID_MAP[("iron_bucket", fluid_id)] = bucket_id
+            BUCKET_FLUID_MAP[("bucket", fluid_id)] = bucket_id
+        FILLED_BUCKETS.setdefault(bucket_id, (fluid_id, "iron_bucket"))
+
+
+_register_potion_buckets()
+
+
+EMPTY_BOTTLES = {"glass_bottle", "splash_bottle"}
+
+BOTTLE_FLUID_MAP = {
+    ("glass_bottle", "water"): "water_bottle",
+    ("splash_bottle", "water"): "splash_water_bottle",
+}
+
+FILLED_BOTTLES = {
+    "water_bottle": ("water", "glass_bottle"),
+    "splash_water_bottle": ("water", "splash_bottle"),
+}
+
+
+def _register_potion_bottles():
+    for fluid_id in FLUIDS:
+        if fluid_id in ("water", "salt_water", "brackish_water", "milk", "lava", "blue_lava", "black_lava"):
+            continue
+        bottle_id = f"{fluid_id}_bottle"
+        BOTTLE_FLUID_MAP[("glass_bottle", fluid_id)] = bottle_id
+        FILLED_BOTTLES.setdefault(bottle_id, (fluid_id, "glass_bottle"))
+        splash_id = f"splash_{fluid_id}_bottle"
+        BOTTLE_FLUID_MAP[("splash_bottle", fluid_id)] = splash_id
+        FILLED_BOTTLES.setdefault(splash_id, (fluid_id, "splash_bottle"))
+
+
+_register_potion_bottles()
+
+
+def is_empty_bottle(item_id):
+    return item_id in EMPTY_BOTTLES
+
+
+def is_filled_bottle(item_id):
+    return item_id in FILLED_BOTTLES
+
+
+def is_splash_bottle(item_id):
+    if item_id == "splash_bottle":
+        return True
+    pair = FILLED_BOTTLES.get(item_id)
+    return pair is not None and pair[1] == "splash_bottle"
+
+
+def get_filled_bottle(bottle_id, fluid_id="water"):
+    norm_fluid = get_fluid_type(fluid_id) or str(fluid_id or "water")
+    return BOTTLE_FLUID_MAP.get((bottle_id, norm_fluid))
+
+
+def get_bottle_fluid(item_id):
+    if item_id in FILLED_BOTTLES:
+        return FILLED_BOTTLES[item_id][0]
+    return None
+
+
+def get_bottle_empty(item_id):
+    if item_id in FILLED_BOTTLES:
+        return FILLED_BOTTLES[item_id][1]
+    if item_id in EMPTY_BOTTLES:
+        return item_id
+    return None
+
+
 def is_empty_bucket(item_id):
     return item_id in EMPTY_BUCKETS
 
@@ -323,6 +422,14 @@ _SUBMERGED_FOG = {
     "salt_water": ((0.04, 0.24, 0.38), 0.4, 11.0),
     "brackish_water": ((0.14, 0.28, 0.22), 0.4, 9.0),
     "milk": ((0.94, 0.93, 0.88), 0.3, 5.5),
+    "awkward_potion": ((0.42, 0.22, 0.55), 0.35, 8.0),
+    "poison_potion": ((0.18, 0.40, 0.10), 0.35, 8.0),
+    "swiftness_potion": ((0.15, 0.55, 0.80), 0.4, 11.0),
+    "strength_potion": ((0.70, 0.18, 0.12), 0.35, 8.0),
+    "healing_potion": ((0.85, 0.18, 0.28), 0.35, 8.0),
+    "fire_resistance_potion": ((0.90, 0.45, 0.10), 0.35, 8.0),
+    "weakness_potion": ((0.32, 0.24, 0.32), 0.35, 8.0),
+    "harming_potion": ((0.48, 0.08, 0.16), 0.35, 8.0),
     "lava": ((0.90, 0.32, 0.02), 0.15, 3.0),
     "blue_lava": ((0.05, 0.28, 0.85), 0.15, 3.4),
     "black_lava": ((0.08, 0.02, 0.03), 0.1, 2.0),
@@ -1214,9 +1321,11 @@ class FluidSystem:
         changed_blocks = []
         limit = 128
         count = 0
+        budget = getattr(self, "cell_time_budget", None)
+        deadline = (time.perf_counter() + budget) if budget else None
 
         for x, y, z in pending:
-            if count >= limit:
+            if count >= limit or (deadline is not None and time.perf_counter() >= deadline):
                 self._enqueue((x, y, z))
                 continue
             cx, cy, cz = self.world.chunk_key(x, y, z)

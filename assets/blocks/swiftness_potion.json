@@ -1,0 +1,22 @@
+{
+  "id": "swiftness_potion",
+  "lang": "block.swiftness_potion",
+  "model": "cube",
+  "render": "cutout",
+  "solid": false,
+  "opacity": 0.55,
+  "hardness": 100.0,
+  "tool": "none",
+  "mining_level": 0,
+  "properties": {
+    "fluid": "swiftness_potion",
+    "level": 8,
+    "potion": true
+  },
+  "textures": {
+    "top": "swiftness_potion",
+    "side": "swiftness_potion",
+    "bottom": "swiftness_potion"
+  },
+  "creative": false
+}

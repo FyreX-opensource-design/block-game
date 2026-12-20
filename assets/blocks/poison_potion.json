@@ -1,0 +1,22 @@
+{
+  "id": "poison_potion",
+  "lang": "block.poison_potion",
+  "model": "cube",
+  "render": "cutout",
+  "solid": false,
+  "opacity": 0.55,
+  "hardness": 100.0,
+  "tool": "none",
+  "mining_level": 0,
+  "properties": {
+    "fluid": "poison_potion",
+    "level": 8,
+    "potion": true
+  },
+  "textures": {
+    "top": "poison_potion",
+    "side": "poison_potion",
+    "bottom": "poison_potion"
+  },
+  "creative": false
+}

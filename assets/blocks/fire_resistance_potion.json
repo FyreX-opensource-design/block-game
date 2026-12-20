@@ -1,0 +1,22 @@
+{
+  "id": "fire_resistance_potion",
+  "lang": "block.fire_resistance_potion",
+  "model": "cube",
+  "render": "cutout",
+  "solid": false,
+  "opacity": 0.55,
+  "hardness": 100.0,
+  "tool": "none",
+  "mining_level": 0,
+  "properties": {
+    "fluid": "fire_resistance_potion",
+    "level": 8,
+    "potion": true
+  },
+  "textures": {
+    "top": "fire_resistance_potion",
+    "side": "fire_resistance_potion",
+    "bottom": "fire_resistance_potion"
+  },
+  "creative": false
+}

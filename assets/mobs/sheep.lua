@@ -7,6 +7,8 @@ return {
   walk_speed = 1.2,
   run_speed = 2.8,
   loot = "entities/sheep",
+  weak_to = { slashing = 1.2 },
+  strong_to = { blunt = 0.75 },
   model = { type = "builtin", id = "sheep", texture = "entity/sheep.png" },
   goals = {
     { priority = 1, type = "panic", speed = 2.3 },

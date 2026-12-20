@@ -1,0 +1,13 @@
+{
+  "id": "haste",
+  "name": "Haste",
+  "color": [
+    220,
+    190,
+    80
+  ],
+  "beneficial": true,
+  "modifiers": {
+    "mining": 0.2
+  }
+}

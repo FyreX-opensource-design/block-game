@@ -1,0 +1,18 @@
+{
+  "id": "healing",
+  "name": "Healing Potion",
+  "fluid": "healing_potion",
+  "color": [
+    220,
+    46,
+    70
+  ],
+  "duration": 0,
+  "amplifier": 0,
+  "splash": true,
+  "effects": [
+    {
+      "id": "instant_health"
+    }
+  ]
+}

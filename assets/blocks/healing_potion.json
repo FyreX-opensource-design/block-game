@@ -1,0 +1,22 @@
+{
+  "id": "healing_potion",
+  "lang": "block.healing_potion",
+  "model": "cube",
+  "render": "cutout",
+  "solid": false,
+  "opacity": 0.55,
+  "hardness": 100.0,
+  "tool": "none",
+  "mining_level": 0,
+  "properties": {
+    "fluid": "healing_potion",
+    "level": 8,
+    "potion": true
+  },
+  "textures": {
+    "top": "healing_potion",
+    "side": "healing_potion",
+    "bottom": "healing_potion"
+  },
+  "creative": false
+}

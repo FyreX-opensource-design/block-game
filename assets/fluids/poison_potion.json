@@ -1,0 +1,17 @@
+{
+  "id": "poison_potion",
+  "block": "poison_potion",
+  "flow_distance": 5,
+  "speed": 0.8,
+  "dropoff_distance": 3,
+  "infinite_source": false,
+  "push_strength": 0.6,
+  "effects": [
+    {
+      "id": "poison",
+      "duration": 8,
+      "amplifier": 0
+    }
+  ],
+  "contact_duration": 4.0
+}

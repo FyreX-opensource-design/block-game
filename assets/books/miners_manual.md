@@ -18,7 +18,7 @@ Wooden pickaxes are the same level as flint, with a little more durability.
 
 ## Stone, bronze, iron
 
-Stone tools need kiln-fired stone, not cobble. A stone pickaxe is level 2.
+Stone tools need kiln-fired stone, not cobble, and two leather strips in the catalyst slots of a paired crafting table. A stone pickaxe is level 2. Axes and hoes of the same tier spend the strips too. Swords and shovels do not.
 
 Bronze is three raw copper and one raw tin, then smelt the mix in a furnace. Bronze pickaxes are level 3. That is the first level that harvests iron ore.
 

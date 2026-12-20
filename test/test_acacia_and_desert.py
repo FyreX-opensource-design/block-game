@@ -223,6 +223,14 @@ class AcaciaAndDesertTests(unittest.TestCase):
         if len(world.entities) > initial_entities:
             self.assertEqual(world.entities[-1].item, "stick")
 
+        # Sand under a bush converting to a falling entity must pop the bush
+        # too. That path used to skip set_block, so the bush floated.
+        world.set_block(0, 63, 0, "stone")
+        world.set_block(0, 64, 0, "sand")
+        world.set_block(0, 65, 0, "dead_bush")
+        world.set_block(0, 63, 0, AIR)
+        self.assertEqual(world.get_block(0, 65, 0), AIR)
+
     def test_world_generation_acacia_and_desert_features(self):
         world = World(seed=42)
         # Search for savanna and desert biomes

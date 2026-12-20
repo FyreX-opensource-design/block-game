@@ -1,0 +1,13 @@
+{
+  "id": "jump_boost",
+  "name": "Jump Boost",
+  "color": [
+    50,
+    220,
+    120
+  ],
+  "beneficial": true,
+  "modifiers": {
+    "jump": 0.2
+  }
+}

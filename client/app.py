@@ -220,6 +220,7 @@ class Game(pyglet.window.Window):
         self._center = (0, 0, 0)
         self._gen_left = None
         self._mesh_queue = []
+        self._mesh_upload_batch = None
         self._generated = 0
         self._meshed = 0
         self._total = (LOAD_RADIUS * 2 + 1) ** 2 * (VERTICAL_RADIUS * 2 + 1)
@@ -238,7 +239,17 @@ class Game(pyglet.window.Window):
         self._closing = False
         self.chat = ChatState()
         self.command_handler = CommandHandler()
+        from server.mods import load_mods
+
+        self.mods = load_mods(game=self, commands=self.command_handler)
         self.vision_mode = 0
+        from pathlib import Path
+
+        from server.perf import FrameProfiler
+
+        log_dir = Path(self.profile_dir) if self.profile_dir else Path(".")
+        self.perf = FrameProfiler(log_path=log_dir / "perf.log")
+        self._perf_labels = LabelPool()
         self._ignore_next_char = None
         self._chat_labels = []
         self._nametag_labels = []
@@ -256,6 +267,37 @@ class Game(pyglet.window.Window):
         if connect:
             self._open_server(connect)
 
+    def _perf_overlay_text(self):
+        if not getattr(self, "perf", None) or not self.perf.enabled:
+            return ""
+        return "\n".join(self.perf.lines())
+
+    def _draw_perf_overlay(self):
+        if not getattr(self, "perf", None) or not self.perf.enabled:
+            return
+        from client.menu import LabelSpec
+
+        pool = getattr(self, "_perf_labels", None)
+        if pool is None:
+            pool = LabelPool()
+            self._perf_labels = pool
+        specs = []
+        y = self.height - 72
+        for line in self.perf.lines():
+            specs.append(
+                LabelSpec(
+                    line,
+                    16,
+                    y,
+                    size=13,
+                    anchor_x="left",
+                    anchor_y="top",
+                    color=(255, 220, 70, 255),
+                )
+            )
+            y -= 16
+        pool.draw(specs)
+
     @property
     def gamemode(self):
         if getattr(self, "player", None) is not None and getattr(self.player, "gamemode", None):
@@ -271,6 +313,45 @@ class Game(pyglet.window.Window):
             self.info.gamemode = self._gamemode
 
     def tick(self, dt):
+        perf = getattr(self, "perf", None)
+        self._begin_mesh_upload_batch()
+        try:
+            if perf is not None:
+                perf.begin("tick")
+            try:
+                self._tick(dt)
+            finally:
+                if perf is not None:
+                    perf.end("tick")
+                    if self.world is not None:
+                        fluid = getattr(self.world, "fluid", None)
+                        perf.note("fluid queue", len(getattr(fluid, "queue", ()) or ()))
+                        perf.note("dirty chunks", len(getattr(self.world, "dirty", ()) or ()))
+                        entities = getattr(self.world, "entities", ()) or ()
+                        perf.note("entities", len(entities))
+                        perf.note("mobs", sum(1 for entity in entities if getattr(entity, "is_mob", False)))
+                        perf.note(
+                            "falling",
+                            sum(1 for entity in entities if getattr(entity, "is_falling_block", False)),
+                        )
+                    renderer = getattr(self, "renderer", None)
+                    if renderer is not None:
+                        perf.note("chunks", len(getattr(renderer, "chunks", {}) or ()))
+            batch = getattr(self, "_mesh_upload_batch", None)
+            if batch:
+                if perf is not None:
+                    perf.begin("fall-mesh")
+                try:
+                    self._flush_mesh_upload_batch()
+                finally:
+                    if perf is not None:
+                        perf.end("fall-mesh")
+            else:
+                self._mesh_upload_batch = None
+        finally:
+            self._mesh_upload_batch = None
+
+    def _tick(self, dt):
         if self.network_client is not None:
             self._network_tick(dt)
             if self.player is not None and self.player.hurt_time > 0:
@@ -303,7 +384,14 @@ class Game(pyglet.window.Window):
             if self.network_client is None:
                 self._update_local_health(min(dt, 0.05))
         if self.network_client is None:
-            self._stream()
+            perf = getattr(self, "perf", None)
+            if perf is not None:
+                perf.begin("stream")
+            try:
+                self._stream()
+            finally:
+                if perf is not None:
+                    perf.end("stream")
             self._autosave += dt
             if self._autosave >= 8:
                 self._autosave = 0
@@ -314,13 +402,20 @@ class Game(pyglet.window.Window):
             t_mesh_start = time.perf_counter()
             max_chunks = 4 if self.mode == "play" else 8
             dirty_batch = self.world.take_dirty(max_chunks, player_pos=pos)
-            for idx, key in enumerate(dirty_batch):
-                if key in self.world.chunks:
-                    self._upload(key)
-                if self.mode == "play" and (time.perf_counter() - t_mesh_start) >= 0.008:
-                    for unproc in dirty_batch[idx + 1:]:
-                        self.world.dirty.add(unproc)
-                    break
+            perf = getattr(self, "perf", None)
+            if perf is not None:
+                perf.begin("mesh")
+            try:
+                for idx, key in enumerate(dirty_batch):
+                    if key in self.world.chunks:
+                        self._upload(key)
+                    if self.mode == "play" and (time.perf_counter() - t_mesh_start) >= 0.008:
+                        for unproc in dirty_batch[idx + 1:]:
+                            self.world.dirty.add(unproc)
+                        break
+            finally:
+                if perf is not None:
+                    perf.end("mesh")
 
         if self.world is not None:
             if self.player is not None and self.network_client is None and self.mode == "play":
@@ -329,7 +424,14 @@ class Game(pyglet.window.Window):
                 self.world.advance_time(min(dt, 0.05))
                 if self.weather_port is not None:
                     self.weather_port.poll(min(dt, 0.05))
-            self.world.update_entities(min(dt, 0.05))
+            perf = getattr(self, "perf", None)
+            if perf is not None:
+                perf.begin("entities")
+            try:
+                self.world.update_entities(min(dt, 0.05))
+            finally:
+                if perf is not None:
+                    perf.end("entities")
             if getattr(self, "particles", None) is not None:
                 step = min(dt, 0.05)
                 self.particles.emit_mob_effects(self.world.entities, step)
@@ -347,15 +449,28 @@ class Game(pyglet.window.Window):
                 self.world.pending_hurts.clear()
             self._update_bow_draw(min(dt, 0.05))
             if self.network_client is None:
-                self._update_fluids(min(dt, 0.05))
-                self.world.update_leaves(min(dt, 0.05))
-                step = min(dt, 0.05)
-                self._defer_block_meshes(lambda: self.world.update_transformations(step))
-                self._defer_block_meshes(lambda: self.world.update_snow(step))
-                self.world.update_saplings(min(dt, 0.05))
-                self.world.update_crops(min(dt, 0.05))
-                self.world.update_lichen(min(dt, 0.05))
-                self.world.update_furnaces(min(dt, 0.05))
+                perf = getattr(self, "perf", None)
+                if perf is not None:
+                    perf.begin("fluids")
+                try:
+                    self._update_fluids(min(dt, 0.05))
+                finally:
+                    if perf is not None:
+                        perf.end("fluids")
+                if perf is not None:
+                    perf.begin("plants")
+                try:
+                    self.world.update_leaves(min(dt, 0.05))
+                    step = min(dt, 0.05)
+                    self._defer_block_meshes(lambda: self.world.update_transformations(step))
+                    self._defer_block_meshes(lambda: self.world.update_snow(step))
+                    self.world.update_saplings(min(dt, 0.05))
+                    self.world.update_crops(min(dt, 0.05))
+                    self.world.update_lichen(min(dt, 0.05))
+                    self.world.update_furnaces(min(dt, 0.05))
+                finally:
+                    if perf is not None:
+                        perf.end("plants")
             self._update_item_pickups(min(dt, 0.05))
 
         if self.gamemode == "survival" and self.mode == "play":
@@ -375,6 +490,10 @@ class Game(pyglet.window.Window):
                             self._reset_breaking()
             else:
                 self._reset_breaking()
+
+        from server.mods import fire as fire_mod
+
+        fire_mod("tick", dt=dt, game=self, world=self.world)
 
     def _update_item_pickups(self, dt):
         """Pull nearby items toward the player and collect them.
@@ -505,6 +624,9 @@ class Game(pyglet.window.Window):
                 # clients spawn their own falling blocks/fluids/drops and
                 # drift away from the server.
                 self.world.simulate_blocks = False
+                from server.mods import load_mods
+
+                load_mods(game=self, world=self.world, commands=self.command_handler)
                 self.player = Player(self.world)
                 self.player.gamemode = self.gamemode
                 skin = load_skin_rgba(self.profile["skin"])
@@ -1051,7 +1173,20 @@ class Game(pyglet.window.Window):
                 self._upload(k)
                 self.world.dirty.discard(k)
 
+    def _begin_mesh_upload_batch(self):
+        self._mesh_upload_batch = []
+
+    def _flush_mesh_upload_batch(self):
+        coords = getattr(self, "_mesh_upload_batch", None) or []
+        self._mesh_upload_batch = None
+        if coords:
+            self._upload_block_changes(coords)
+
     def _upload_block_change(self, x, y, z):
+        batch = getattr(self, "_mesh_upload_batch", None)
+        if batch is not None:
+            batch.append((x, y, z))
+            return
         self._upload_block_changes(((x, y, z),))
 
     def _defer_block_meshes(self, step):
@@ -1104,6 +1239,9 @@ class Game(pyglet.window.Window):
         """
         if self.world is None:
             return
+        fluid = getattr(self.world, "fluid", None)
+        if fluid is not None:
+            fluid.cell_time_budget = 0.008
         changed = []
         previous = self.world.on_block_set
 
@@ -1115,10 +1253,18 @@ class Game(pyglet.window.Window):
             self.world.update_fluids(dt)
             self.world.update_fire(dt)
             self.world.update_pit_kilns(dt)
+            self.world.update_brewing(dt)
         finally:
             self.world.on_block_set = previous
         if changed:
-            self._upload_block_changes(changed)
+            perf = getattr(self, "perf", None)
+            if perf is not None:
+                perf.begin("fluid-mesh")
+            try:
+                self._upload_block_changes(changed)
+            finally:
+                if perf is not None:
+                    perf.end("fluid-mesh")
 
     def _apply_input(self):
         inp = self.player.input
@@ -1411,7 +1557,7 @@ class Game(pyglet.window.Window):
 
         held_id = stack_id(self.hotbar[self.selected]) if self.selected < len(self.hotbar) else ""
         held_item = ITEMS.get(held_id)
-        req_time = calculate_break_time(block, held_item)
+        req_time = calculate_break_time(block, held_item, effects=getattr(self.player, "effects", None))
         if req_time <= 0.0:
             self._break_block()
             self._reset_breaking()
@@ -3231,6 +3377,9 @@ class Game(pyglet.window.Window):
         skin = load_skin_rgba(self.profile["skin"])
         self.player.apply_identity(self.profile["uuid"], skin)
         self.world.register_player(self.player)
+        from server.mods import load_mods
+
+        load_mods(game=self, world=self.world, commands=self.command_handler)
         self.renderer.set_skin(skin)
         self.inventory.clear_held()
         self.inventory.scroll = 0
@@ -3326,6 +3475,11 @@ class Game(pyglet.window.Window):
     def _submit_chat(self, line):
         line = line.strip()
         if not line:
+            return
+        from server.mods import fire as fire_mod
+
+        event = fire_mod("chat", text=line, player=self.player)
+        if event.cancelled:
             return
         if self.network_client is not None:
             self.network_client.send_chat(line)
@@ -3684,6 +3838,17 @@ class Game(pyglet.window.Window):
         return rects, labels
 
     def on_draw(self):
+        perf = getattr(self, "perf", None)
+        if perf is not None:
+            perf.begin("draw")
+        try:
+            self._on_draw()
+        finally:
+            if perf is not None:
+                perf.end("draw")
+                perf.finish_frame()
+
+    def _on_draw(self):
         fw, fh = self.get_framebuffer_size()
         self.ctx.viewport = (0, 0, max(fw, 1), max(fh, 1))
         day_time = float(getattr(self.world, "day_time", 1000.0)) if self.world is not None else 1000.0
@@ -3717,7 +3882,14 @@ class Game(pyglet.window.Window):
                 self.renderer.draw_sky(vp, self.camera, day_time)
             if fluid_fog is None and hasattr(self.renderer, "draw_clouds"):
                 self.renderer.draw_clouds(vp, self.world, self.camera, self._play_time)
-            self.renderer.draw_world(vp, self.camera, cutout=True, day_time=day_time)
+            perf = getattr(self, "perf", None)
+            if perf is not None:
+                perf.begin("world")
+            try:
+                self.renderer.draw_world(vp, self.camera, cutout=True, day_time=day_time)
+            finally:
+                if perf is not None:
+                    perf.end("world")
             if self.mode in ("play", "pause", "inventory", "book", "options") and self.player is not None and self.ready:
                 if self.other_players:
                     self.renderer.draw_other_players(
@@ -3728,13 +3900,19 @@ class Game(pyglet.window.Window):
                         day_time=day_time,
                     )
                 if self.world is not None and getattr(self.world, "entities", None):
-                    self.renderer.draw_item_entities(
-                        vp,
-                        self.camera,
-                        self.world.entities,
-                        self._play_time,
-                        day_time=day_time,
-                    )
+                    if perf is not None:
+                        perf.begin("ents")
+                    try:
+                        self.renderer.draw_item_entities(
+                            vp,
+                            self.camera,
+                            self.world.entities,
+                            self._play_time,
+                            day_time=day_time,
+                        )
+                    finally:
+                        if perf is not None:
+                            perf.end("ents")
                     if getattr(self, "particles", None) is not None and self.particles.particles:
                         self.renderer.draw_particles(vp, self.camera, self.particles)
             if self.mode == "play" and self.target is not None:
@@ -3863,6 +4041,7 @@ class Game(pyglet.window.Window):
         label = getattr(self, "pit_label", None)
         if label is None or self.target is None or self.world is None:
             return
+        from server.brewing import brewing_status
         from server.mortar import mortar_status
         from server.pit_kiln import pit_status
 
@@ -3877,6 +4056,13 @@ class Game(pyglet.window.Window):
         )
         if not text:
             text = mortar_status(
+                self.world,
+                self.target["x"],
+                self.target["y"],
+                self.target["z"],
+            )
+        if not text:
+            text = brewing_status(
                 self.world,
                 self.target["x"],
                 self.target["y"],
@@ -3945,13 +4131,12 @@ class Game(pyglet.window.Window):
                     self.labels.draw(self._nametag_labels)
                 if self._chat_labels:
                     self.labels.draw(self._chat_labels)
+                self.readout.width = 360
                 self.readout.text = f"{px:.1f}   {py:.1f}   {pz:.1f}{biome_str}{name}\nHolding {held}"
                 self.readout.x = 16
                 self.readout.y = self.height - 16
                 self.readout.draw()
-                self.readout.x = 16
-                self.readout.y = self.height - 16
-                self.readout.draw()
+                self._draw_perf_overlay()
                 self._draw_pit_label()
             elif self.mode == "loading":
                 self.status_label.text = self._status
@@ -4098,6 +4283,22 @@ class Game(pyglet.window.Window):
             return
         if symbol == key.E and self.mode in ("play", "inventory"):
             self._set_inventory(self.mode != "inventory")
+            return
+        if symbol == key.F3 and self.mode in ("play", "inventory", "pause"):
+            if getattr(self, "perf", None) is None:
+                from pathlib import Path
+
+                from server.perf import FrameProfiler
+
+                log_dir = Path(getattr(self, "profile_dir", None) or ".")
+                self.perf = FrameProfiler(log_path=log_dir / "perf.log")
+            self.perf.enabled = not self.perf.enabled
+            if self.perf.enabled:
+                self.perf.log_hitches = True
+                where = self.perf.log_path.name if self.perf.log_path else "perf.log"
+                self.chat.add_message(f"Profiler on  (F3)  hitches -> {where}", sender="")
+            else:
+                self.chat.add_message("Profiler off", sender="")
             return
         if symbol == key.F5 and self.mode in ("play", "inventory", "pause"):
             self._cycle_view()
@@ -4568,6 +4769,12 @@ class Game(pyglet.window.Window):
             self._close_book()
 
     def _on_right_click(self, modifiers=0):
+        from server.mods import fire as fire_mod
+
+        held = selected_item_id(self.hotbar, self.selected) if self.hotbar else ""
+        event = fire_mod("item_use", item_id=held or "", player=self.player)
+        if event.cancelled:
+            return
         if self._begin_bow_draw():
             return
         if self._open_held_book():
@@ -4677,6 +4884,12 @@ class Game(pyglet.window.Window):
                     return
 
         if self._handle_mortar(hit, modifiers):
+            return
+
+        if self._handle_brewing(hit, modifiers):
+            return
+
+        if self._handle_bottle_use():
             return
 
         if self._handle_bucket_interaction():
@@ -5073,6 +5286,214 @@ class Game(pyglet.window.Window):
             self.hotbar[self.selected] = make_stack(held_id, count - 1)
         return True
 
+    def _handle_brewing(self, hit, modifiers=0):
+        """Fill/scoop cauldrons, add brew ingredients, light and cook on campfires."""
+        if hit is None or self.world is None or self.player is None:
+            return False
+        if self.selected >= len(self.hotbar):
+            return False
+        from server.brewing import is_campfire_block, is_cauldron_block
+        from server.fluid import (
+            get_bottle_empty,
+            get_bottle_fluid,
+            get_bucket_empty,
+            get_bucket_fluid,
+            get_filled_bottle,
+            get_filled_bucket,
+            is_empty_bottle,
+            is_empty_bucket,
+            is_filled_bottle,
+            is_filled_bucket,
+        )
+        from server.pit_kiln import igniter_spec, spend_igniter
+
+        hx, hy, hz = hit["x"], hit["y"], hit["z"]
+        block_id = self.world.get_block(hx, hy, hz)
+        held_slot = self.hotbar[self.selected]
+        held_id = stack_id(held_slot)
+        brewing = getattr(self.world, "brewing", None)
+        if brewing is None:
+            return False
+
+        if is_cauldron_block(block_id):
+            pot = brewing.get_or_create_cauldron(hx, hy, hz, block_id=block_id)
+            if pot is None:
+                return False
+            if is_filled_bucket(held_id):
+                fluid_id = get_bucket_fluid(held_id)
+                if fluid_id and brewing.fill_cauldron(hx, hy, hz, fluid_id):
+                    empty_id = get_bucket_empty(held_id)
+                    if self.gamemode != "creative" and empty_id:
+                        self.hotbar[self.selected] = make_stack(empty_id, 1)
+                    self._send_brewing(hx, hy, hz, "fill", held_id)
+                return True
+            if is_empty_bucket(held_id):
+                if pot.fluid:
+                    filled_id = get_filled_bucket(held_id, pot.fluid)
+                    if filled_id:
+                        brewing.scoop_cauldron(hx, hy, hz)
+                        self.hotbar[self.selected] = make_stack(filled_id, 1)
+                        self._send_brewing(hx, hy, hz, "scoop", held_id)
+                return True
+            if is_empty_bottle(held_id):
+                if pot.fluid and pot.level > 0:
+                    filled_id = get_filled_bottle(held_id, pot.fluid)
+                    if filled_id:
+                        brewing.scoop_cauldron(hx, hy, hz, doses=1)
+                        self._swap_held_result(held_id, filled_id)
+                        self._send_brewing(hx, hy, hz, "bottle_scoop", held_id)
+                return True
+            if is_filled_bottle(held_id):
+                fluid_id = get_bottle_fluid(held_id)
+                if fluid_id and brewing.fill_cauldron(hx, hy, hz, fluid_id, doses=1):
+                    empty_id = get_bottle_empty(held_id)
+                    if self.gamemode != "creative" and empty_id:
+                        self._swap_held_result(held_id, empty_id)
+                    self._send_brewing(hx, hy, hz, "bottle_fill", held_id)
+                return True
+            if held_id and brewing.add_ingredient(hx, hy, hz, held_id):
+                if self.gamemode != "creative":
+                    cnt = stack_count(held_slot)
+                    if cnt <= 1:
+                        self.hotbar[self.selected] = empty_stack()
+                    else:
+                        self.hotbar[self.selected] = make_stack(held_id, cnt - 1)
+                self._send_brewing(hx, hy, hz, "ingredient", held_id)
+                return True
+            return False
+
+        if is_campfire_block(block_id):
+            spec = igniter_spec(held_id) if held_id else None
+            if spec is not None:
+                brewing.light_campfire(hx, hy, hz, fire_kind=spec.get("fire", "fire"))
+                if self.gamemode != "creative":
+                    self.hotbar[self.selected] = spend_igniter(held_slot)
+                self._send_brewing(hx, hy, hz, "light", held_id)
+                return True
+            if held_id:
+                from server.fluid import get_bucket_fluid
+
+                fluid_id = get_bucket_fluid(held_id) or ""
+                if is_filled_bucket(held_id) and fluid_id in ("water", "salt_water", "brackish_water"):
+                    brewing.extinguish_campfire(hx, hy, hz)
+                    empty_id = get_bucket_empty(held_id)
+                    if self.gamemode != "creative" and empty_id:
+                        self.hotbar[self.selected] = make_stack(empty_id, 1)
+                    self._send_brewing(hx, hy, hz, "extinguish", held_id)
+                    return True
+                placed = brewing.add_cook_item(hx, hy, hz, held_id, count=1, damage=stack_damage(held_slot))
+                if placed:
+                    if self.gamemode != "creative":
+                        cnt = stack_count(held_slot)
+                        if cnt <= 1:
+                            self.hotbar[self.selected] = empty_stack()
+                        else:
+                            self.hotbar[self.selected] = make_stack(held_id, cnt - 1)
+                    self._send_brewing(hx, hy, hz, "cook", held_id)
+                    return True
+            taken = brewing.take_cook_item(hx, hy, hz)
+            if taken is not None:
+                leftover = add_to_inventory([self.hotbar, self.storage], stack_id(taken), stack_count(taken), damage=stack_damage(taken))
+                if leftover > 0:
+                    self._spawn_loose_item(stack_id(taken), leftover, list(self.player.pos), pickup_delay=0.5)
+                self._send_brewing(hx, hy, hz, "take", "")
+                return True
+            return False
+        return False
+
+    def _swap_held_result(self, held_id, result_id):
+        """Replace one held item with ``result_id``, keeping the rest of the stack."""
+        if self.gamemode == "creative" or not result_id:
+            return
+        held_slot = self.hotbar[self.selected]
+        cnt = stack_count(held_slot)
+        if cnt <= 1:
+            self.hotbar[self.selected] = make_stack(result_id, 1)
+            return
+        self.hotbar[self.selected] = make_stack(held_id, cnt - 1)
+        leftover = add_to_inventory([self.hotbar, self.storage], result_id, 1)
+        if leftover > 0:
+            self._spawn_loose_item(result_id, leftover, list(self.player.pos), pickup_delay=0.5)
+
+    def _send_brewing(self, x, y, z, action, item_id=""):
+        if self.network_client is None:
+            return
+        self.network_client.send_brewing(x, y, z, action, item_id)
+
+    def _handle_bottle_use(self):
+        """Fill a glass bottle from a water source, or drink a potion bottle."""
+        if getattr(self, "player", None) is None or getattr(self, "world", None) is None:
+            return False
+        if self.selected >= len(self.hotbar):
+            return False
+        held_slot = self.hotbar[self.selected]
+        held_id = stack_id(held_slot)
+        if not held_id:
+            return False
+        from server.fluid import (
+            FLUIDS,
+            get_bottle_empty,
+            get_bottle_fluid,
+            get_filled_bottle,
+            get_fluid_type,
+            is_empty_bottle,
+            is_filled_bottle,
+            is_fluid_source,
+        )
+
+        if is_empty_bottle(held_id):
+            hit = self.world.raycast(*self.eye, *self.forward, 6, fluids=True)
+            if hit is None:
+                return False
+            fx, fy, fz = hit["x"], hit["y"], hit["z"]
+            target = self.world.get_block(fx, fy, fz)
+            if not is_fluid_source(target):
+                return False
+            fluid_id = get_fluid_type(target)
+            filled_id = get_filled_bottle(held_id, fluid_id) if fluid_id else None
+            if not filled_id:
+                return False
+            self._swap_held_result(held_id, filled_id)
+            return True
+
+        if is_filled_bottle(held_id):
+            from server.fluid import is_splash_bottle
+            from server.potions import throw_potion
+            from server.ranged import shot_origin
+
+            if is_splash_bottle(held_id):
+                direction = look_direction(self.player.yaw, self.player.pitch)
+                if self.gamemode != "creative":
+                    cnt = stack_count(held_slot)
+                    if cnt <= 1:
+                        self.hotbar[self.selected] = empty_stack()
+                    else:
+                        self.hotbar[self.selected] = make_stack(held_id, cnt - 1)
+                if self.network_client is not None:
+                    self.network_client.send_throw_potion(direction, held_id)
+                    return True
+                origin = shot_origin(self.player.pos, self.player.eye, direction)
+                throw_potion(
+                    self.world,
+                    origin,
+                    direction,
+                    held_id,
+                    owner=str(getattr(self.player, "uuid", "") or ""),
+                )
+                return True
+            fluid_id = get_bottle_fluid(held_id)
+            empty_id = get_bottle_empty(held_id)
+            fluid_def = FLUIDS.get(fluid_id) if fluid_id else None
+            if fluid_def is None:
+                return False
+            self.player.drink_fluid(fluid_id)
+            if self.network_client is not None:
+                self.network_client.send_drink_fluid(fluid_id)
+            if self.gamemode != "creative" and empty_id:
+                self._swap_held_result(held_id, empty_id)
+            return True
+        return False
+
     def _handle_bucket_interaction(self):
         if getattr(self, "player", None) is None or getattr(self, "world", None) is None:
             return False
@@ -5179,6 +5600,17 @@ class Game(pyglet.window.Window):
             empty_id = get_bucket_empty(held_id)
             if not fluid_id:
                 return False
+            sneak = bool(getattr(self.player.input, "sneak", False))
+            from server.fluid import FLUIDS
+
+            fluid_def = FLUIDS.get(fluid_id)
+            if sneak and fluid_def is not None and (fluid_def.effects or fluid_def.drink_clears):
+                self.player.drink_fluid(fluid_id)
+                if self.network_client is not None:
+                    self.network_client.send_drink_fluid(fluid_id)
+                if self.gamemode != "creative" and empty_id:
+                    self.hotbar[self.selected] = make_stack(empty_id, 1)
+                return True
 
             hit = self.world.raycast(*self.eye, *self.forward, 6, fluids=True)
             if hit is None:
@@ -5470,7 +5902,9 @@ class Game(pyglet.window.Window):
                             self.network_client.send_attack_mob(mob.id, item_id=held_id)
                             mob.hurt_time = 0.4
                         else:
-                            mob.take_damage(attack_dmg, attacker=self.player, world=self.world)
+                            from server.damage import strike
+
+                            strike(mob, attack_dmg, attacker=self.player, item=held_item, world=self.world)
                     elif target[0] == "player":
                         p_uuid = target[1]
                         other_player = target[2]

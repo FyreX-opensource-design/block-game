@@ -1,0 +1,13 @@
+{
+  "id": "strength",
+  "name": "Strength",
+  "color": [
+    200,
+    70,
+    50
+  ],
+  "beneficial": true,
+  "modifiers": {
+    "attack": 0.3
+  }
+}

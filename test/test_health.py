@@ -72,7 +72,37 @@ class DamageAssetTests(unittest.TestCase):
 
     def test_rejects_unknown_damage_kind(self):
         with self.assertRaises(ValueError):
-            damage_type_from_mapping({"id": "void", "kind": "magic"})
+            damage_type_from_mapping({"id": "void", "kind": "not_a_kind"})
+
+    def test_combat_types_assign_weapons_and_scale_effects(self):
+        slashing = get_damage_type("slashing")
+        piercing = get_damage_type("piercing")
+        self.assertIsNotNone(slashing)
+        self.assertIn("sword", slashing.weapons)
+        self.assertIn("pickaxe", piercing.weapons)
+        from server.items import ITEMS
+        from server.damage import damage_type_for_item
+
+        self.assertEqual(damage_type_for_item(ITEMS["flint_sword"]).id, "slashing")
+        self.assertEqual(damage_type_for_item(ITEMS["iron_pickaxe"]).id, "piercing")
+        self.assertEqual(damage_type_for_item(ITEMS["stone_shovel"]).id, "blunt")
+        from server.damage import scaled_damage
+        from server.player import Player
+
+        class _VsWorld:
+            def get_block(self, x, y, z):
+                return "air"
+
+            def column_top(self, x, z):
+                return 63
+
+            def get_spawn_point(self):
+                return (0.5, 64.0, 0.5)
+
+        target = Player(_VsWorld())
+        target.held_item = "iron_pickaxe"
+        amount, _ = scaled_damage(10.0, slashing, target=target)
+        self.assertGreater(amount, 10.0)
 
     def test_builtin_fallback_when_folder_is_missing(self):
         with tempfile.TemporaryDirectory() as tmp:

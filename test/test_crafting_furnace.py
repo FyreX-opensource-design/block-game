@@ -100,7 +100,8 @@ class CraftingAndFurnaceTests(unittest.TestCase):
             "",      "stick", "",
             "",      "stick", "",
         )
-        res_stone = craft_match(grid_stone)
+        self.assertIsNone(craft_match(grid_stone))
+        res_stone = craft_match(grid_stone, catalysts=(("leather_strip", 1), ("leather_strip", 1)))
         self.assertIsNotNone(res_stone)
         self.assertEqual(res_stone[0], "stone_pickaxe")
         self.assertEqual(res_stone[1], 1)

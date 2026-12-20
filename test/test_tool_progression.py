@@ -5,6 +5,8 @@ from server.blocks import BLOCKS
 from server.loot import get_block_drops, can_harvest, calculate_break_time
 from server.recipes import craft_match
 
+STRIPS = (("leather_strip", 1), ("leather_strip", 1))
+
 
 class TestToolProgression(unittest.TestCase):
     def test_plant_fiber_from_tall_grass(self):
@@ -141,7 +143,9 @@ class TestToolProgression(unittest.TestCase):
             "",      "stick", "",
             "",      "stick", "",
         )
-        res = craft_match(pick_grid)
+        self.assertIsNone(craft_match(pick_grid))
+        self.assertIsNone(craft_match(pick_grid, catalysts=(("leather_strip", 2),)))
+        res = craft_match(pick_grid, catalysts=STRIPS)
         self.assertIsNotNone(res)
         self.assertEqual(res[0], "stone_pickaxe")
 
@@ -151,7 +155,7 @@ class TestToolProgression(unittest.TestCase):
             "",       "stick",  "",
             "",       "stick",  "",
         )
-        self.assertIsNone(craft_match(cobble_pick_grid))
+        self.assertIsNone(craft_match(cobble_pick_grid, catalysts=STRIPS))
 
         # Stone axe with smelted stone succeeds
         axe_grid = (
@@ -159,7 +163,8 @@ class TestToolProgression(unittest.TestCase):
             "stone", "stick", "",
             "",      "stick", "",
         )
-        res = craft_match(axe_grid)
+        self.assertIsNone(craft_match(axe_grid))
+        res = craft_match(axe_grid, catalysts=STRIPS)
         self.assertIsNotNone(res)
         self.assertEqual(res[0], "stone_axe")
 
@@ -182,6 +187,32 @@ class TestToolProgression(unittest.TestCase):
         res = craft_match(sword_grid)
         self.assertIsNotNone(res)
         self.assertEqual(res[0], "stone_sword")
+
+    def test_leather_strips_bind_and_are_spent_on_stone_tools(self):
+        from client.inventory import CreativeInventory
+        from server.stacks import empty_slots, make_stack, stack_id
+
+        self.assertIn("leather_strip", ITEMS)
+        for hide in ("cow_leather", "pig_hide", "sheep_hide"):
+            made = craft_match((hide, "stick"))
+            self.assertIsNotNone(made, hide)
+            self.assertEqual(made[:2], ("leather_strip", 4), hide)
+
+        pick_grid = (
+            "stone", "stone", "stone",
+            "", "stick", "",
+            "", "stick", "",
+        )
+        inv = CreativeInventory()
+        inv.container_type = "crafting_table"
+        inv.set_catalyst_count(2, empty_slots(9), empty_slots(27))
+        inv.container_catalysts[0] = make_stack("leather_strip", 1)
+        inv.container_catalysts[1] = make_stack("leather_strip", 1)
+        matched = craft_match(pick_grid, catalysts=inv._catalyst_stacks())
+        self.assertEqual(matched[0], "stone_pickaxe")
+        inv._spend_catalysts(matched[3])
+        self.assertEqual(stack_id(inv.container_catalysts[0]), "")
+        self.assertEqual(stack_id(inv.container_catalysts[1]), "")
 
     def test_bronze_and_iron_tool_attributes(self):
         # Bronze Tools (Mining level 3)

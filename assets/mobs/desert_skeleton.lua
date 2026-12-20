@@ -8,6 +8,9 @@ return {
   walk_speed = 1.1,
   run_speed = 2.1,
   loot = "entities/desert_skeleton",
+  weak_to = { blunt = 1.5, magic = 1.35 },
+  strong_to = { piercing = 0.55, lava = 0.5 },
+  immune_to = { "poison" },
   model = { type = "builtin", id = "skeleton", texture = "entity/desert_skeleton.png" },
   goals = {
     { priority = 1, type = "shoot", range = 16, preferred = 14, bow = "wood_bow", arrow = "arrow" },

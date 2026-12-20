@@ -1205,6 +1205,14 @@ def _build_chunk_mesh_inner(world, cx, cy, cz):
             from server.mortar import mortar_elements
 
             elements = mortar_elements(world, wx, wy, wz, block)
+        elif getattr(block, "station", None) == "cauldron" or (block.properties or {}).get("cauldron"):
+            from server.brewing import cauldron_elements
+
+            elements = cauldron_elements(world, wx, wy, wz, block)
+        elif getattr(block, "station", None) == "campfire" or (block.properties or {}).get("campfire"):
+            from server.brewing import campfire_elements
+
+            elements = campfire_elements(world, wx, wy, wz, block)
         for element in elements:
             el_tint = element.get("tint", getattr(block, "tint", None))
             is_grass_tinted = el_tint == "grass" or getattr(block, "id", "") in ("tall_grass", "fern")

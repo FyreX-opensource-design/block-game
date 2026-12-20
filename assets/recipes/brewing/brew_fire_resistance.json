@@ -1,0 +1,15 @@
+{
+  "id": "brew_fire_resistance",
+  "type": "brewing",
+  "ingredient": "sulfur",
+  "fluid": "awkward_potion",
+  "result_fluid": "fire_resistance_potion",
+  "cauldrons": [
+    "cauldron",
+    "clay_cauldron"
+  ],
+  "fire": [
+    "*"
+  ],
+  "heat_time": 10.0
+}

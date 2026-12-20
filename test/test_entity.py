@@ -68,6 +68,34 @@ class TestItemEntity(unittest.TestCase):
         entity.update(0.8, world=None)
         self.assertEqual(entity.pickup_delay, 0.0)
 
+    def test_resting_items_do_not_rescan_falling_every_tick(self):
+        world = MagicMock()
+        world.is_solid.side_effect = lambda x, y, z: y <= 10
+        entity = ItemEntity("dirt", count=1, pos=[0.5, 12.0, 0.5], vel=[0.0, 0.0, 0.0])
+        for _ in range(20):
+            entity.update(0.05, world)
+        self.assertTrue(entity.on_ground)
+        world.notify_neighbors_falling.reset_mock()
+        for _ in range(20):
+            entity.update(0.05, world)
+        world.notify_neighbors_falling.assert_not_called()
+        self.assertTrue(entity.on_ground)
+
+    def test_resting_item_resumes_falling_when_ground_vanishes(self):
+        floor = {"y": 10}
+
+        world = MagicMock()
+        world.is_solid.side_effect = lambda x, y, z: y <= floor["y"]
+        entity = ItemEntity("dirt", count=1, pos=[0.5, 12.0, 0.5], vel=[0.0, 0.0, 0.0])
+        for _ in range(20):
+            entity.update(0.05, world)
+        self.assertTrue(entity.on_ground)
+        floor["y"] = -999
+        for _ in range(16):
+            entity.update(0.05, world)
+        self.assertFalse(entity.on_ground)
+        self.assertLess(entity.pos[1], 11.0)
+
     def test_merging(self):
         e1 = ItemEntity("dirt", count=10, pos=[1.0, 10.0, 1.0])
         e2 = ItemEntity("dirt", count=5, pos=[1.1, 10.0, 1.1])

@@ -7,6 +7,8 @@ return {
   walk_speed = 1.2,
   run_speed = 2.4,
   loot = "entities/zombie",
+  weak_to = { slashing = 1.4, magic = 1.5 },
+  strong_to = { piercing = 0.7, poison = 0.35 },
   model = { type = "builtin", id = "zombie", texture = "entity/zombie.png" },
   goals = {
     { priority = 1, type = "melee", damage = 3, reach = 1.5, range = 16 },

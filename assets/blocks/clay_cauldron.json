@@ -1,0 +1,31 @@
+{
+  "id": "clay_cauldron",
+  "lang": "block.clay_cauldron",
+  "tab": "machines",
+  "model": "cauldron",
+  "render": "cutout",
+  "light_opacity": 2,
+  "hardness": 2.5,
+  "tool": "pickaxe",
+  "mining_level": 0,
+  "sound": "stone",
+  "station": "cauldron",
+  "properties": {
+    "cauldron": true,
+    "heat_speed": 0.85,
+    "fluids": [
+      "water",
+      "milk",
+      "#potions"
+    ],
+    "tags": [
+      "cauldrons"
+    ]
+  },
+  "textures": {
+    "top": "clay_cauldron_top",
+    "bottom": "clay_cauldron_side",
+    "side": "clay_cauldron_side",
+    "inside": "clay_cauldron_side"
+  }
+}

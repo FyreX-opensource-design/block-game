@@ -58,8 +58,8 @@ class BookTests(unittest.TestCase):
             "settlers_notes": ("Settler's Notes", ("pit kiln", "two bricks", "fire stick")),
             "furnace_handbook": ("Furnace Handbook", ("kilning", "blast furnace", "wheat flour")),
             "workshop_tables": ("Workshop Tables", ("sixteen sticks", "stonecutter", "stonework")),
-            "catalyst_notes": ("Catalyst Notes", ("side by side", "two catalyst slots", "same table")),
-            "miners_manual": ("Miner's Manual", ("knapped flint", "mining level", "bronze")),
+            "catalyst_notes": ("Catalyst Notes", ("side by side", "two catalyst slots", "leather strip")),
+            "miners_manual": ("Miner's Manual", ("knapped flint", "mining level", "leather strip")),
             "field_bestiary": ("Field Bestiary", ("raw beef", "rotten flesh", "lichenete")),
         }
         crafts = {

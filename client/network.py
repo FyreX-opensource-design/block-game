@@ -182,6 +182,32 @@ class NetworkClient:
         }
         self._enqueue(packet)
 
+    def send_brewing(self, x, y, z, action, item_id=""):
+        if not self.connected:
+            return
+        self._enqueue({
+            "type": "brewing",
+            "x": int(x),
+            "y": int(y),
+            "z": int(z),
+            "action": str(action or ""),
+            "item": str(item_id or ""),
+        })
+
+    def send_drink_fluid(self, fluid_id):
+        if not self.connected:
+            return
+        self._enqueue({"type": "drink_fluid", "fluid": str(fluid_id or "")})
+
+    def send_throw_potion(self, direction, item_id):
+        if not self.connected:
+            return
+        self._enqueue({
+            "type": "throw_potion",
+            "dir": [float(c) for c in direction],
+            "item": str(item_id or ""),
+        })
+
     def send_furnace_open(self, x, y, z):
         """Notify the server that this player opened a furnace."""
         if not self.connected:

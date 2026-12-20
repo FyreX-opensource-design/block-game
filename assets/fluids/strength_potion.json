@@ -1,0 +1,17 @@
+{
+  "id": "strength_potion",
+  "block": "strength_potion",
+  "flow_distance": 3,
+  "speed": 0.5,
+  "dropoff_distance": 2,
+  "infinite_source": false,
+  "push_strength": 0.4,
+  "effects": [
+    {
+      "id": "strength",
+      "duration": 12,
+      "amplifier": 0
+    }
+  ],
+  "contact_duration": 4.0
+}

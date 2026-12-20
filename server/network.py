@@ -173,6 +173,9 @@ class MultiplayerServer:
         self.players_data = {}
         self.catalog = WorldCatalog(saves_dir) if saves_dir is not None or world is None else None
         self.command_handler = CommandHandler()
+        from server.mods import load_mods
+
+        self.mods = load_mods(server=self, world=self.world, commands=self.command_handler)
         self.clients = {}  # uuid -> RemoteClient
         self.weather_client = None
         self.weather_session = None
@@ -326,6 +329,9 @@ class MultiplayerServer:
                 spawn_point=getattr(info, "spawn", None),
             )
             self._setup_world_callbacks(self.world)
+            from server.mods import load_mods
+
+            load_mods(server=self, world=self.world, commands=self.command_handler)
             self.world_info = info
             self.world_dir = self.catalog._folder(info.id)
         elif self.world.store is not None and hasattr(self.world.store, "folder"):
@@ -622,6 +628,7 @@ class MultiplayerServer:
             changed = self.world.update_fluids(0.02)
             self.world.update_fire(0.02)
             self.world.update_pit_kilns(0.02)
+            self.world.update_brewing(0.02)
             if getattr(self.world, "on_block_set", None) is None:
                 for x, y, z, block in changed:
                     self.broadcast(
@@ -649,6 +656,9 @@ class MultiplayerServer:
                     self.catalog.write(self.world_info)
             for client in list(self.clients.values()):
                 self._save_player_data(client)
+        from server.mods import fire as fire_mod
+
+        fire_mod("tick", dt=0.02, server=self, world=self.world)
 
     def _send_player_health(self, client, player):
         client.send(
@@ -955,6 +965,9 @@ class MultiplayerServer:
                     "color": [255, 255, 85, 255],
                 }
             )
+            from server.mods import fire as fire_mod
+
+            fire_mod("player_join", player=player, client=client)
 
         elif p_type == "player_move":
             if not client.uuid:
@@ -1249,7 +1262,10 @@ class MultiplayerServer:
                             if attacker_player is not None and attacker_player.survival:
                                 attacker_player.add_exhaustion(0.1)
                             attack_dmg = float(getattr(held, "attack", 1.0) or 1.0) if held else 1.0
-                            damaged = entity.take_damage(attack_dmg, attacker=client, world=self.world)
+                            from server.damage import strike
+
+                            attacker_obj = attacker_player if attacker_player is not None else client
+                            damaged = strike(entity, attack_dmg, attacker=attacker_obj, item=held, world=self.world)
                             if damaged:
                                 self.broadcast({
                                     "type": "damage_mob",
@@ -1285,7 +1301,10 @@ class MultiplayerServer:
                             if attacker_player is not None and attacker_player.survival:
                                 attacker_player.add_exhaustion(0.1)
                             attack_dmg = float(getattr(held, "attack", 1.0) or 1.0) if held else 1.0
-                            dealt = target_player.take_damage(attack_dmg)
+                            from server.damage import strike
+
+                            attacker_obj = attacker_player if attacker_player is not None else client
+                            dealt = strike(target_player, attack_dmg, attacker=attacker_obj, item=held)
                             if dealt > 0.0:
                                 kdx = t_pos[0] - p_pos[0]
                                 kdz = t_pos[2] - p_pos[2]
@@ -1312,6 +1331,78 @@ class MultiplayerServer:
                                     attacker_name = getattr(client, "username", "Player")
                                     self._respawn_client_player(target_client, target_player, cause=f"slain by {attacker_name}")
 
+        elif p_type == "drink_fluid":
+            fluid_id = str(packet.get("fluid", "") or "")
+            player = self.world.players.get(client.uuid) if self.world is not None else None
+            if player is not None and fluid_id:
+                player.drink_fluid(fluid_id)
+
+        elif p_type == "throw_potion":
+            from server.fluid import is_splash_bottle
+            from server.potions import throw_potion
+            from server.ranged import shot_origin
+
+            item_id = str(packet.get("item", "") or "")
+            if self.world is None or not is_splash_bottle(item_id):
+                return
+            try:
+                raw_dir = packet.get("dir") or (0, 0, 0)
+                direction = (float(raw_dir[0]), float(raw_dir[1]), float(raw_dir[2]))
+            except (TypeError, ValueError, IndexError):
+                return
+            origin = shot_origin(client.pos, 1.62, direction)
+            throw_potion(
+                self.world,
+                origin,
+                direction,
+                item_id,
+                owner=str(getattr(client, "uuid", "") or ""),
+            )
+
+        elif p_type == "brewing":
+            if self.world is None:
+                return
+            brewing = getattr(self.world, "brewing", None)
+            if brewing is None:
+                return
+            try:
+                bx = int(packet.get("x", 0))
+                by = int(packet.get("y", 0))
+                bz = int(packet.get("z", 0))
+            except (TypeError, ValueError):
+                return
+            action = str(packet.get("action", "") or "")
+            item_id = str(packet.get("item", "") or "")
+            from server.brewing import is_campfire_block, is_cauldron_block
+            from server.fluid import get_bottle_fluid, get_bucket_fluid
+            from server.pit_kiln import igniter_spec
+
+            block_id = self.world.get_block(bx, by, bz)
+            if action == "fill" and is_cauldron_block(block_id):
+                fluid_id = get_bucket_fluid(item_id)
+                if fluid_id:
+                    brewing.fill_cauldron(bx, by, bz, fluid_id)
+            elif action == "scoop" and is_cauldron_block(block_id):
+                brewing.scoop_cauldron(bx, by, bz)
+            elif action == "bottle_scoop" and is_cauldron_block(block_id):
+                brewing.scoop_cauldron(bx, by, bz, doses=1)
+            elif action == "bottle_fill" and is_cauldron_block(block_id):
+                fluid_id = get_bottle_fluid(item_id)
+                if fluid_id:
+                    brewing.fill_cauldron(bx, by, bz, fluid_id, doses=1)
+            elif action == "ingredient" and is_cauldron_block(block_id) and item_id:
+                brewing.add_ingredient(bx, by, bz, item_id)
+            elif action == "light" and is_campfire_block(block_id):
+                spec = igniter_spec(item_id) if item_id else None
+                kind = spec.get("fire", "fire") if spec else "fire"
+                brewing.light_campfire(bx, by, bz, fire_kind=kind)
+            elif action == "extinguish" and is_campfire_block(block_id):
+                brewing.extinguish_campfire(bx, by, bz)
+            elif action == "cook" and is_campfire_block(block_id) and item_id:
+                brewing.add_cook_item(bx, by, bz, item_id, count=1, damage=0)
+            elif action == "take" and is_campfire_block(block_id):
+                brewing.take_cook_item(bx, by, bz)
+
         elif p_type == "interact_entity":
             entity_id = int(packet.get("id", 0))
             item_id = str(packet.get("item", ""))
@@ -1336,6 +1427,12 @@ class MultiplayerServer:
         elif p_type == "chat":
             text = str(packet.get("message", "")).strip()
             if not text:
+                return
+            from server.mods import fire as fire_mod
+
+            player = self.world.players.get(client.uuid) if self.world else None
+            event = fire_mod("chat", text=text, player=player, client=client)
+            if event.cancelled:
                 return
             if text.startswith("/"):
                 player = self.world.players.get(client.uuid)
@@ -1511,8 +1608,12 @@ class MultiplayerServer:
             self.pending_clients.remove(client)
         username = client.username
         if client.uuid and client.uuid in self.clients:
+            player = self.world.players.get(client.uuid) if self.world else None
             del self.clients[client.uuid]
             self.world.unregister_player(client.uuid)
+            from server.mods import fire as fire_mod
+
+            fire_mod("player_leave", player=player, client=client)
             self.broadcast({"type": "player_leave", "uuid": client.uuid})
             if username:
                 self.broadcast(

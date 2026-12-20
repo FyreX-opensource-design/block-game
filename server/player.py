@@ -1,6 +1,7 @@
 import math
 
 from server.damage import DEFAULT_MAX_HEALTH, get_damage_type
+from server.effects import EffectSet, apply_instant
 
 GRAVITY = 28.0
 JUMP = 8.5
@@ -77,6 +78,7 @@ class Player:
         self._suffocation_timer = 0.0
         self._cactus_timer = 0.0
         self._lava_timer = 0.0
+        self.effects = EffectSet()
         # Hunger system (survival only)
         self.max_hunger = 20.0
         self.hunger = 20.0
@@ -228,6 +230,8 @@ class Player:
         self._regen_timer = 0.0
         self.fire_kind = ""
         self.fire_left = 0.0
+        if getattr(self, "effects", None) is not None:
+            self.effects.clear()
 
     def _touching_water(self):
         """Water puts a body out. Lava is a fluid too, and it does not."""
@@ -308,7 +312,7 @@ class Player:
                         return True
         return False
 
-    def take_damage(self, amount, damage_type=None):
+    def take_damage(self, amount, damage_type=None, attacker=None, item=None, _typed=False, **_k):
         """Apply damage to a survival player. Returns the amount dealt."""
         if not self.survival or self.dead:
             return 0.0
@@ -316,6 +320,10 @@ class Player:
             amount = float(amount)
         except (TypeError, ValueError):
             return 0.0
+        if not _typed:
+            from server.damage import scaled_damage
+
+            amount, damage_type = scaled_damage(amount, damage_type, target=self, attacker=attacker, item=item)
         if amount <= 0:
             return 0.0
         before = self.health
@@ -334,6 +342,9 @@ class Player:
         """
         events = []
         self.hurt_time = max(0.0, self.hurt_time - max(0.0, float(dt)))
+        if getattr(self, "effects", None) is not None:
+            self.effects.tick(dt, host=self)
+            self._apply_standing_fluid_effects()
         if not self.survival or self.dead:
             self.reset_damage_state()
             return events
@@ -598,6 +609,34 @@ class Player:
             self.sweep(0, dx)
             self.sweep(2, dz)
 
+    def standing_fluid(self):
+        """Base fluid id the player is currently inside, or empty."""
+        if self.world is None:
+            return ""
+        from server.fluid import get_fluid_type, is_fluid
+
+        x = math.floor(self.pos[0])
+        y = math.floor(self.pos[1] + 0.2)
+        z = math.floor(self.pos[2])
+        block = self.world.get_block(x, y, z)
+        if is_fluid(block):
+            return get_fluid_type(block) or ""
+        return ""
+
+    def _apply_standing_fluid_effects(self):
+        from server.effects import apply_fluid_contact
+
+        apply_fluid_contact(self, self.standing_fluid(), drink=False)
+
+    def drink_fluid(self, fluid_id):
+        """Apply a fluid's drink/contact effects once (bucket sip)."""
+        from server.potions import apply_potion_from_fluid
+        from server.effects import apply_fluid_contact
+
+        if apply_potion_from_fluid(self, fluid_id, splash=False):
+            return True
+        return apply_fluid_contact(self, fluid_id, drink=True)
+
     def in_water(self):
         if self.world is None:
             return False
@@ -667,9 +706,16 @@ class Player:
         rx, rz = math.cos(yaw), -math.sin(yaw)
 
         in_water = self.in_water()
+        speed_scale = 1.0
+        jump_scale = 1.0
+        gravity_scale = 1.0
+        if getattr(self, "effects", None) is not None:
+            speed_scale = max(0.15, 1.0 + self.effects.modifier("speed"))
+            jump_scale = max(0.4, 1.0 + self.effects.modifier("jump"))
+            gravity_scale = max(0.15, 1.0 + self.effects.modifier("gravity"))
 
         if in_water:
-            speed = (SPRINT if inp.sprint else WALK) * 0.65
+            speed = (SPRINT if inp.sprint else WALK) * 0.65 * speed_scale
             self.vel[0] = (rx * ix + fx * iz) * speed
             self.vel[2] = (rz * ix + fz * iz) * speed
 
@@ -738,19 +784,19 @@ class Player:
             if self.on_ground and self.vel[1] < 0:
                 self.vel[1] = 0.0
         else:
-            speed = SPRINT if inp.sprint else WALK
+            speed = (SPRINT if inp.sprint else WALK) * speed_scale
             self.vel[0] = (rx * ix + fx * iz) * speed
             self.vel[2] = (rz * ix + fz * iz) * speed
 
             jumping = inp.jump and self.on_ground
             if jumping:
-                self.vel[1] = JUMP
+                self.vel[1] = JUMP * jump_scale
                 self.on_ground = False
                 if self.survival:
                     self.add_exhaustion(0.2 if inp.sprint else 0.05)
             elif self.on_ground and self.vel[1] < 0:
                 self.vel[1] = 0.0
-            self.vel[1] -= GRAVITY * dt
+            self.vel[1] -= GRAVITY * gravity_scale * dt
             if self.vel[1] < -40:
                 self.vel[1] = -40
 

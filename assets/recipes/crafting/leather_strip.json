@@ -1,0 +1,12 @@
+{
+  "id": "leather_strip",
+  "type": "crafting_shapeless",
+  "ingredients": [
+    "#hides",
+    "stick"
+  ],
+  "result": {
+    "item": "leather_strip",
+    "count": 4
+  }
+}
