@@ -1,0 +1,22 @@
+{
+  "id": "harming_potion",
+  "lang": "block.harming_potion",
+  "model": "cube",
+  "render": "cutout",
+  "solid": false,
+  "opacity": 0.55,
+  "hardness": 100.0,
+  "tool": "none",
+  "mining_level": 0,
+  "properties": {
+    "fluid": "harming_potion",
+    "level": 8,
+    "potion": true
+  },
+  "textures": {
+    "top": "harming_potion",
+    "side": "harming_potion",
+    "bottom": "harming_potion"
+  },
+  "creative": false
+}

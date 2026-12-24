@@ -1,3 +1,4 @@
+import math
 import tempfile
 import time
 import unittest
@@ -239,6 +240,101 @@ class NetworkIntegrationTests(unittest.TestCase):
             client1.disconnect()
             server.stop()
 
+    def test_silkin_swallow_reaches_the_other_player(self):
+        from server.ai import SilkinHuntGoal, _sync_bound_player
+
+        with tempfile.TemporaryDirectory() as tmp:
+            server = MultiplayerServer(host="127.0.0.1", port=0, saves_dir=tmp, seed=7)
+            server.start()
+            port = server.actual_port
+            uuid1 = "11111111-1111-1111-1111-111111111111"
+            uuid2 = "22222222-2222-2222-2222-222222222222"
+            skin = load_skin_rgba()
+            client1 = NetworkClient("127.0.0.1", port, uuid1, "Alice", skin)
+            client2 = NetworkClient("127.0.0.1", port, uuid2, "Bob", skin)
+            try:
+                self.assertTrue(client1.connect())
+                self.assertTrue(client2.connect())
+                ready = False
+                t0 = time.time()
+                while time.time() - t0 < 4.0:
+                    kinds = {pkt.get("type") for pkt in client1.poll_events()}
+                    kinds.update(pkt.get("type") for pkt in client2.poll_events())
+                    if uuid1 in server.world.players and uuid2 in server.world.players:
+                        ready = True
+                        break
+                    time.sleep(0.05)
+                self.assertTrue(ready)
+                player = server.world.players[uuid1]
+                grab = list(player.pos)
+                silkin = server.world.spawn_mob("silkin", pos=[grab[0] + 1.0, grab[1], grab[2]])
+                silkin.yaw = 0.0
+                goal = next(g for _priority, g in silkin.goals.goals if isinstance(g, SilkinHuntGoal))
+                self.assertTrue(goal._wrap(player))
+                goal._swallow(player)
+                _sync_bound_player(server.world, player)
+                seen = None
+                t1 = time.time()
+                while time.time() - t1 < 3.0:
+                    for pkt in client2.poll_events():
+                        if pkt.get("type") == "player_move" and pkt.get("uuid") == uuid1 and pkt.get("bound_kind") == "swallowed":
+                            seen = pkt
+                            break
+                    if seen is not None:
+                        break
+                    time.sleep(0.05)
+                self.assertIsNotNone(seen)
+                self.assertEqual(seen.get("carried_by"), silkin.id)
+                self.assertGreater(math.hypot(seen["pos"][0] - grab[0], seen["pos"][2] - grab[2]), 0.4)
+            finally:
+                client1.disconnect()
+                client2.disconnect()
+                server.stop()
+
+    def test_drink_effects_reach_the_other_player(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            server = MultiplayerServer(host="127.0.0.1", port=0, saves_dir=tmp, seed=9)
+            server.start()
+            port = server.actual_port
+            uuid1 = "11111111-1111-1111-1111-111111111111"
+            uuid2 = "22222222-2222-2222-2222-222222222222"
+            skin = load_skin_rgba()
+            client1 = NetworkClient("127.0.0.1", port, uuid1, "Alice", skin)
+            client2 = NetworkClient("127.0.0.1", port, uuid2, "Bob", skin)
+            try:
+                self.assertTrue(client1.connect())
+                self.assertTrue(client2.connect())
+                ready = False
+                t0 = time.time()
+                while time.time() - t0 < 4.0:
+                    client1.poll_events()
+                    client2.poll_events()
+                    if uuid1 in server.world.players and uuid2 in server.world.players:
+                        ready = True
+                        break
+                    time.sleep(0.05)
+                self.assertTrue(ready)
+                client1.send_drink("poison_potion")
+                seen = None
+                t1 = time.time()
+                while time.time() - t1 < 3.0:
+                    for pkt in client2.poll_events():
+                        if pkt.get("type") != "player_move" or pkt.get("uuid") != uuid1:
+                            continue
+                        ids = {row.get("id") for row in pkt.get("effects") or []}
+                        if "poison" in ids:
+                            seen = pkt
+                            break
+                    if seen is not None:
+                        break
+                    time.sleep(0.05)
+                self.assertIsNotNone(seen)
+                self.assertTrue(server.world.players[uuid1].effects.has("poison"))
+            finally:
+                client1.disconnect()
+                client2.disconnect()
+                server.stop()
+
     def test_bootstrap_step_safe_when_player_is_none(self):
         from unittest.mock import MagicMock
         from client.app import Game
@@ -443,7 +539,12 @@ class NetworkIntegrationTests(unittest.TestCase):
             self.assertTrue(ack)
             self.assertEqual([round(v, 1) for v in ack[0]["pos"]], spawn)
 
-            # /home teleports the client back to the personal spawn point
+            # /sethome stores a warp, and /home returns there without moving spawn
+            client2.send_chat(f"/sethome {spawn[0]} {spawn[1]} {spawn[2]}")
+            replies = wait_for(client2, "chat")
+            self.assertTrue(any("Personal warp point set" in p.get("text", "") for p in replies))
+            self.assertEqual(server.world.players[uuid].get_home_point(), spawn)
+            self.assertEqual(server.world.players[uuid].get_spawn_point(), spawn)
             client2.send_move([80.5, 72.0, 80.5], [0.0, 0.0, 0.0], 0.0, 0.0, "")
             time.sleep(0.08)
             server.tick()

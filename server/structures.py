@@ -29,7 +29,18 @@ class Structure:
         self.biome_chance = {str(k): float(v) for k, v in raw_biome_chance.items()}
         self.surface = bool(data.get("surface", True))
         self.flatten = bool(data.get("flatten", True))
+        self.worldgen = bool(data.get("worldgen", True))
+        self.world_types = tuple(str(v) for v in data.get("world_types") or ())
+        self.y_offset = int(data.get("y_offset") or 0)
+        self.start_template = str(data.get("start_template") or data.get("start") or "")
         self.seed_offset = int(data.get("seed_offset", 12011))
+        if self.start_template:
+            from server.structure_templates import assemble_jigsaw
+
+            assembled = assemble_jigsaw(self.start_template)
+            data = dict(data)
+            data["blocks"] = assembled.get("blocks") or ()
+            data["markers"] = assembled.get("markers") or ()
         blocks = []
         max_x = max_y = max_z = 0
         min_x = min_y = min_z = 0
@@ -64,8 +75,23 @@ class Structure:
             min_x, max_x = min(min_x, x), max(max_x, x)
             min_y, max_y = min(min_y, y), max(max_y, y)
             min_z, max_z = min(min_z, z), max(max_z, z)
+        data_blocks = []
+        for entry in data.get("markers") or ():
+            if not isinstance(entry, dict):
+                continue
+            if str(entry.get("kind") or entry.get("block") or "") != "data_block":
+                continue
+            pos = entry.get("pos") or (entry.get("x"), entry.get("y"), entry.get("z"))
+            if not pos or len(pos) < 3:
+                continue
+            x, y, z = int(pos[0]), int(pos[1]), int(pos[2])
+            data_blocks.append((x, y, z, dict(entry)))
+            min_x, max_x = min(min_x, x), max(max_x, x)
+            min_y, max_y = min(min_y, y), max(max_y, y)
+            min_z, max_z = min(min_z, z), max(max_z, z)
         self.blocks = tuple(blocks)
         self.chests = tuple(chests)
+        self.data_blocks = tuple(data_blocks)
         self.min_x, self.max_x = min_x, max_x
         self.min_y, self.max_y = min_y, max_y
         self.min_z, self.max_z = min_z, max_z
@@ -96,6 +122,8 @@ def load_structures(folder=None):
         sid = str(data.get("id", path.stem))
         if not _ID.fullmatch(sid) or sid in seen:
             continue
+        if data.get("worldgen") is False:
+            continue
         seen.add(sid)
         structures.append(Structure(sid, data))
     return tuple(structures)
@@ -104,7 +132,26 @@ def load_structures(folder=None):
 STRUCTURES = load_structures()
 
 
+def structures_for_world_type(world_type, structures=None):
+    """Pick worldgen structures allowed for this world type."""
+    all_structures = STRUCTURES if structures is None else tuple(structures)
+    type_id = getattr(world_type, "id", None) or "default"
+    allow_untyped = bool(getattr(world_type, "structures", True))
+    picked = []
+    for structure in all_structures:
+        types = getattr(structure, "world_types", ()) or ()
+        if types:
+            if type_id in types:
+                picked.append(structure)
+        elif allow_untyped:
+            picked.append(structure)
+    return tuple(picked)
+
+
 def _surface_y(world, x, z):
+    world_type = getattr(world, "world_type", None)
+    if world_type is not None and getattr(world_type, "generator", "") == "flat":
+        return int(world_type.surface_y)
     if getattr(world, "dimension", "overworld") == "skylands":
         from server.skylands import island_top
 
@@ -138,8 +185,11 @@ def iter_structure_placements(world, cx, cz):
     dimension = getattr(world, "dimension", "overworld")
     from server.biomes import biome_at
 
+    type_id = getattr(getattr(world, "world_type", None), "id", "default")
     for structure in structures:
         if structure.dimensions and dimension not in structure.dimensions:
+            continue
+        if structure.world_types and type_id not in structure.world_types:
             continue
         for ncz in (cz - 1, cz, cz + 1):
             for ncx in (cx - 1, cx, cx + 1):
@@ -151,9 +201,16 @@ def iter_structure_placements(world, cx, cz):
                 if roll > structure.chance_for(biome.id):
                     continue
                 ground = _surface_y(world, ox, oz)
-                if ground is None or ground < 2 or ground + structure.max_y + 1 >= WORLD_HEIGHT:
+                if ground is None:
                     continue
-                if structure.flatten:
+                if not structure.surface:
+                    ground = int(ground) + int(structure.y_offset)
+                    floor = ground + structure.min_y
+                    if floor < 1:
+                        ground += 1 - floor
+                if ground + structure.min_y < 1 or ground + structure.max_y + 1 >= WORLD_HEIGHT:
+                    continue
+                if structure.flatten and structure.surface:
                     samples = [
                         _surface_y(world, ox + dx, oz + dz)
                         for dx, dz in (
@@ -204,6 +261,27 @@ def fill_structure_chests(world, chunk):
             _fill_chest_from_loot(chest, loot, world.seed, wx, wy, wz)
 
 
+def fill_structure_data(world, chunk):
+    """Run data blocks (chest loot or one-shot mob spawn) after a structure stamps."""
+    from server.structure_templates import apply_data_block
+
+    markers = getattr(world, "structure_markers", None)
+    if markers is None or chunk is None:
+        return
+    x0 = chunk.cx * CHUNK_SIZE
+    y0 = chunk.cy * CHUNK_SIZE
+    z0 = chunk.cz * CHUNK_SIZE
+    for structure, ox, ground, oz, _biome in iter_structure_placements(world, chunk.cx, chunk.cz):
+        for dx, dy, dz, marker in getattr(structure, "data_blocks", ()):
+            wx, wy, wz = ox + dx, ground + dy, oz + dz
+            if not (x0 <= wx < x0 + CHUNK_SIZE and y0 <= wy < y0 + CHUNK_SIZE and z0 <= wz < z0 + CHUNK_SIZE):
+                continue
+            data = dict(marker)
+            data["kind"] = "data_block"
+            markers.set(wx, wy, wz, data)
+            apply_data_block(world, wx, wy, wz)
+
+
 def _fill_chest_from_loot(chest, table_id, seed, x, y, z):
     from server.loot import load_loot_table, roll_loot_table
     from server.items import stack_limit
@@ -231,7 +309,7 @@ def _fill_chest_from_loot(chest, table_id, seed, x, y, z):
 
 def _stamp_structure(world, data, x0, y0, z0, structure, ox, ground, oz, biome):
     surface = getattr(biome, "surface", None) or "grass"
-    if structure.flatten:
+    if structure.flatten and structure.surface:
         for dz in range(structure.min_z, structure.max_z + 1):
             for dx in range(structure.min_x, structure.max_x + 1):
                 wx, wz = ox + dx, oz + dz
@@ -257,5 +335,7 @@ def _stamp_structure(world, data, x0, y0, z0, structure, ox, ground, oz, biome):
         if 0 <= lx < CHUNK_SIZE and 0 <= ly < CHUNK_SIZE and 0 <= lz < CHUNK_SIZE:
             if block in ("", AIR, None):
                 data[ly, lz, lx] = 0
+            elif block == "structure_void":
+                continue
             elif block in BLOCKS:
                 data[ly, lz, lx] = block_index(block)

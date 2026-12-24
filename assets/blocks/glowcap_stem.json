@@ -1,0 +1,28 @@
+{
+  "id": "glowcap_stem",
+  "lang": "block.glowcap_stem",
+  "tab": [
+    "building",
+    "natural"
+  ],
+  "model": "cube",
+  "hardness": 2.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "loot_table": "blocks/glowcap_stem",
+  "sound": "wood",
+  "properties": {
+    "rotation": "axis"
+  },
+  "textures": {
+    "top": "glowcap_stem_top",
+    "side": "glowcap_stem_side",
+    "bottom": "glowcap_stem_top"
+  },
+  "fluorescence": {
+    "texture": "glowcap_stem_glow",
+    "start": 2,
+    "full": 8,
+    "strength": 1
+  }
+}

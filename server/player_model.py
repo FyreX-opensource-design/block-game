@@ -182,6 +182,22 @@ def transform_vertices(vertices, matrix):
     return out
 
 
+def sleep_matrix(position, yaw):
+    """Lay the standing model on its back, head toward the look direction."""
+    # Pitch onto the back, then turn so the head follows the look direction.
+    lie = np.eye(4, dtype=np.float32)
+    lie[:3, :3] = _rotation_xyz(math.pi / 2.0, 0.0, math.pi)[:3, :3]
+    body = np.eye(4, dtype=np.float32)
+    body[:3, :3] = _rotation_y(yaw)[:3, :3]
+    body[0, 3] = position[0]
+    body[1, 3] = position[1] + 0.32
+    body[2, 3] = position[2]
+    # Shift so the middle of the body, not the feet, sits on the bed center.
+    shift = np.eye(4, dtype=np.float32)
+    shift[1, 3] = -0.9
+    return body @ lie @ shift
+
+
 def model_matrix(position, yaw, part, pitch=0.0, roll=0.0):
     pivot = part_pivot(part)
     # Local rotation around pivot, then place pivot in body space, then yaw body around feet.

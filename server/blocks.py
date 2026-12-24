@@ -66,6 +66,7 @@ FACE_UV_VECTORS = (
 )
 GLASS_CTM_UVS = ()
 GLASS_CTM_RECTS = {}
+ATLAS_UVS = {}
 
 
 class Tab:
@@ -125,11 +126,13 @@ class Block:
         palette_texture_rects=None,
         translucent=False,
         light_opacity=None,
+        render_kind=None,
     ):
         from server.lighting import parse_fluorescence, parse_light_levels
 
         self.id = block_id
         self.name = name
+        self.render_kind = render_kind
         self.solid = solid
         self.full_cube = full_cube
         self.face_uvs = face_uvs
@@ -1039,6 +1042,109 @@ def get_door_block(base_id, half="lower", facing="south", open=False, hinge="lef
     hinge_str = "_right" if hinge == "right" else ""
     open_suffix = "_open" if open else ""
     return f"{base_id}_{half}_{facing}{hinge_str}{open_suffix}"
+
+
+BED_HEIGHT = 9.0 / 16.0
+BED_STEP = {
+    "south": (0, 1),
+    "north": (0, -1),
+    "east": (1, 0),
+    "west": (-1, 0),
+}
+
+
+def is_cocoon_bed(block_or_id):
+    return get_cocoon_info(block_or_id) is not None
+
+
+def get_cocoon_info(block_or_id):
+    """Return cocoon-bed metadata, including the original one-block cocoon."""
+    if not block_or_id:
+        return None
+    block = BLOCKS.get(block_or_id) if isinstance(block_or_id, str) else block_or_id
+    if block is None:
+        return None
+    props = getattr(block, "properties", {}) or {}
+    b_id = str(getattr(block, "id", block_or_id) or "")
+    if not (props.get("bed") or b_id == "silkin_cocoon" or b_id.startswith("silkin_cocoon_")):
+        return None
+    half = props.get("half") or ("head" if "_head_" in b_id else "foot")
+    facing = props.get("facing") or "south"
+    if facing not in BED_STEP:
+        facing = "south"
+    if half not in ("foot", "head"):
+        half = "foot"
+    return {
+        "base_id": "silkin_cocoon",
+        "half": half,
+        "facing": facing,
+        "legacy": b_id == "silkin_cocoon" and not props.get("bed"),
+    }
+
+
+def get_cocoon_block(half="foot", facing="south"):
+    half = "head" if half == "head" else "foot"
+    facing = facing if facing in BED_STEP else "south"
+    if half == "foot" and facing == "south":
+        return "silkin_cocoon"
+    return f"silkin_cocoon_{half}_{facing}"
+
+
+def cocoon_partner_pos(x, y, z, info):
+    dx, dz = BED_STEP.get(info["facing"], (0, 1))
+    if info["half"] == "foot":
+        return int(x) + dx, int(y), int(z) + dz
+    return int(x) - dx, int(y), int(z) - dz
+
+
+def cocoon_bed_bounds(x, y, z):
+    return (float(x), float(y), float(z), float(x + 1), float(y) + BED_HEIGHT, float(z + 1))
+
+
+def _rotate_bed_point(x, z, facing):
+    if facing == "east":
+        return z, 16.0 - x
+    if facing == "north":
+        return 16.0 - x, 16.0 - z
+    if facing == "west":
+        return 16.0 - z, x
+    return x, z
+
+
+def _rotate_bed_box(origin, extent, facing):
+    corners = [
+        _rotate_bed_point(origin[0], origin[2], facing),
+        _rotate_bed_point(origin[0], extent[2], facing),
+        _rotate_bed_point(extent[0], origin[2], facing),
+        _rotate_bed_point(extent[0], extent[2], facing),
+    ]
+    xs = [c[0] for c in corners]
+    zs = [c[1] for c in corners]
+    return [min(xs), origin[1], min(zs)], [max(xs), extent[1], max(zs)]
+
+
+def _bed_face_uvs(uv_top, uv_side, uv_bottom):
+    return {
+        FACE_INDEX["east"]: uv_side,
+        FACE_INDEX["west"]: uv_side,
+        FACE_INDEX["up"]: uv_top,
+        FACE_INDEX["down"]: uv_bottom,
+        FACE_INDEX["south"]: uv_side,
+        FACE_INDEX["north"]: uv_side,
+    }
+
+
+def get_cocoon_elements(half, facing, uv_top, uv_side, uv_bottom):
+    """Mattress, plus a pillow on the head half."""
+    faces = _bed_face_uvs(uv_top, uv_side, uv_bottom)
+    boxes = [([0.0, 0.0, 0.0], [16.0, 9.0, 16.0])]
+    if half == "head":
+        boxes.append(([3.0, 9.0, 8.0], [13.0, 12.0, 15.0]))
+    elements = []
+    for origin, extent in boxes:
+        rot_from, rot_to = _rotate_bed_box(origin, extent, facing)
+        elements.append({"from": rot_from, "to": rot_to, "faces": dict(faces)})
+    return elements
 
 
 def is_tall_plant(block_or_id):
@@ -3192,6 +3298,21 @@ def _resolve_texture(token, mapping, block_name, face_name=None):
     return token
 
 
+def _shift_torch_element(element, dx, dy, dz):
+    shifted = {
+        "from": [element["from"][0] + dx, element["from"][1] + dy, element["from"][2] + dz],
+        "to": [element["to"][0] + dx, element["to"][1] + dy, element["to"][2] + dz],
+        "faces": dict(element.get("faces") or {}),
+    }
+    if "face_uv_specs" in element:
+        shifted["face_uv_specs"] = dict(element["face_uv_specs"])
+    if "texture_rects" in element:
+        shifted["texture_rects"] = dict(element["texture_rects"])
+    if "rotation" in element:
+        shifted["rotation"] = dict(element["rotation"])
+    return shifted
+
+
 def _map_uv(rect, model_uv):
     u0, v0, u1, v1 = rect
     mu0, mv0, mu1, mv1 = model_uv
@@ -3239,6 +3360,26 @@ def _ctm_lookup(mapping, mask, names):
         if value:
             return value
     return None
+
+
+def item_world_uv(item_id, fallback_uv=None):
+    """Atlas UV for an item shown inside a world block (cauldron, campfire, mortar)."""
+    block = BLOCKS.get(item_id)
+    if block is not None and getattr(block, "face_uvs", None):
+        uv = block.face_uvs[2] or block.face_uvs[0]
+        if uv is not None:
+            return uv
+    tex = str(item_id or "")
+    try:
+        from server.items import ITEMS
+
+        item = ITEMS.get(item_id)
+        if item is not None and getattr(item, "texture", None):
+            tex = str(item.texture)
+    except Exception:
+        pass
+    uv = ATLAS_UVS.get(tex) or ATLAS_UVS.get(str(item_id or ""))
+    return uv if uv is not None else fallback_uv
 
 
 def _ctm_face_fallback(mapping, face):
@@ -3494,21 +3635,40 @@ def _block_entries():
     return expanded
 
 
-def _pack_atlas(images):
-    names = list(images)
-    tile = int(images[names[0]].shape[0])
-    for name, image in images.items():
-        if image.shape[0] != tile or image.shape[1] != tile:
-            raise ValueError(f"{name} must be a {tile}x{tile} texture")
-    columns = min(16, len(names))
-    rows = (len(names) + columns - 1) // columns
-    atlas = np.zeros((rows * tile, columns * tile, 4), dtype=np.uint8)
+def _pack_atlas(images, anim_names=None):
+    if anim_names is None:
+        anim_names = set()
+    regular_names = [n for n in images if n not in anim_names]
+    anim_ordered = [n for n in images if n in anim_names]
+    if regular_names:
+        tile = int(images[regular_names[0]].shape[0])
+        for name, image in images.items():
+            if image.shape[0] != tile or image.shape[1] != tile:
+                raise ValueError(f"{name} must be a {tile}x{tile} texture")
+        columns = min(16, len(regular_names))
+        rows = (len(regular_names) + columns - 1) // columns
+    else:
+        rows = 0
+        tile = int(images[anim_ordered[0]].shape[0])
+    total_rows = rows + len(anim_ordered)
+    atlas_width = columns * tile if regular_names else tile
+    atlas = np.zeros((total_rows * tile, atlas_width, 4), dtype=np.uint8)
     rects = {}
-    for index, name in enumerate(names):
+    for index, name in enumerate(regular_names):
         column = index % columns
         row = index // columns
         x0 = column * tile
         y0 = row * tile
+        atlas[y0 : y0 + tile, x0 : x0 + tile] = np.flipud(images[name])
+        rects[name] = (
+            (x0 + 0.5) / atlas.shape[1],
+            (y0 + 0.5) / atlas.shape[0],
+            (x0 + tile - 0.5) / atlas.shape[1],
+            (y0 + tile - 0.5) / atlas.shape[0],
+        )
+    for index, name in enumerate(anim_ordered):
+        y0 = (rows + index) * tile
+        x0 = 0
         atlas[y0 : y0 + tile, x0 : x0 + tile] = np.flipud(images[name])
         rects[name] = (
             (x0 + 0.5) / atlas.shape[1],
@@ -3588,6 +3748,7 @@ def _load_registry():
     tabs = _load_tabs(lang)
     block_tabs = {tab.id for tab in tabs if tab.screen == "blocks"}
     texture_names = []
+    anim_names = set()
     prepared = []
     seen = set()
     for entry in _block_entries():
@@ -3602,6 +3763,7 @@ def _load_registry():
         for texture_name in entry.get("animation") or []:
             if texture_name not in texture_names:
                 texture_names.append(texture_name)
+            anim_names.add(texture_name)
         fluor_entry = entry.get("fluorescence") or (entry.get("properties") or {}).get("fluorescence")
         if isinstance(fluor_entry, dict) and fluor_entry.get("texture"):
             fluor_name = str(fluor_entry["texture"])
@@ -3621,15 +3783,78 @@ def _load_registry():
         if ctm_name not in texture_names and (ASSETS / "textures" / f"{ctm_name}.png").is_file():
             texture_names.append(ctm_name)
 
+    items_folder = ASSETS / "items"
+    if items_folder.is_dir():
+        for path in sorted(items_folder.glob("*.json")):
+            try:
+                item_entry = json.loads(path.read_text())
+            except (OSError, ValueError, json.JSONDecodeError):
+                continue
+            tex = str(item_entry.get("texture") or "")
+            if not tex or tex in texture_names:
+                continue
+            if (ASSETS / "textures" / f"{tex}.png").is_file():
+                texture_names.append(tex)
+
+    # Load animated texture configs from texture subdirectories
+    textures_folder = ASSETS / "textures"
+    if textures_folder.is_dir():
+        for subfolder in sorted(textures_folder.glob("*/")):
+            if not subfolder.is_dir():
+                continue
+            config_path = subfolder / f"{subfolder.stem}.json"
+            if config_path.is_file():
+                try:
+                    config = json.loads(config_path.read_text())
+                except (OSError, ValueError, json.JSONDecodeError):
+                    continue
+                anim_list = config.get("animation") or []
+                if anim_list:
+                    for frame_name in anim_list:
+                        frame_name = str(frame_name)
+                        if frame_name not in texture_names:
+                            texture_names.append(frame_name)
+                        anim_names.add(frame_name)
+
     images = {}
     for texture_name in texture_names:
         path = ASSETS / "textures" / f"{texture_name}.png"
         if not path.is_file():
             raise FileNotFoundError(path)
         images[texture_name] = read_png(path)
-    atlas, rects = _pack_atlas(images)
+    atlas, rects = _pack_atlas(images, anim_names)
 
-    global GLASS_CTM_UVS, GLASS_CTM_RECTS
+    # Create base rects for animation configs (map base name to first frame's rect)
+    # This allows block textures like "torch" to resolve to animated frame rects
+    for subfolder in sorted(textures_folder.glob("*/")):
+        if not subfolder.is_dir():
+            continue
+        config_path = subfolder / f"{subfolder.stem}.json"
+        if not config_path.is_file():
+            continue
+        try:
+            config = json.loads(config_path.read_text())
+        except (OSError, ValueError, json.JSONDecodeError):
+            continue
+        anim_list = config.get("animation") or []
+        if anim_list and config.get("id"):
+            base_name = str(config["id"])
+            frame_names = [str(f) for f in anim_list if str(f) in rects]
+            if frame_names:
+                # Always override any static base texture so block UVs match
+                # the first animation frame (animated_uv maps relative to it).
+                rects[base_name] = rects[frame_names[0]]
+            # Enrich the corresponding block entry with animation data.
+            for i, (entry, _, _, _) in enumerate(prepared):
+                if str(entry.get("id")) == base_name:
+                    if "animation" not in entry or not entry["animation"]:
+                        entry["animation"] = [str(f) for f in anim_list]
+                    if "frame_rate" not in entry and "frame_rate" in config:
+                        entry["frame_rate"] = config["frame_rate"]
+                    break
+
+    global GLASS_CTM_UVS, GLASS_CTM_RECTS, ATLAS_UVS
+    ATLAS_UVS = {name: _map_uv(rect, [0, 0, 16, 16]) for name, rect in rects.items()}
     glass_ctm_uvs = []
     glass_ctm_rects = {}
     for m in range(16):
@@ -3727,6 +3952,7 @@ def _load_registry():
         is_wall_type = entry.get("type") == "wall" or properties.get("wall", False) or entry.get("model") == "wall_post"
         is_stairs_type = entry.get("type") == "stairs" or properties.get("stairs", False) or entry.get("model") == "stairs"
         is_tall_plant_type = entry.get("type") == "tall_plant" or properties.get("tall_plant", False)
+        is_bed_type = entry.get("type") == "bed" or properties.get("bed", False)
         rotation_type = properties.get("rotation") or entry.get("rotation")
         if not rotation_type and entry.get("model") == "orientable":
             rotation_type = "horizontal"
@@ -3741,6 +3967,11 @@ def _load_registry():
         if is_tall_plant_type:
             base_props["tall_plant"] = True
             base_props["half"] = properties.get("half", "lower")
+        if is_bed_type:
+            base_props["bed"] = True
+            base_props["half"] = properties.get("half", "foot")
+            base_props["facing"] = properties.get("facing", "south")
+            full_cube = False
         if is_slab_type:
             base_props["slab"] = True
             base_props["half"] = "bottom"
@@ -3863,6 +4094,7 @@ def _load_registry():
         if sounds_val:
             base_props["sounds"] = sounds_val
 
+        render_kind_val = int(entry.get("render_kind", 0)) if entry.get("render_kind") is not None else None
         is_ctm = bool(entry.get("ctm", False) or properties.get("ctm", False) or any(k.startswith("ctm_") for k in textures))
         palettes_raw = entry.get("palettes")
         if not palettes_raw or not isinstance(palettes_raw, list):
@@ -3955,6 +4187,7 @@ def _load_registry():
             palette_texture_rects=palette_texture_rects,
             translucent=translucent,
             light_opacity=light_opacity_val,
+            render_kind=render_kind_val,
         )
         block.fluor_face_uvs = tuple(fluor_face_uvs) if fluor_rect is not None else None
         def _register_block(b_id, b_obj):
@@ -3967,6 +4200,9 @@ def _load_registry():
         anim_names = [str(name) for name in (entry.get("animation") or [])]
         if anim_names:
             block.anim_rects = tuple(rects[name] for name in anim_names if name in rects)
+            # Optional per-animation framerate (frames per unit of anim_time).
+            # Defaults to the global setting value.
+            block.anim_frame_rate = float(entry.get("frame_rate")) if "frame_rate" in entry else None
         _register_block(block.id, block)
         if creative_tab:
             creative.append(block.id)
@@ -4093,6 +4329,7 @@ def _load_registry():
             and not is_door_type
             and not is_trapdoor_type
             and not is_fence_gate_type
+            and not is_bed_type
         ):
             for facing in ("north", "east", "west"):
                 variant_id = f"{block.id}_{facing}"
@@ -4405,6 +4642,53 @@ def _load_registry():
                             if hinge == "left":
                                 left_alias = f"{block.id}_{half}_{facing}_left{'_open' if is_open else ''}"
                                 _register_block(left_alias, var_block)
+
+        if is_bed_type:
+            top_tex = textures.get("top") or entry["id"]
+            side_tex = textures.get("side") or top_tex
+            bottom_tex = textures.get("bottom") or top_tex
+            uv_top = _map_uv(rects[top_tex], [0, 0, 16, 16]) if top_tex in rects else face_uvs[FACE_INDEX["up"]]
+            uv_side = _map_uv(rects[side_tex], [0, 7, 16, 16]) if side_tex in rects else face_uvs[FACE_INDEX["south"]]
+            uv_bottom = _map_uv(rects[bottom_tex], [0, 0, 16, 16]) if bottom_tex in rects else face_uvs[FACE_INDEX["down"]]
+            # The loaded base block is the south-facing foot. Other halves and facings are variants.
+            foot_elements = get_cocoon_elements("foot", "south", uv_top, uv_side, uv_bottom)
+            block.elements = foot_elements
+            block.face_uvs = [
+                foot_elements[0]["faces"].get(i, uv_side)
+                for i in range(len(FACE_INDEX))
+            ]
+            block.full_cube = False
+            for half in ("foot", "head"):
+                for facing in ("south", "north", "east", "west"):
+                    var_id = get_cocoon_block(half, facing)
+                    if var_id == block.id:
+                        continue
+                    var_elements = get_cocoon_elements(half, facing, uv_top, uv_side, uv_bottom)
+                    var_props = dict(base_props)
+                    var_props["bed"] = True
+                    var_props["half"] = half
+                    var_props["facing"] = facing
+                    var_block = Block(
+                        var_id,
+                        f"{name} {half.capitalize()} ({facing.capitalize()})",
+                        True,
+                        False,
+                        [var_elements[0]["faces"].get(i, uv_side) for i in range(len(FACE_INDEX))],
+                        var_elements,
+                        cutout=False,
+                        opacity=1.0,
+                        tabs=(),
+                        properties=var_props,
+                        base_id=block.id,
+                        is_variant=True,
+                        hardness=block.hardness,
+                        tool=block.tool,
+                        mining_level=block.mining_level,
+                        loot_table=block.loot_table,
+                        sound=sound_val,
+                        sounds=sounds_val,
+                    )
+                    _register_block(var_id, var_block)
 
         if is_trapdoor_type:
             tex_name = textures.get("texture") or textures.get("top") or entry["id"]
@@ -4968,24 +5252,38 @@ def _load_registry():
             block.properties["torch"] = True
             block.properties["mount"] = "up"
             wall_boxes = {
-                "east": ([0.0, 2.0, 7.0], [4.0, 12.0, 9.0]),
-                "west": ([12.0, 2.0, 7.0], [16.0, 12.0, 9.0]),
-                "south": ([7.0, 2.0, 0.0], [9.0, 12.0, 4.0]),
-                "north": ([7.0, 2.0, 12.0], [9.0, 12.0, 16.0]),
+                "east": ([0.0, 2.0, 7.0], [4.0, 11.0, 9.0]),
+                "west": ([12.0, 2.0, 7.0], [16.0, 11.0, 9.0]),
+                "south": ([7.0, 2.0, 0.0], [9.0, 11.0, 4.0]),
+                "north": ([7.0, 2.0, 12.0], [9.0, 11.0, 16.0]),
             }
-            base_el_faces = dict(resolved[0]["faces"]) if resolved else {i: face_uvs[i] for i in range(6)}
+            base_el = resolved[0] if resolved else None
+            base_el_faces = dict(base_el["faces"]) if base_el else {i: face_uvs[i] for i in range(6)}
+            flame_elements = resolved[1:] if len(resolved) > 1 else []
+            wall_flame_shift = {
+                "east": (-6.5, 2.0, 0.0),
+                "west": (5.5, 2.0, 0.0),
+                "south": (0.0, 2.0, -6.5),
+                "north": (0.0, 2.0, 5.5),
+            }
             for wall_dir, (w_from, w_to) in wall_boxes.items():
                 wall_id = f"{block.id}_wall_{wall_dir}"
                 wall_props = dict(base_props)
                 wall_props["torch"] = True
                 wall_props["mount"] = wall_dir
-                wall_resolved = [
-                    {
-                        "from": list(w_from),
-                        "to": list(w_to),
-                        "faces": dict(base_el_faces),
-                    }
-                ]
+                wall_element = {
+                    "from": list(w_from),
+                    "to": list(w_to),
+                    "faces": dict(base_el_faces),
+                }
+                if base_el is not None and "face_uv_specs" in base_el:
+                    wall_element["face_uv_specs"] = dict(base_el["face_uv_specs"])
+                if base_el is not None and "texture_rects" in base_el:
+                    wall_element["texture_rects"] = dict(base_el["texture_rects"])
+                wall_resolved = [wall_element]
+                dx, dy, dz = wall_flame_shift[wall_dir]
+                for flame in flame_elements:
+                    wall_resolved.append(_shift_torch_element(flame, dx, dy, dz))
                 wall_block = Block(
                     wall_id,
                     f"{name} (Wall {wall_dir.capitalize()})",
@@ -5014,13 +5312,16 @@ def _load_registry():
             offset_torch_props = dict(base_props)
             offset_torch_props["torch"] = True
             offset_torch_props["mount"] = "up_offset"
-            offset_torch_resolved = [
-                {
-                    "from": [7.0, -8.0, 7.0],
-                    "to": [9.0, 2.0, 9.0],
-                    "faces": dict(base_el_faces),
-                }
-            ]
+            if resolved:
+                offset_torch_resolved = [_shift_torch_element(element, 0.0, -8.0, 0.0) for element in resolved]
+            else:
+                offset_torch_resolved = [
+                    {
+                        "from": [7.0, -8.0, 7.0],
+                        "to": [9.0, 2.0, 9.0],
+                        "faces": dict(base_el_faces),
+                    }
+                ]
             offset_torch_block = Block(
                 offset_torch_id,
                 f"{name} (Offset)",
@@ -5681,7 +5982,7 @@ def _load_registry():
             }
             for el in slab_b_top.elements
         ]
-        capped_t_elements = [dict(tb_off.elements[0])] + top_els
+        capped_t_elements = [dict(element) for element in tb_off.elements] + top_els
         capped_t_props = dict(tb_off.properties)
         capped_t_props["torch"] = True
         capped_t_props["mount"] = "up_offset"
@@ -6105,17 +6406,6 @@ def _load_registry():
         if wall_block is None or not wall_block.elements:
             return None
         shift = 8.0 if mount in ("south", "east") else -8.0
-        torch_element = dict(wall_block.elements[0])
-        torch_element["from"] = list(torch_element["from"])
-        torch_element["to"] = list(torch_element["to"])
-        if mount in ("north", "south"):
-            torch_element["from"][2] += shift
-            torch_element["to"][2] += shift
-        else:
-            torch_element["from"][0] += shift
-            torch_element["to"][0] += shift
-        torch_element["cutout"] = True
-        torch_element["part"] = "torch"
         combined_elements = []
         for element in slab_block.elements:
             element_copy = dict(element)
@@ -6123,7 +6413,24 @@ def _load_registry():
             element_copy["to"] = list(element["to"])
             element_copy["faces"] = dict(element.get("faces", {}))
             combined_elements.append(element_copy)
-        combined_elements.append(torch_element)
+        for wall_element in wall_block.elements:
+            torch_element = dict(wall_element)
+            torch_element["from"] = list(torch_element["from"])
+            torch_element["to"] = list(torch_element["to"])
+            torch_element["faces"] = dict(torch_element.get("faces", {}))
+            if "face_uv_specs" in torch_element:
+                torch_element["face_uv_specs"] = dict(torch_element["face_uv_specs"])
+            if "texture_rects" in torch_element:
+                torch_element["texture_rects"] = dict(torch_element["texture_rects"])
+            if mount in ("north", "south"):
+                torch_element["from"][2] += shift
+                torch_element["to"][2] += shift
+            else:
+                torch_element["from"][0] += shift
+                torch_element["to"][0] += shift
+            torch_element["cutout"] = True
+            torch_element["part"] = "torch"
+            combined_elements.append(torch_element)
         combined_props = dict(slab_block.properties)
         combined_props["back_torch"] = tb.id
         combined_props["slab_block"] = slab_block.id
@@ -6364,6 +6671,107 @@ SECTION_COUNT = WORLD_HEIGHT // CHUNK_SIZE
 def atlas_bytes():
     image = np.ascontiguousarray(ATLAS)
     return image.tobytes(), (image.shape[1], image.shape[0])
+
+
+# Maximum number of distinct animation kinds and total frames.
+_MAX_ANIM_KINDS = 32
+_MAX_ANIM_FRAMES = 256
+
+
+def _build_anim_data():
+    """Build flat arrays of animation data indexed by kind.
+
+    Returns (frame_counts, frame_rates, bases, frames) where:
+      - frame_counts[k] = number of frames for kind k (0 = no animation)
+      - frame_rates[k]  = frame rate for kind k (0 = no animation)
+      - bases[k]        = starting index in frames[] for kind k's frames
+      - frames[]        = flat array of all frame rects (x0, y0, x1, y1)
+    """
+    frame_counts = np.zeros(_MAX_ANIM_KINDS, dtype=np.int32)
+    frame_rates = np.zeros(_MAX_ANIM_KINDS, dtype=np.float32)
+    bases = np.zeros(_MAX_ANIM_KINDS, dtype=np.int32)
+    frames = np.zeros((_MAX_ANIM_FRAMES, 4), dtype=np.float32)
+    cursor = 0
+
+    for block in BLOCKS.values():
+        rk = getattr(block, "render_kind", None)
+        anim_rects = getattr(block, "anim_rects", None)
+        anim_rate = getattr(block, "anim_frame_rate", None)
+        if rk is None or rk <= 0:
+            continue
+        if anim_rects is None or not anim_rects:
+            continue
+        rk = int(rk)
+        if rk >= _MAX_ANIM_KINDS:
+            continue
+        n = min(len(anim_rects), _MAX_ANIM_FRAMES - cursor)
+        if n <= 0:
+            continue
+        frame_counts[rk] = n
+        frame_rates[rk] = float(anim_rate) if anim_rate is not None else 0.4
+        bases[rk] = cursor
+        for i in range(n):
+            rect = anim_rects[i]
+            frames[cursor] = [float(rect[0]), float(rect[1]), float(rect[2]), float(rect[3])]
+            cursor += 1
+
+    return frame_counts, frame_rates, bases, frames
+
+
+def _animation_source(block):
+    if block is None:
+        return None
+    if getattr(block, "anim_rects", None) or getattr(block, "render_kind", None):
+        return block
+    props = getattr(block, "properties", None) or {}
+    for key in ("torch_block", "back_torch", "torch_base"):
+        other_id = props.get(key)
+        if not other_id:
+            continue
+        other = BLOCKS.get(str(other_id))
+        if other is not None and (getattr(other, "anim_rects", None) or getattr(other, "render_kind", None)):
+            return other
+    base_id = getattr(block, "base_id", None)
+    if base_id and base_id != getattr(block, "id", None):
+        base = BLOCKS.get(base_id)
+        if base is not None:
+            return base
+    return block
+
+
+def resolve_render_kind(block):
+    source = _animation_source(block)
+    if source is None:
+        return None
+    return getattr(source, "render_kind", None)
+
+
+def resolve_anim_rects(block):
+    source = _animation_source(block)
+    if source is None:
+        return None
+    return getattr(source, "anim_rects", None)
+
+
+def face_uses_block_animation(block, uvs):
+    """True when a face's UVs sit on the block's first animation frame."""
+    rk = resolve_render_kind(block)
+    if rk is None or int(rk) <= 0 or uvs is None:
+        return False
+    rects = resolve_anim_rects(block)
+    if not rects:
+        return False
+    u0, v0, u1, v1 = (float(value) for value in rects[0])
+    arr = np.asarray(uvs, dtype=np.float32).reshape(-1, 2)
+    if arr.size == 0:
+        return False
+    eps = 1e-4
+    return bool(
+        np.all(arr[:, 0] >= u0 - eps)
+        and np.all(arr[:, 0] <= u1 + eps)
+        and np.all(arr[:, 1] >= v0 - eps)
+        and np.all(arr[:, 1] <= v1 + eps)
+    )
 
 
 SOIL_BLOCKS = ("dirt", "grass", "mud", "muddy_grass", "podzol", "holysoil", "holygrass")

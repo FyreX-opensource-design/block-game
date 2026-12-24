@@ -1,0 +1,14 @@
+{
+  "id": "glowceilal",
+  "name": "Glowceilal Potion",
+  "fluid": "glowceilal_potion",
+  "color": [
+    64,
+    214,
+    188
+  ],
+  "duration": 0,
+  "amplifier": 0,
+  "splash": true,
+  "effects": []
+}

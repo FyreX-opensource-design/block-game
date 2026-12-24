@@ -1,0 +1,14 @@
+{
+  "id": "ink_cap_planks_slab",
+  "type": "carpenters_table",
+  "pattern": [
+    "###"
+  ],
+  "key": {
+    "#": "ink_cap_planks"
+  },
+  "result": {
+    "item": "ink_cap_planks_slab",
+    "count": 6
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "id": "brown_bolete_sapling",
+  "lang": "block.brown_bolete_sapling",
+  "tab": [
+    "natural"
+  ],
+  "model": "flat",
+  "block": "brown_bolete_sapling",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0,
+  "texture": "brown_bolete_sapling"
+}

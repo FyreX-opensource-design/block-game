@@ -1,0 +1,16 @@
+{
+  "id": "brown_bolete_planks_stairs",
+  "type": "carpenters_table",
+  "pattern": [
+    "#  ",
+    "## ",
+    "###"
+  ],
+  "key": {
+    "#": "brown_bolete_planks"
+  },
+  "result": {
+    "item": "brown_bolete_planks_stairs",
+    "count": 4
+  }
+}

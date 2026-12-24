@@ -1,0 +1,13 @@
+{
+  "id": "health_boost",
+  "name": "Health Boost",
+  "color": [
+    220,
+    80,
+    90
+  ],
+  "beneficial": true,
+  "modifiers": {
+    "max_health": 4
+  }
+}

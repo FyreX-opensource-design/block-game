@@ -1,0 +1,22 @@
+{
+  "id": "glowceilal_potion",
+  "lang": "block.glowceilal_potion",
+  "model": "cube",
+  "render": "cutout",
+  "solid": false,
+  "opacity": 0.55,
+  "hardness": 100.0,
+  "tool": "none",
+  "mining_level": 0,
+  "properties": {
+    "fluid": "glowceilal_potion",
+    "level": 8,
+    "potion": true
+  },
+  "textures": {
+    "top": "glowceilal_potion",
+    "side": "glowceilal_potion",
+    "bottom": "glowceilal_potion"
+  },
+  "creative": false
+}

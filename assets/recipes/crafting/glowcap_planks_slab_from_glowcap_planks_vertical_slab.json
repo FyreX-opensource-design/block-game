@@ -1,0 +1,11 @@
+{
+  "id": "glowcap_planks_slab_from_glowcap_planks_vertical_slab",
+  "type": "crafting_shapeless",
+  "ingredients": [
+    "glowcap_planks_vertical_slab"
+  ],
+  "result": {
+    "item": "glowcap_planks_slab",
+    "count": 1
+  }
+}

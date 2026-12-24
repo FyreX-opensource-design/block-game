@@ -1,0 +1,14 @@
+{
+  "id": "brew_swiftness",
+  "type": "brewing",
+  "ingredient": "wheat",
+  "fluid": "awkward_potion",
+  "result_fluid": "swiftness_potion",
+  "cauldrons": [
+    "#cauldrons"
+  ],
+  "fire": [
+    "*"
+  ],
+  "heat_time": 8.0
+}

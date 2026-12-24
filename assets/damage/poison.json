@@ -1,0 +1,8 @@
+{
+  "id": "poison",
+  "name": "Poison",
+  "kind": "poison",
+  "damage": 1.0,
+  "interval": 1.25,
+  "message": "withered away"
+}

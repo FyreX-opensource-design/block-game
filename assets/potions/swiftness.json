@@ -1,0 +1,19 @@
+{
+  "id": "swiftness",
+  "name": "Swiftness Potion",
+  "fluid": "swiftness_potion",
+  "color": [
+    40,
+    140,
+    210
+  ],
+  "duration": 45,
+  "amplifier": 0,
+  "splash": true,
+  "effects": [
+    {
+      "id": "speed"
+    }
+  ],
+  "splash_duration": 33
+}

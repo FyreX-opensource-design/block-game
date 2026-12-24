@@ -69,7 +69,7 @@ class ModelTests(unittest.TestCase):
         yaw = 0.0
         arm_pitch = 0.0
         mat = held_item_matrix(pos, yaw, arm_pitch, item_scale=0.55, flat=True)
-        (verts, _), kind = held_item_mesh("wood_pickaxe", mat)
+        ((verts, _), colors), kind = held_item_mesh("wood_pickaxe", mat)
         self.assertEqual(kind, "item")
         v = verts.reshape(-1, 8)[:, :3]
 
@@ -84,7 +84,7 @@ class ModelTests(unittest.TestCase):
         yaw = 0.0
         arm_pitch = 0.0
         mat = held_item_matrix(pos, yaw, arm_pitch, item_scale=0.75, flat=False)
-        (verts, _), kind = held_item_mesh("stone", mat)
+        ((verts, _), colors), kind = held_item_mesh("stone", mat)
         self.assertEqual(kind, "block")
         v = verts.reshape(-1, 8)[:, :3]
         width = v[:, 0].max() - v[:, 0].min()
@@ -96,7 +96,7 @@ class ModelTests(unittest.TestCase):
         yaw = 0.0
         pitch = 0.0
         mat = first_person_held_matrix(eye, yaw, pitch, item_scale=0.68, flat=True)
-        (verts, _), kind = held_item_mesh("wood_pickaxe", mat)
+        ((verts, _), colors), kind = held_item_mesh("wood_pickaxe", mat)
         self.assertEqual(kind, "item")
         v = verts.reshape(-1, 8)
         positions = v[:, :3]

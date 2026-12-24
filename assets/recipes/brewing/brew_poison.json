@@ -1,0 +1,14 @@
+{
+  "id": "brew_poison",
+  "type": "brewing",
+  "ingredient": "spider_eye",
+  "fluid": "awkward_potion",
+  "result_fluid": "poison_potion",
+  "cauldrons": [
+    "#cauldrons"
+  ],
+  "fire": [
+    "*"
+  ],
+  "heat_time": 8.0
+}

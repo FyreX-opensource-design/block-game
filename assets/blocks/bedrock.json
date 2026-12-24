@@ -1,0 +1,17 @@
+{
+  "id": "bedrock",
+  "lang": "block.bedrock",
+  "tab": "building",
+  "model": "cube",
+  "hardness": 1000,
+  "tool": "pickaxe",
+  "mining_level": 0,
+  "loot_table": "blocks/bedrock",
+  "sound": "stone",
+  "solid": true,
+  "textures": {
+    "top": "bedrock",
+    "side": "bedrock",
+    "bottom": "bedrock"
+  }
+}

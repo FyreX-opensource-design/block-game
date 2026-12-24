@@ -1,0 +1,5 @@
+{
+  "id": "golden_oak_log_side",
+  "animation": ["golden_oak_log_side", "golden_oak_log_side_1", "golden_oak_log_side_2", "golden_oak_log_side_3", "golden_oak_log_side_4"],
+  "frame_rate": 2.0
+}

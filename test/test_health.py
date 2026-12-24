@@ -185,6 +185,80 @@ class PlayerHealthTests(unittest.TestCase):
     def test_respawn_falls_back_to_world_spawn(self):
         self.assertEqual(self.player.respawn_position(), [0.5, 64.0, 0.5])
 
+    def test_respawn_position_can_use_another_world(self):
+        overworld = _HealthWorld(spawn=(12.5, 70.0, -3.5), ground=69)
+        self.assertEqual(self.player.respawn_position(world=overworld), [12.5, 70.0, -3.5])
+
+    def test_skylands_death_respawns_in_overworld(self):
+        from unittest.mock import MagicMock
+
+        from client.app import Game
+        from server.world import World
+
+        overworld = World(seed=7, caves=[], load_entities=False)
+        sky = World(seed=7, dimension="skylands", caves=[], load_entities=False)
+        player = Player(sky)
+        player.gamemode = "survival"
+        player.dead = True
+        player.health = 0.0
+        player.death_cause = "fell out of the world"
+        player.pos = [8.0, 80.0, 8.0]
+        switched = []
+        game = MagicMock()
+        game.world = sky
+        game.overworld = overworld
+        game.skylands = sky
+        game.player = player
+        game.chat = MagicMock()
+        game._reset_breaking = lambda: None
+
+        def switch(world, pos):
+            switched.append((getattr(world, "dimension", None), [float(v) for v in pos]))
+            game.world = world
+            player.world = world
+            player.pos = [float(pos[0]), float(pos[1]), float(pos[2])]
+
+        game._switch_local_world = switch
+        Game._handle_local_death(game, [])
+        self.assertTrue(switched)
+        self.assertEqual(switched[0][0], "overworld")
+        self.assertIs(player.world, overworld)
+        self.assertFalse(player.dead)
+        self.assertEqual(player.health, player.max_health)
+        ox, oy, oz = overworld.get_spawn_point()
+        self.assertEqual(player.pos[0], float(ox))
+        self.assertEqual(player.pos[2], float(oz))
+
+    def test_skylands_death_uses_personal_home(self):
+        from unittest.mock import MagicMock
+
+        from client.app import Game
+        from server.world import World
+
+        overworld = World(seed=7, caves=[], load_entities=False)
+        sky = World(seed=7, dimension="skylands", caves=[], load_entities=False)
+        player = Player(sky)
+        player.set_spawn_point(24.5, 71.0, -8.5)
+        player.dead = True
+        player.health = 0.0
+        player.pos = [8.0, 80.0, 8.0]
+        game = MagicMock()
+        game.world = sky
+        game.overworld = overworld
+        game.player = player
+        game.chat = MagicMock()
+        game._reset_breaking = lambda: None
+
+        def switch(world, pos):
+            game.world = world
+            player.world = world
+            player.pos = [float(pos[0]), float(pos[1]), float(pos[2])]
+
+        game._switch_local_world = switch
+        Game._handle_local_death(game, [])
+        self.assertEqual(player.pos, [24.5, 71.0, -8.5])
+        self.assertIs(player.world, overworld)
+
 
 class MultiplayerHealthTests(unittest.TestCase):
     def test_suffocation_death_respawns_client_at_spawn(self):

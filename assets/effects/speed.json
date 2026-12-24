@@ -1,0 +1,13 @@
+{
+  "id": "speed",
+  "name": "Speed",
+  "color": [
+    80,
+    200,
+    255
+  ],
+  "beneficial": true,
+  "modifiers": {
+    "speed": 0.2
+  }
+}

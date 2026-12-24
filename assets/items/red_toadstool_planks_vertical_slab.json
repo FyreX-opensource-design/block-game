@@ -1,0 +1,13 @@
+{
+  "id": "red_toadstool_planks_vertical_slab",
+  "lang": "block.red_toadstool_planks_vertical_slab",
+  "tab": [
+    "building"
+  ],
+  "model": "block",
+  "block": "red_toadstool_planks_vertical_slab",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

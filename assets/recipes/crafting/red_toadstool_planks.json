@@ -1,0 +1,11 @@
+{
+  "id": "red_toadstool_planks",
+  "type": "crafting_shapeless",
+  "ingredients": [
+    "red_toadstool_stem"
+  ],
+  "result": {
+    "item": "red_toadstool_planks",
+    "count": 4
+  }
+}

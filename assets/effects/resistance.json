@@ -1,0 +1,15 @@
+{
+  "id": "resistance",
+  "name": "Resistance",
+  "color": [
+    140,
+    140,
+    180
+  ],
+  "beneficial": true,
+  "modifiers": {
+    "damage": {
+      "*": 0.8
+    }
+  }
+}

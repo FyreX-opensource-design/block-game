@@ -1,0 +1,5 @@
+{
+  "id": "torch",
+  "animation": ["torch/torch_1", "torch/torch_2", "torch/torch_3", "torch/torch_4", "torch/torch_5", "torch/torch_6"],
+  "frame_rate": 0.5
+}

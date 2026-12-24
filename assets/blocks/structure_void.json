@@ -1,0 +1,19 @@
+{
+  "id": "structure_void",
+  "lang": "block.structure_void",
+  "tab": "machines",
+  "model": "cube",
+  "hardness": 0.0,
+  "tool": "pickaxe",
+  "mining_level": 0,
+  "loot_table": "blocks/structure_void",
+  "sound": "stone",
+  "solid": false,
+  "textures": {
+    "top": "structure_void",
+    "side": "structure_void",
+    "bottom": "structure_void"
+  },
+  "render": "cutout",
+  "opacity": 0.35
+}

@@ -1,0 +1,22 @@
+{
+  "type": "block",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "item",
+          "name": "glow_shroom",
+          "count": 1,
+          "chance": 0.25
+        },
+        {
+          "type": "item",
+          "name": "glowcap_sapling",
+          "count": 1,
+          "chance": 0.08
+        }
+      ]
+    }
+  ]
+}

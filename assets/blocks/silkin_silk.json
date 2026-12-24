@@ -1,0 +1,15 @@
+{
+  "id": "silkin_silk",
+  "lang": "block.silkin_silk",
+  "tab": "natural",
+  "model": "cube",
+  "hardness": 0.6,
+  "tool": "shears",
+  "mining_level": 0,
+  "loot_table": "blocks/silkin_silk",
+  "textures": {
+    "top": "silkin_silk_block",
+    "side": "silkin_silk_block",
+    "bottom": "silkin_silk_block"
+  }
+}

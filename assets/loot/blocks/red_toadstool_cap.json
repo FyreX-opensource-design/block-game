@@ -1,0 +1,22 @@
+{
+  "type": "block",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "item",
+          "name": "red_shroom",
+          "count": 1,
+          "chance": 0.25
+        },
+        {
+          "type": "item",
+          "name": "red_toadstool_sapling",
+          "count": 1,
+          "chance": 0.08
+        }
+      ]
+    }
+  ]
+}

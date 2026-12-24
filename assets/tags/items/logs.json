@@ -25,6 +25,10 @@
     "platinum_spruce_log",
     "platinum_spruce_wood",
     "palladium_acacia_log",
-    "palladium_acacia_wood"
+    "palladium_acacia_wood",
+    "brown_bolete_stem",
+    "red_toadstool_stem",
+    "ink_cap_stem",
+    "glowcap_stem"
   ]
 }

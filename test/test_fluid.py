@@ -1167,6 +1167,26 @@ class TestFluidDefinitionsAndInteractions(unittest.TestCase):
             self.assertEqual(self.world.get_block(4, 81, 5), AIR, obstacle)
             self.assertEqual(self.world.get_block(6, 81, 5), AIR, obstacle)
 
+    def test_lava_touching_water_makes_cobble_and_sources_make_obsidian(self):
+        for x in range(1, 8):
+            for z in range(1, 8):
+                self.world.set_block(x, 80, z, STONE)
+        self.world.set_block(2, 81, 2, "lava")
+        self.world.set_block(3, 81, 2, "water")
+        self.world.set_block(2, 81, 4, "blue_lava")
+        self.world.set_block(3, 81, 4, "water")
+        self.world.set_block(2, 81, 6, "black_lava")
+        self.world.set_block(3, 81, 6, "water")
+        self.world.set_block(5, 81, 2, "lava_3")
+        self.world.set_block(6, 81, 2, "water")
+        for _ in range(8):
+            self.world.update_fluids(0.2)
+        self.assertEqual(self.world.get_block(2, 81, 2), "obsidian")
+        self.assertEqual(self.world.get_block(2, 81, 4), "blue_obsidian")
+        self.assertEqual(self.world.get_block(2, 81, 6), "black_obsidian")
+        self.assertEqual(self.world.get_block(5, 81, 2), "cobble")
+        self.assertTrue(str(self.world.get_block(3, 81, 2)).startswith("water"))
+
 
 if __name__ == "__main__":
     unittest.main()

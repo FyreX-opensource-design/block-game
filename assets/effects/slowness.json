@@ -1,0 +1,13 @@
+{
+  "id": "slowness",
+  "name": "Slowness",
+  "color": [
+    90,
+    90,
+    140
+  ],
+  "harmful": true,
+  "modifiers": {
+    "speed": -0.15
+  }
+}

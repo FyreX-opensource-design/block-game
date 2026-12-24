@@ -45,13 +45,11 @@ class BookTests(unittest.TestCase):
         ):
             self.assertIn(phrase, text)
 
-    def test_journal_item_opens_the_book_and_crafts_from_leather(self):
+    def test_journal_item_opens_the_book(self):
         item = ITEMS["farmers_journal"]
         self.assertEqual(item.book, "farmers_journal")
         self.assertEqual(item.right, "use")
-        made = craft_match(("cow_leather",))
-        self.assertIsNotNone(made)
-        self.assertEqual(made[:2], ("farmers_journal", 1))
+        self.assertIsNone(craft_match(("cow_leather",)))
 
     def test_guidebooks_cover_workshops_tools_and_mobs(self):
         expected = {
@@ -62,8 +60,7 @@ class BookTests(unittest.TestCase):
             "miners_manual": ("Miner's Manual", ("knapped flint", "mining level", "bronze")),
             "field_bestiary": ("Field Bestiary", ("raw beef", "rotten flesh", "lichenete")),
         }
-        crafts = {
-            "settlers_notes": ("plant_fiber", "stick", "", ""),
+        leftovers = {
             "furnace_handbook": ("brick", "", "", ""),
             "workshop_tables": ("stone_bricks", "", "", ""),
             "catalyst_notes": ("flint", "", "", ""),
@@ -80,9 +77,12 @@ class BookTests(unittest.TestCase):
             self.assertEqual(item.book, book_id)
             self.assertEqual(item.right, "use")
             self.assertEqual(item.tabs, ("books",))
-            made = craft_match(crafts[book_id])
-            self.assertIsNotNone(made, book_id)
-            self.assertEqual(made[:2], (book_id, 1), book_id)
+            if book_id in leftovers:
+                made = craft_match(leftovers[book_id])
+                self.assertTrue(made is None or made[0] != book_id, book_id)
+        fire = craft_match(("plant_fiber", "", "stick", ""))
+        self.assertEqual(fire[:2], ("fire_stick", 4))
+        self.assertIsNone(craft_match(("plant_fiber", "stick", "", "")))
 
     def test_unknown_book_is_rejected(self):
         with self.assertRaises(ValueError):

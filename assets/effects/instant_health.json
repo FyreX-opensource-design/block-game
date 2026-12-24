@@ -1,0 +1,12 @@
+{
+  "id": "instant_health",
+  "name": "Instant Health",
+  "color": [
+    240,
+    70,
+    90
+  ],
+  "beneficial": true,
+  "instant": true,
+  "heal": 4
+}

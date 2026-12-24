@@ -3,6 +3,8 @@ import unittest
 from unittest.mock import MagicMock
 import uuid
 
+import numpy as np
+
 from server.ai import GoalSelector, WanderGoal, ZombieAttackGoal
 from server.blocks import AIR, DIRT, GRASS, STONE
 from server.entity import Mob, Pig, Sheep, Zombie, entity_from_dict
@@ -157,6 +159,29 @@ class TestZombieAndUUID(unittest.TestCase):
         self.assertGreater(len(verts), 0)
         self.assertGreater(len(indices), 0)
 
+    def test_zombie_holds_a_sword_in_the_outstretched_hand(self):
+        from client.player_render import held_item_mesh, mob_held_matrix
+        from server.player_model import hand_anchor, model_matrix
+
+        pos = (0.0, 0.0, 0.0)
+        yaw = 0.0
+        pose = zombie_pose(time=0.0, speed=0.0, yaw=yaw)
+        arm_pitch = pose["arm_r"][0]
+        arm = model_matrix(pos, yaw, "arm_r", pitch=arm_pitch)
+        hand = arm @ np.array([*hand_anchor(), 1.0], dtype=np.float32)
+        matrix = mob_held_matrix(pos, yaw, pose, "iron_sword")
+        ((verts, _), colors), kind = held_item_mesh("iron_sword", matrix)
+        self.assertEqual(kind, "item")
+        handle = matrix[:3, 3]
+        mesh = verts.reshape(-1, 8)[:, :3]
+        # Grip sits in the right hand, in front of the body, not at the hip.
+        self.assertAlmostEqual(float(handle[0]), float(hand[0]), delta=0.05)
+        self.assertAlmostEqual(float(handle[1]), float(hand[1]), delta=0.05)
+        self.assertAlmostEqual(float(handle[2]), float(hand[2]), delta=0.05)
+        self.assertLess(float(handle[2]), -0.3)
+        self.assertGreater(float(handle[1]), 1.2)
+        self.assertGreater(float(mesh[:, 1].max()), float(hand[1]) + 0.25)
+
     def test_zombie_spawning_light_rules(self):
         spawner = MobSpawner(self.world)
 
@@ -268,6 +293,67 @@ class TestZombieAndUUID(unittest.TestCase):
         # Searching near y=20 should find cave floor y=19, NOT surface y=60
         found_y = spawner._find_ground_near(11, 10, near_y=20, max_dy=4)
         self.assertEqual(found_y, 19)
+
+
+class TestUndeadSunlight(unittest.TestCase):
+    def _yard(self, day_time=6000.0):
+        world = World(seed=4, caves=[], day_time=day_time, load_entities=False)
+        world.load_chunk(0, 0, 0)
+        for x in range(8):
+            for z in range(8):
+                world.set_block(x, 4, z, "grass")
+                world.set_block(x, 3, z, "dirt")
+                for y in range(5, 16):
+                    world.set_block(x, y, z, "air")
+        return world
+
+    def test_zombie_and_skeleton_burn_in_daylight_without_loot(self):
+        from server.entity import Skeleton
+
+        world = self._yard(6000.0)
+        zombie = world.spawn_mob("zombie", pos=[2.5, 5.0, 2.5])
+        skeleton = world.spawn_mob("skeleton", pos=[5.5, 5.0, 5.5])
+        zombie.health = 1.0
+        skeleton.health = 1.0
+        for _ in range(30):
+            world.update_entities(0.05)
+        self.assertFalse(zombie.alive)
+        self.assertFalse(skeleton.alive)
+        self.assertTrue(zombie.sun_death)
+        self.assertTrue(skeleton.sun_death)
+        drops = [entity for entity in world.entities if getattr(entity, "item", "")]
+        self.assertEqual(drops, [])
+        self.assertIsInstance(skeleton, Skeleton)
+
+    def test_shade_and_night_keep_undead_from_burning(self):
+        world = self._yard(6000.0)
+        for x in range(1, 4):
+            for z in range(1, 4):
+                world.set_block(x, 8, z, "stone")
+        shaded = world.spawn_mob("zombie", pos=[2.5, 5.0, 2.5])
+        for _ in range(40):
+            world.update_entities(0.05)
+        self.assertTrue(shaded.alive)
+        self.assertEqual(shaded.health, shaded.max_health)
+        self.assertFalse(shaded.fire_kind)
+
+        night = self._yard(18000.0)
+        walker = night.spawn_mob("skeleton", pos=[2.5, 5.0, 2.5])
+        for _ in range(40):
+            night.update_entities(0.05)
+        self.assertTrue(walker.alive)
+        self.assertEqual(walker.health, walker.max_health)
+
+    def test_a_killed_zombie_still_drops_loot(self):
+        world = self._yard(18000.0)
+        zombie = world.spawn_mob("zombie", pos=[2.5, 5.0, 2.5])
+        zombie.equipment_drop_chance = 1.0
+        zombie.held_item = "iron_sword"
+        zombie.take_damage(40.0, world=world)
+        self.assertFalse(zombie.alive)
+        self.assertFalse(zombie.sun_death)
+        drops = [entity.item for entity in world.entities if getattr(entity, "item", "")]
+        self.assertIn("iron_sword", drops)
 
 
 if __name__ == "__main__":

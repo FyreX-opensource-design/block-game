@@ -1,0 +1,13 @@
+{
+  "id": "red_toadstool_fence",
+  "lang": "block.red_toadstool_fence",
+  "tab": [
+    "building"
+  ],
+  "model": "block",
+  "block": "red_toadstool_fence",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

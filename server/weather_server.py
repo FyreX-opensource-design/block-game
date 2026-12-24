@@ -166,7 +166,7 @@ def spawn_weather_process(address):
 
     root = Path(__file__).resolve().parents[1]
     return subprocess.Popen(
-        [sys.executable, "-m", "server.weather_server", "--world", str(address)],
+        [sys.executable, "-m", "server.weather_server", "--world", str(address), "--exit-with-parent"],
         cwd=str(root),
     )
 
@@ -178,7 +178,12 @@ def main(argv=None):
         required=True,
         help="World server host:port. That server is the PTP master clock.",
     )
+    parser.add_argument("--exit-with-parent", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    if args.exit_with_parent:
+        from server.servers import exit_with_parent
+
+        exit_with_parent()
     host, port = parse_address(args.world)
     print(f"Weather server following {host}:{port} (world server is the master clock).")
     print("This process is separate from the world, so it can run under its own cgroup.")

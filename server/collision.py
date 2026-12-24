@@ -22,6 +22,8 @@ def iter_solid_bodies(world, ignore):
                 continue
             if getattr(ignore, "carried_by", None) is entity:
                 continue
+            if getattr(entity, "carried_by", None) is ignore:
+                continue
             yield entity
     players = getattr(world, "players", None)
     if isinstance(players, dict):

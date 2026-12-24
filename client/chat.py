@@ -11,13 +11,36 @@ SYSTEM_COLOR = (255, 215, 0, 255)
 ERROR_COLOR = (255, 100, 100, 255)
 BACKGROUND_COLOR = (0.05, 0.06, 0.04, 0.55)
 INPUT_BG_COLOR = (0.04, 0.05, 0.03, 0.85)
+WRAP_CHARS = 52
+
+
+def as_label_color(color, default=DEFAULT_TEXT_COLOR):
+    """Pyglet labels need a 4-int tuple. Network packets send JSON lists."""
+    if color is None:
+        return default
+    try:
+        vals = list(color)
+    except TypeError:
+        return default
+    if len(vals) < 3:
+        return default
+    channels = []
+    for raw in list(vals[:3]) + [vals[3] if len(vals) > 3 else 255]:
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            return default
+        if isinstance(raw, float) and 0.0 <= value <= 1.0:
+            value *= 255.0
+        channels.append(max(0, min(255, int(round(value)))))
+    return tuple(channels)
 
 
 class ChatMessage:
     def __init__(self, text, sender="", color=None, timestamp=None):
         self.text = text
         self.sender = sender
-        self.color = color or (DEFAULT_TEXT_COLOR if sender else SYSTEM_COLOR)
+        self.color = as_label_color(color, DEFAULT_TEXT_COLOR if sender else SYSTEM_COLOR)
         self.timestamp = timestamp if timestamp is not None else time.monotonic()
 
     @property
@@ -139,21 +162,43 @@ class ChatState:
             visible_msgs = [m for m in self.messages if now - m.timestamp < CHAT_FADE_SECONDS]
             visible_msgs = visible_msgs[-MAX_DISPLAYED_MESSAGES:]
 
-        if visible_msgs and self.open:
-            total_h = len(visible_msgs) * line_height + 8
-            rects.append((msg_x - 4, base_y - 4, chat_w + 8, total_h, BACKGROUND_COLOR))
+        def wrap_line(text):
+            text = str(text or "")
+            if len(text) <= WRAP_CHARS:
+                return [text]
+            words = text.split(" ")
+            lines = []
+            current = ""
+            for word in words:
+                piece = word if not current else current + " " + word
+                if len(piece) <= WRAP_CHARS:
+                    current = piece
+                    continue
+                if current:
+                    lines.append(current)
+                current = word
+            if current:
+                lines.append(current)
+            return lines or [text]
 
-        # Render message lines from bottom to top
-        for idx, msg in enumerate(reversed(visible_msgs)):
-            y = base_y + idx * line_height + 4
-            # If closed, apply alpha fadeout on older messages
-            color = msg.color
+        drawn = []
+        for msg in reversed(visible_msgs):
+            color = as_label_color(msg.color)
             if not self.open:
                 age = now - msg.timestamp
                 if age > CHAT_FADE_SECONDS - 2.0:
                     alpha_factor = max(0.0, (CHAT_FADE_SECONDS - age) / 2.0)
                     color = (color[0], color[1], color[2], int(color[3] * alpha_factor))
-            labels.append(LabelSpec(msg.formatted_text, msg_x, y, size=14, anchor_x="left", anchor_y="bottom", color=color))
+            for line in reversed(wrap_line(msg.formatted_text)):
+                drawn.append((line, color))
+
+        if visible_msgs and self.open:
+            total_h = len(drawn) * line_height + 8
+            rects.append((msg_x - 4, base_y - 4, chat_w + 8, total_h, BACKGROUND_COLOR))
+
+        for idx, (line, color) in enumerate(drawn):
+            y = base_y + idx * line_height + 4
+            labels.append(LabelSpec(line, msg_x, y, size=14, anchor_x="left", anchor_y="bottom", color=color))
 
         # If chat is open, draw input box below message area
         if self.open:

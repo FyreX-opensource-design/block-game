@@ -1,0 +1,19 @@
+{
+  "id": "poison",
+  "name": "Poison Potion",
+  "fluid": "poison_potion",
+  "color": [
+    78,
+    147,
+    49
+  ],
+  "duration": 12,
+  "amplifier": 0,
+  "splash": true,
+  "effects": [
+    {
+      "id": "poison"
+    }
+  ],
+  "splash_duration": 9
+}

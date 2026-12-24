@@ -1,0 +1,22 @@
+{
+  "id": "strength_potion",
+  "lang": "block.strength_potion",
+  "model": "cube",
+  "render": "cutout",
+  "solid": false,
+  "opacity": 0.55,
+  "hardness": 100.0,
+  "tool": "none",
+  "mining_level": 0,
+  "properties": {
+    "fluid": "strength_potion",
+    "level": 8,
+    "potion": true
+  },
+  "textures": {
+    "top": "strength_potion",
+    "side": "strength_potion",
+    "bottom": "strength_potion"
+  },
+  "creative": false
+}

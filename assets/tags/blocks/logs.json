@@ -77,6 +77,18 @@
     "palladium_acacia_log_z",
     "palladium_acacia_wood",
     "palladium_acacia_wood_x",
-    "palladium_acacia_wood_z"
+    "palladium_acacia_wood_z",
+    "brown_bolete_stem",
+    "brown_bolete_stem_x",
+    "brown_bolete_stem_z",
+    "red_toadstool_stem",
+    "red_toadstool_stem_x",
+    "red_toadstool_stem_z",
+    "ink_cap_stem",
+    "ink_cap_stem_x",
+    "ink_cap_stem_z",
+    "glowcap_stem",
+    "glowcap_stem_x",
+    "glowcap_stem_z"
   ]
 }

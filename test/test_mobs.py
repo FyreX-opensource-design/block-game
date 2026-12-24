@@ -45,9 +45,52 @@ class TestMobEntity(unittest.TestCase):
         restored = entity_from_dict(data)
         self.assertIsInstance(restored, Pig)
         self.assertEqual(restored.id, pig.id)
+        self.assertEqual(restored.uuid, pig.uuid)
         self.assertEqual(restored.pos, [12.5, 64.0, -8.2])
         self.assertAlmostEqual(restored.yaw, 1.57, places=2)
         self.assertEqual(restored.health, 8.0)
+
+    def test_spawned_mobs_roll_per_uuid_attributes_and_gear(self):
+        from server.stacks import stack_id
+
+        first = self.world.spawn_mob("pig", pos=[2.5, 5.0, 2.5])
+        second = self.world.spawn_mob("pig", pos=[3.5, 5.0, 3.5])
+        self.assertNotEqual(first.uuid, second.uuid)
+        self.assertTrue(first.attributes.has("max_health"))
+        self.assertTrue(first.attributes.has("walk_speed"))
+        self.assertNotEqual(first.attributes.to_mapping(), second.attributes.to_mapping())
+        data = first.to_dict()
+        self.assertIn("attributes", data)
+        restored = entity_from_dict(data)
+        self.assertEqual(restored.uuid, first.uuid)
+        self.assertEqual(restored.attributes.to_mapping(), first.attributes.to_mapping())
+        self.assertAlmostEqual(restored.max_health, first.max_health)
+        zombie = self.world.spawn_mob("zombie", pos=[4.5, 5.0, 4.5])
+        zombie.held_item = "iron_sword"
+        packed = zombie.to_dict()
+        self.assertEqual(packed["equipment"]["mainhand"]["id"], "iron_sword")
+        loaded = entity_from_dict(packed)
+        self.assertEqual(stack_id(loaded.equipment["mainhand"]), "iron_sword")
+        self.assertEqual(loaded.held_item, "iron_sword")
+        zombie.health = 0.0
+        zombie.alive = False
+        zombie.equipment_drop_chance = 1.0
+        zombie.on_death(world=self.world)
+        drops = [e.item for e in self.world.entities if getattr(e, "item", "")]
+        self.assertIn("iron_sword", drops)
+
+    def test_held_tools_usually_stay_with_the_mob(self):
+        from server.entity import EQUIPMENT_DROP_CHANCE
+
+        self.assertLessEqual(EQUIPMENT_DROP_CHANCE, 0.08)
+        zombie = Zombie(pos=[4.5, 5.0, 4.5])
+        zombie.held_item = "iron_sword"
+        zombie.equipment_drop_chance = 0.0
+        zombie.health = 0.0
+        zombie.alive = False
+        zombie.on_death(world=self.world)
+        drops = [e.item for e in self.world.entities if getattr(e, "item", "")]
+        self.assertNotIn("iron_sword", drops)
 
     def test_goal_selector_priority(self):
         selector = GoalSelector()

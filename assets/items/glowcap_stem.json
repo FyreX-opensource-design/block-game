@@ -1,0 +1,14 @@
+{
+  "id": "glowcap_stem",
+  "lang": "block.glowcap_stem",
+  "tab": [
+    "building",
+    "natural"
+  ],
+  "model": "block",
+  "block": "glowcap_stem",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

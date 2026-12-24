@@ -1,0 +1,13 @@
+{
+  "id": "brown_bolete_fence_gate",
+  "lang": "block.brown_bolete_fence_gate",
+  "tab": [
+    "building"
+  ],
+  "model": "block",
+  "block": "brown_bolete_fence_gate",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

@@ -1,0 +1,28 @@
+{
+  "id": "piercing",
+  "name": "Piercing",
+  "kind": "combat",
+  "damage": 1.0,
+  "weapons": [
+    "pickaxe",
+    "hoe"
+  ],
+  "priority": 2,
+  "on_hit": [
+    {
+      "effect": "slowness",
+      "duration": 2.0,
+      "amplifier": 0,
+      "chance": 0.15
+    }
+  ],
+  "effect_modifiers": {
+    "poison": {
+      "duration": 1.35
+    },
+    "slowness": {
+      "duration": 1.2
+    }
+  },
+  "message": "was run through"
+}

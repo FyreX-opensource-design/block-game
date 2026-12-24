@@ -38,7 +38,7 @@ def _dig(world, x=8, y=40, z=8):
     return x, y, z
 
 
-def _fill(world, x, y, z, fuel="log", item="clay", amount=4, fiber="wheat"):
+def _fill(world, x, y, z, fuel="log", item="clay_ball", amount=4, fiber="wheat"):
     kilns = world.pit_kilns
     kilns.add(x, y, z, fiber, 3)
     kilns.add(x, y, z, "plant_fiber", 8)
@@ -127,7 +127,7 @@ class PitKilnTests(unittest.TestCase):
         short = pit_elements(world, x, y, z, BLOCKS["pit_kiln"])
         kilns.add(x, y, z, "wheat", 8)
         kilns.add(x, y, z, "birch_log", 1)
-        kilns.add(x, y, z, "clay", 4)
+        kilns.add(x, y, z, "clay_ball", 4)
         full = pit_elements(world, x, y, z, BLOCKS["pit_kiln"])
         logs = [element for element in short if element["from"][0] == 1.2]
         self.assertEqual(short[0]["to"][1], fiber_bed_height(5))
@@ -137,7 +137,7 @@ class PitKilnTests(unittest.TestCase):
         self.assertEqual(len(full), 1)
         self.assertEqual(full[0]["from"], [0.0, 0.0, 0.0])
         self.assertEqual(full[0]["to"], [16.0, 16.0, 16.0])
-        self.assertIn("Clay ×4", pit_contents_text(packed))
+        self.assertIn("Clay Ball ×4", pit_contents_text(packed))
         self.assertIn("Ready to light", pit_contents_text(packed))
         packed.output = [make_stack("brick", 4)]
         packed.input = {"id": "", "count": 0}
@@ -164,8 +164,8 @@ class PitKilnTests(unittest.TestCase):
         self.assertGreater(both.count, birch.count)
         self.assertGreater(both.count, blue.count)
 
-        bricks = find_pit_recipe("clay", "log", "fire")
-        hot_bricks = find_pit_recipe("clay", "birch_log", "blue_fire")
+        bricks = find_pit_recipe("clay_ball", "log", "fire")
+        hot_bricks = find_pit_recipe("clay_ball", "birch_log", "blue_fire")
         self.assertEqual(bricks.id, "bricks")
         self.assertEqual(hot_bricks.id, "bricks_blue")
         self.assertEqual(bricks.result, "brick")
@@ -203,7 +203,7 @@ class PitKilnTests(unittest.TestCase):
         other = _world()
         ox, oy, oz = _dig(other)
         self.assertEqual(other.pit_kilns.add(ox, oy, oz, "log", 1), 0)
-        self.assertEqual(other.pit_kilns.add(ox, oy, oz, "clay", 1), 0)
+        self.assertEqual(other.pit_kilns.add(ox, oy, oz, "clay_ball", 1), 0)
         self.assertIsNone(other.pit_kilns.pit_at(ox, oy, oz))
         self.assertEqual(other.pit_kilns.add(ox, oy, oz, "wheat", 1), 1)
         self.assertEqual(other.pit_kilns.add(ox, oy, oz, "log", 1), 1)
@@ -214,13 +214,19 @@ class PitKilnTests(unittest.TestCase):
 
         aimed = pit_cell(world, x, y - 1, z, 0, 1, 0)
         self.assertEqual(aimed, (x, y, z))
+        top = world.raycast(x + 0.5, y + 2.6, z + 0.5, 0, -1, 0, 6)
+        self.assertIsNotNone(top)
+        self.assertEqual((top["x"], top["y"], top["z"]), (x, y, z))
+        self.assertEqual((top["nx"], top["ny"], top["nz"]), (0, 1, 0))
+        self.assertEqual(pit_cell(world, top["x"], top["y"], top["z"], top["nx"], top["ny"], top["nz"]), (x, y, z))
+        self.assertTrue(kilns.can_light(x, y, z, "fire_stick"))
         self.assertTrue(kilns.ignite(x, y, z, "fire_stick"))
         self.assertEqual(world.get_block(x, y + 1, z), "fire")
         self.assertIn((x, y + 1, z), world.fire.held)
 
         world.set_block(x + 1, y + 1, z, "log")
         world.set_block(x, y + 1, z + 1, "tall_grass")
-        recipe = find_pit_recipe("clay", "log", "fire")
+        recipe = find_pit_recipe("clay_ball", "log", "fire")
         for _ in range(8):
             world.update_fire(0.5)
             world.update_pit_kilns(0.4)
@@ -266,7 +272,7 @@ class PitKilnTests(unittest.TestCase):
         self.assertEqual(piles.get("wheat", 0), 3)
         self.assertEqual(piles.get("plant_fiber", 0), 5)
         self.assertEqual(piles.get("log", 0), 3)
-        self.assertEqual(piles.get("clay", 0), 6)
+        self.assertEqual(piles.get("clay_ball", 0), 6)
         self.assertIsNone(world.pit_kilns.pit_at(x, y, z))
 
     def test_a_pit_remembers_its_contents(self):
@@ -284,7 +290,7 @@ class PitKilnTests(unittest.TestCase):
         pit = other.pit_kilns.pit_at(ox, oy, oz)
         self.assertEqual(pit.log_id, "birch_log")
         self.assertEqual(pit.logs, 3)
-        self.assertEqual(stack_id(pit.input), "clay")
+        self.assertEqual(stack_id(pit.input), "clay_ball")
         self.assertEqual(pit.fire_kind, "fire")
         self.assertAlmostEqual(pit.cook, 1.5)
         other.update_pit_kilns(0.1)

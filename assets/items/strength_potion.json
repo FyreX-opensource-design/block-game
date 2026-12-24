@@ -1,0 +1,15 @@
+{
+  "id": "strength_potion",
+  "lang": "block.strength_potion",
+  "tab": [],
+  "model": "block",
+  "block": "strength_potion",
+  "max_stack": 64,
+  "left": "none",
+  "right": "place",
+  "durability": 0,
+  "mining_level": 0,
+  "mining_speed": 1,
+  "attack": 0,
+  "food": 0
+}

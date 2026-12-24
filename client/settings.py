@@ -17,6 +17,11 @@ DEFAULT_SETTINGS = {
     "arrow_key_look": False,
     "arrow_keys_look": False,
     "arrow_look": False,
+    # Animation framerate: frames per unit of anim_time.
+    # Default 0.4 = 10ms per frame at 60fps.
+    # Higher values = faster animation. Set to 0 to disable animation.
+    # Per-type overrides: each animated block's JSON "frame_rate" takes precedence.
+    "anim_frame_rate": 0.4,
 }
 
 ARROW_CAMERA_SETTINGS = (
@@ -121,6 +126,7 @@ def save_settings(settings, folder=None):
             "web_ui_enabled": bool(settings.get("web_ui_enabled", False)),
             "web_ui_port": int(settings.get("web_ui_port", 5000)),
             "arrow_key_camera": arrow_camera,
+            "anim_frame_rate": float(settings.get("anim_frame_rate", 0.4)),
         }
         path.write_text(json.dumps(data, indent=2))
     except Exception:

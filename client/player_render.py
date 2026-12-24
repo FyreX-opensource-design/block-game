@@ -7,6 +7,7 @@ from server.images import read_png
 from server.items import ITEMS
 from server.player_model import (
     PART_ORDER,
+    _rotation_y,
     build_fp_arm_mesh,
     build_player_meshes,
     first_person_arm_matrix,
@@ -16,6 +17,7 @@ from server.player_model import (
     third_person_nocked_arrow_matrix,
     limb_pose,
     model_matrix,
+    sleep_matrix,
     transform_vertices,
 )
 from server.stacks import stack_id
@@ -35,15 +37,26 @@ class PlayerMeshes:
         self.parts = build_player_meshes()
         self.fp_arm = build_fp_arm_mesh()
 
-    def posed_vertices(self, position, yaw, poses, parts=None):
+    def posed_vertices(self, position, yaw, poses, parts=None, sleeping=False):
         names = PART_ORDER if parts is None else parts
         chunks = []
         index_chunks = []
         base = 0
+        sleep = sleep_matrix(position, yaw) if sleeping else None
+        stand = None
+        if sleep is not None:
+            # Sleep is applied in feet-origin body space, before each part pivot.
+            stand = np.eye(4, dtype=np.float32)
+            stand[:3, :3] = _rotation_y(yaw)[:3, :3]
+            stand[0, 3] = position[0]
+            stand[1, 3] = position[1]
+            stand[2, 3] = position[2]
         for name in names:
             vertices, indices = self.parts[name]
             pitch, roll, _yaw = poses.get(name, (0.0, 0.0, 0.0))
             matrix = model_matrix(position, yaw, name, pitch=pitch, roll=roll)
+            if sleep is not None:
+                matrix = sleep @ np.linalg.inv(stand) @ matrix
             transformed = transform_vertices(vertices, matrix)
             chunks.append(transformed)
             index_chunks.append(indices + base)
@@ -76,6 +89,10 @@ def walk_speed(player):
 
 
 def third_person_pose(player, time):
+    from server.silkin import player_in_cocoon
+
+    if player_in_cocoon(player):
+        return limb_pose(0.0, 0.0, player.yaw, pitch=0.0)
     pitch = getattr(player, "pitch", 0.0)
     return limb_pose(time, walk_speed(player), player.yaw, pitch=pitch)
 
@@ -95,9 +112,11 @@ def held_item_mesh(item_id, matrix, atlas="block"):
     if item.model == "block" and item.block in BLOCKS:
         return _block_cube(item.block, matrix), "block"
     if item.model == "flat":
-        return _flat_item(item, matrix), "item"
+        mesh = _flat_item(item, matrix)
+        return (mesh, None), "item"
     if item.model == "axes":
-        return _debug_axes_mesh(item, matrix), "item"
+        mesh = _debug_axes_mesh(item, matrix)
+        return (mesh, None), "item"
     return None
 
 
@@ -156,6 +175,7 @@ def _block_cube(block_id, matrix):
     inset = 0.001
     vertices = []
     indices = []
+    colors = []
 
     is_half_slab = bool(block.properties.get("slab") and not block.properties.get("double_slab"))
     y_center_offset = 0.125 if is_half_slab else 0.0
@@ -163,6 +183,9 @@ def _block_cube(block_id, matrix):
     elements = getattr(block, "inventory_elements", None) or (block.elements if (hasattr(block, "elements") and block.elements) else None)
     if not elements:
         elements = [{"from": [0, 0, 0], "to": [16, 16, 16], "faces": {i: block.face_uvs[i] for i in range(6) if block.face_uvs[i] is not None}}]
+
+    rk = getattr(block, "render_kind", None)
+    animated = rk is not None and rk > 0
 
     for element in elements:
         orig = element["from"]
@@ -197,9 +220,31 @@ def _block_cube(block_id, matrix):
             for corner, (u, v) in zip((a, b, c, d), uv):
                 vertices.extend((*corner, *normal, u, v))
             indices.extend((base, base + 1, base + 2, base, base + 2, base + 3))
+            # Animated block: the entity shader reads a per-vertex color that
+            # encodes the animation kind (g) and an enable flag (r > 1.5), so
+            # every vertex needs a color entry. Side faces get the animation
+            # color; top/bottom get a neutral color (r <= 1.5) so the color
+            # buffer stays aligned with the vertex buffer.
+            if animated:
+                face_color = np.array(
+                    [2.0, float(rk), 0.0] if f_idx not in (2, 3) else [0.0, 0.0, 0.0],
+                    dtype=np.float32,
+                )
+                for _ in range(4):
+                    colors.append(face_color)
 
     raw = np.asarray(vertices, dtype=np.float32)
-    return transform_vertices(raw, matrix), np.asarray(indices, dtype=np.uint32)
+    result_vertices = transform_vertices(raw, matrix)
+    if colors:
+        result_colors = np.array(colors, dtype=np.float32)
+        # Colors are in local space; entity shader reads them directly since
+        # held blocks don't rotate colors with the transformation matrix.
+        # Actually the shader reads per-vertex color, so we need colors in
+        # the transformed space. But since colors are uniform per face and
+        # the shader only checks in_color.r > 1.5 and in_color.g for kind,
+        # the direction doesn't matter — just the RGB components.
+        return (result_vertices, np.asarray(indices, dtype=np.uint32)), result_colors
+    return (result_vertices, np.asarray(indices, dtype=np.uint32)), None
 
 
 def falling_block_mesh(block_id, pos):
@@ -403,6 +448,20 @@ def item_hold_matrix(player, poses, first_person=False, eye=None, item_id=""):
         item_scale=0.55 if flat else 0.75,
         flat=flat,
         pull=pull,
+    )
+
+
+def mob_held_matrix(position, yaw, poses, item_id=""):
+    """Put a mob's mainhand item in the right hand using that mob's arm pose."""
+    arm_pitch, _arm_roll, _unused = poses.get("arm_r", (0.0, 0.0, 0.0))
+    item = ITEMS.get(item_id)
+    flat = item is not None and item.model in ("flat", "axes")
+    return held_item_matrix(
+        position,
+        yaw,
+        arm_pitch,
+        item_scale=0.55 if flat else 0.75,
+        flat=flat,
     )
 
 

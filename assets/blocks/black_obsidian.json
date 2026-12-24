@@ -1,0 +1,16 @@
+{
+  "id": "black_obsidian",
+  "lang": "block.black_obsidian",
+  "tab": "building",
+  "model": "cube",
+  "hardness": 12.0,
+  "tool": "pickaxe",
+  "mining_level": 3,
+  "loot_table": "blocks/black_obsidian",
+  "sound": "stone",
+  "textures": {
+    "top": "black_obsidian",
+    "side": "black_obsidian",
+    "bottom": "black_obsidian"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "id": "thick",
+  "name": "Thick Potion",
+  "fluid": "thick_potion",
+  "color": [
+    186,
+    168,
+    142
+  ],
+  "duration": 0,
+  "amplifier": 0,
+  "splash": true,
+  "effects": []
+}

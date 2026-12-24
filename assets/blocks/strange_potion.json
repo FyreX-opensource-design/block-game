@@ -1,0 +1,22 @@
+{
+  "id": "strange_potion",
+  "lang": "block.strange_potion",
+  "model": "cube",
+  "render": "cutout",
+  "solid": false,
+  "opacity": 0.55,
+  "hardness": 100.0,
+  "tool": "none",
+  "mining_level": 0,
+  "properties": {
+    "fluid": "strange_potion",
+    "level": 8,
+    "potion": true
+  },
+  "textures": {
+    "top": "strange_potion",
+    "side": "strange_potion",
+    "bottom": "strange_potion"
+  },
+  "creative": false
+}

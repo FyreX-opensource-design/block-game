@@ -2,6 +2,7 @@
   "id": "lichen_atoll",
   "name": "Lichen Atoll",
   "variant_of": "ocean",
+  "priority": 2,
   "inland": false,
   "valid_spawn": false,
   "variant_noise": {

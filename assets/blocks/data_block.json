@@ -1,0 +1,17 @@
+{
+  "id": "data_block",
+  "lang": "block.data_block",
+  "tab": "machines",
+  "model": "cube",
+  "hardness": 50.0,
+  "tool": "pickaxe",
+  "mining_level": 0,
+  "loot_table": "blocks/data_block",
+  "sound": "stone",
+  "solid": true,
+  "textures": {
+    "top": "data_block",
+    "side": "data_block",
+    "bottom": "data_block"
+  }
+}

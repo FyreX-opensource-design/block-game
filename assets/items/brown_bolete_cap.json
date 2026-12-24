@@ -1,0 +1,11 @@
+{
+  "id": "brown_bolete_cap",
+  "lang": "block.brown_bolete_cap",
+  "tab": "natural",
+  "model": "block",
+  "block": "brown_bolete_cap",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

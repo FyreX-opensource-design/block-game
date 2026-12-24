@@ -1,0 +1,14 @@
+{
+  "id": "regeneration",
+  "name": "Regeneration",
+  "color": [
+    240,
+    90,
+    140
+  ],
+  "beneficial": true,
+  "tick": {
+    "interval": 2.5,
+    "heal": 1
+  }
+}

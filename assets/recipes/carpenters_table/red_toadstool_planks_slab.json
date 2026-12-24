@@ -1,0 +1,14 @@
+{
+  "id": "red_toadstool_planks_slab",
+  "type": "carpenters_table",
+  "pattern": [
+    "###"
+  ],
+  "key": {
+    "#": "red_toadstool_planks"
+  },
+  "result": {
+    "item": "red_toadstool_planks_slab",
+    "count": 6
+  }
+}

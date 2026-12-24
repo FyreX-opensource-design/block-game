@@ -1,0 +1,11 @@
+{
+  "id": "ink_shroom",
+  "block": "ink_shroom",
+  "chance": 0.12,
+  "surfaces": [
+    "mycelium",
+    "podzol",
+    "dirt",
+    "grass"
+  ]
+}

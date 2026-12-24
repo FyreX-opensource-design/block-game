@@ -35,7 +35,15 @@
     "curve": "smoothstep"
   },
   "trees": ["redwood"],
-  "decorations": ["double_tall_grass", "double_fern", "fern", "tall_grass"],
+  "decorations": [
+    "double_tall_grass",
+    "double_fern",
+    "fern",
+    "tall_grass",
+    {"feature": "brown_shroom", "chance": 0.045},
+    {"feature": "red_shroom", "chance": 0.03},
+    {"feature": "ink_shroom", "chance": 0.02}
+  ],
   "grass_color": "#2f5a32",
   "foliage_color": "#245438"
 }

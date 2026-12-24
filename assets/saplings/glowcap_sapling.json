@@ -1,0 +1,9 @@
+{
+  "id": "glowcap_sapling",
+  "block": "glowcap_sapling",
+  "trees": [
+    "glowcap"
+  ],
+  "min_time": 900,
+  "max_time": 1800
+}

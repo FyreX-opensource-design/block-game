@@ -1,0 +1,11 @@
+{
+  "id": "brown_bolete_planks_slab_from_brown_bolete_planks_vertical_slab",
+  "type": "crafting_shapeless",
+  "ingredients": [
+    "brown_bolete_planks_vertical_slab"
+  ],
+  "result": {
+    "item": "brown_bolete_planks_slab",
+    "count": 1
+  }
+}

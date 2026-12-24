@@ -1,0 +1,11 @@
+{
+  "id": "brown_bolete_planks",
+  "type": "crafting_shapeless",
+  "ingredients": [
+    "brown_bolete_stem"
+  ],
+  "result": {
+    "item": "brown_bolete_planks",
+    "count": 4
+  }
+}

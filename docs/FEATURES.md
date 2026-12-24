@@ -67,6 +67,27 @@ Grass surfaces dynamically adapt their color according to the local biome:
 
 ---
 
+## 2.5. Block Animation & Framerate
+
+Certain blocks (e.g. `fire`, `blue_fire`) display multi-frame animations driven by the global `anim_time` variable, which advances with the game's day/night cycle.
+
+- **Atlas Stacking**:
+  - Animated textures are stored as vertical tiles below the regular texture tiles in the shader's atlas (Y-axis stacking).
+  - Each animated block has a fixed number of frames (currently 4), loaded from `fire.png`–`fire_4.png` and `blue_fire.png`–`blue_fire_4.png`.
+  - Block entries in `assets/blocks/*.json` declare an `"animation"` array listing the frame texture names in order.
+- **Frame Selection**:
+  - The shader selects a frame index via `mod(floor(anim_time × anim_frame_rate), 4.0)`.
+  - The `anim_frame_rate` uniform controls how many frames advance per unit of `anim_time`.
+- **Framerate Configuration**:
+  - `anim_frame_rate` is set in `client/settings.py` under `"anim_frame_rate"` (default: `0.4`).
+  - A per-type override exists: `"blue_fire_frame_rate"` in settings.
+  - At 60 FPS, `0.4` yields 10 ms per frame (4 frames cycle in 40 ms).
+  - Set to `0` to freeze animation; increase for faster cycles; decrease for slower ones.
+  - **Per-Block Override**: Block entries in `assets/blocks/*.json` support an optional `"frame_rate"` field that overrides the settings default for that animation type.
+  - The shader uses per-type uniforms (`fire_frame_rate` and `blue_fire_frame_rate`), selected at runtime by `in_color.g` to distinguish fire (kind 1) from blue_fire (kind 2).
+
+---
+
 ## 3. Dynamic Multi-Spectral Lighting & Day/Night Cycle
 
 The lighting engine simulates realistic sunlight and multi-spectral block illumination:
@@ -271,9 +292,75 @@ More launch options are in `docs/MULTIPLAYER.md`.
   - Hotbar and container UI.
 - **Chat & In-Game Commands**:
   - Press `T` for chat, `/` for command entry.
-  - Commands include: `/help`, `/pos`, `/biome`, `/tp`, `/say`, `/seed`, `/light`, `/vision`, `/time`, `/spawn`, `/spawnpoint`, `/home`, `/delhome`, `/setworldspawn`, `/worldspawn`, `/gamemode`.
+  - Commands include: `/help`, `/pos`, `/biome`, `/tp`, `/say`, `/seed`, `/light`, `/vision`, `/time`, `/spawn`, `/spawnpoint`, `/home`, `/delhome`, `/setworldspawn`, `/worldspawn`, `/gamemode`, `/structure`, `/jigsaw`, `/datablock`.
 - **Per-Player Spawn Points**:
   - `/spawnpoint [x [y] z]` (alias `/sethome`) sets your personal spawn point; with no coordinates it uses your current position.
   - `/home` teleports you back to your personal spawn point; `/delhome` (or `/spawnpoint clear`) clears it.
   - Each player's spawn point is stored per player (per-player JSON files in multiplayer, the world's player record in singleplayer) and is used when that player joins the world.
+
+---
+
+## 15. Structure Blocks, Jigsaws, and World Types
+
+Creative inventory **Machines** has four builder blocks. They are meant for copying rooms and stitching them together, the way Minecraft structure and jigsaw blocks work. New worlds can also pick a **World Type** on the create screen.
+
+### Structure Block
+
+Place one, look at it, then set the region from chat. The default box is 5×5×5 starting one block above the structure block. Looking at it draws that box in the world: **cyan for save**, **magenta for load**. Holding a structure block also outlines nearby ones.
+
+| Command | What it does |
+| :--- | :--- |
+| `/structure info` | Print mode, name, size, offset, and origin |
+| `/structure name <id>` | Name the template (`hut`, `room_wing`, …) |
+| `/structure size <x> <y> <z>` | Region size, 1 to 64 on each axis |
+| `/structure offset <x> <y> <z>` | Corner relative to the block. Default `0 1 0` |
+| `/structure mode save` or `load` | Choose capture or paste |
+| `/structure save [id]` | Write the region to the world save |
+| `/structure load [id]` | Paste at the offset origin |
+
+Right-click saves or loads. Sneak-right-click switches save/load. Saved files live in the world folder as `structures/<id>.json`. Load also looks in `assets/structures`. Air in the template overwrites the world. **Structure void** leaves whatever was already there. Loading expands jigsaws and runs data blocks.
+
+### Jigsaw
+
+Jigsaws are the connectors between pieces. They place facing you, with an arrow on the front. A yellow pointer and a box on the next cell show the output direction. Sneak-right-click rotates south → west → north → east.
+
+| Command | What it does |
+| :--- | :--- |
+| `/jigsaw info` | Print name, target, pool, facing, replacement |
+| `/jigsaw name <id>` | This piece's connector name |
+| `/jigsaw target <id>` | Name to look for on the next piece |
+| `/jigsaw pool <id>` | Template pool to pick from |
+| `/jigsaw facing <dir>` | `north`, `south`, `east`, `west`, `up`, or `down` |
+| `/jigsaw replacement <block>` | Block that replaces both jigsaws after they connect |
+
+A pool is JSON in the world `template_pools/` folder or `assets/template_pools/`:
+
+```json
+{
+  "id": "test_rooms",
+  "elements": [
+    { "structure": "room_wing", "weight": 1 }
+  ]
+}
+```
+
+The start piece's jigsaw `target` must match the next piece's jigsaw `name`. Facing must be opposite after rotation. Loading the start structure walks those links (up to 24 pieces).
+
+### Data Block
+
+Sit it on a chest, or stand it where a mob should appear. It runs when the structure is generated, then removes itself.
+
+| Command | What it does |
+| :--- | :--- |
+| `/datablock info` | Print mode, loot table, and mob |
+| `/datablock chest <loot_table>` | Fill the container below, e.g. `chests/ruined_cottage` |
+| `/datablock spawn <mob>` | Spawn that mob at the block, e.g. `pig` |
+
+### Structure Void
+
+Use it in a template wherever you do **not** want to overwrite the world. Air still clears the cell.
+
+### World Types
+
+The create-world screen cycles **Default** (noise terrain, caves, trees, ruins) and **Superflat** (bedrock, two dirt, grass; no caves or villages). Types are JSON in `assets/world_types/`. Superflat spawn stands on the grass. `y = 0` bedrock does not break. Add another JSON there to define a new generator (`noise` or `flat`) with its own layers and flags. The type is stored on the world save.
 

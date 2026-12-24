@@ -1,0 +1,14 @@
+{
+  "id": "hunger",
+  "name": "Hunger",
+  "color": [
+    90,
+    70,
+    40
+  ],
+  "harmful": true,
+  "tick": {
+    "interval": 4.0,
+    "hunger": 1
+  }
+}

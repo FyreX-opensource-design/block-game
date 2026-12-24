@@ -14,6 +14,12 @@ SALT_WATER_SOURCE = "salt_water"
 SALT_WATER_FALLING = "salt_water_falling"
 BRACKISH_WATER_SOURCE = "brackish_water"
 BRACKISH_WATER_FALLING = "brackish_water_falling"
+WATER_KINDS = frozenset({"water", "salt_water", "brackish_water"})
+LAVA_OBSIDIAN = {
+    "lava": "obsidian",
+    "blue_lava": "blue_obsidian",
+    "black_lava": "black_obsidian",
+}
 
 CARDINALS = ((1, 0), (-1, 0), (0, 1), (0, -1))
 CARDINAL_FOR_FACING = {
@@ -36,6 +42,9 @@ class FluidDefinition:
         dropoff_distance=4,
         infinite_source=True,
         push_strength=1.0,
+        effects=(),
+        contact_duration=4.0,
+        drink_clears=False,
     ):
         self.id = str(fluid_id)
         self.block = str(block or fluid_id)
@@ -48,6 +57,9 @@ class FluidDefinition:
         self.dropoff_distance = max(1, int(dropoff_distance))
         self.infinite_source = bool(infinite_source)
         self.push_strength = float(push_strength)
+        self.effects = tuple(effects or ())
+        self.contact_duration = max(0.0, float(contact_duration))
+        self.drink_clears = bool(drink_clears)
 
 
 def fluid_from_mapping(entry, source=""):
@@ -63,6 +75,21 @@ def fluid_from_mapping(entry, source=""):
     dropoff_distance = int(entry.get("dropoff_distance", DROPOFF_MAX_DIST))
     infinite_source = bool(entry.get("infinite_source", True))
     push_strength = float(entry.get("push_strength", 1.0))
+    raw_effects = entry.get("effects", ())
+    effects = []
+    if isinstance(raw_effects, dict):
+        raw_effects = (raw_effects,)
+    for row in raw_effects or ():
+        if isinstance(row, str):
+            effects.append({"id": row, "duration": float(entry.get("contact_duration", 4.0) or 4.0), "amplifier": 0})
+        elif isinstance(row, dict) and row.get("id"):
+            effects.append(
+                {
+                    "id": str(row["id"]),
+                    "duration": float(row.get("duration", entry.get("contact_duration", 4.0)) or 4.0),
+                    "amplifier": int(row.get("amplifier", 0) or 0),
+                }
+            )
     return FluidDefinition(
         fluid_id=fluid_id,
         block=block,
@@ -72,6 +99,9 @@ def fluid_from_mapping(entry, source=""):
         dropoff_distance=dropoff_distance,
         infinite_source=infinite_source,
         push_strength=push_strength,
+        effects=tuple(effects),
+        contact_duration=float(entry.get("contact_duration", 4.0) or 4.0),
+        drink_clears=bool(entry.get("drink_clears", False)),
     )
 
 
@@ -210,6 +240,68 @@ FILLED_BUCKETS = {
 }
 
 
+def _register_potion_buckets():
+    skip = {"water", "salt_water", "brackish_water", "milk", "lava", "blue_lava", "black_lava"}
+    for fluid_id in FLUIDS:
+        if fluid_id in skip:
+            continue
+        bucket_id = f"{fluid_id}_bucket"
+        if ("iron_bucket", fluid_id) not in BUCKET_FLUID_MAP:
+            BUCKET_FLUID_MAP[("iron_bucket", fluid_id)] = bucket_id
+            BUCKET_FLUID_MAP[("bucket", fluid_id)] = bucket_id
+        FILLED_BUCKETS.setdefault(bucket_id, (fluid_id, "iron_bucket"))
+
+
+def _register_potion_bottles():
+    skip = {"water", "salt_water", "brackish_water", "milk", "lava", "blue_lava", "black_lava"}
+    for fluid_id in FLUIDS:
+        bottle_id = "water_bottle" if fluid_id == "water" else f"{fluid_id}_bottle"
+        splash_id = "splash_water_bottle" if fluid_id == "water" else f"splash_{fluid_id}_bottle"
+        FILLED_BOTTLES.setdefault(bottle_id, (fluid_id, "glass_bottle"))
+        if fluid_id not in skip or fluid_id == "water":
+            FILLED_BOTTLES.setdefault(splash_id, (fluid_id, "splash_bottle"))
+
+
+EMPTY_BOTTLES = {"glass_bottle": "water_bottle", "splash_bottle": "splash_water_bottle"}
+FILLED_BOTTLES = {}
+
+
+def is_empty_bottle(item_id):
+    return item_id in EMPTY_BOTTLES
+
+
+def is_filled_bottle(item_id):
+    return item_id in FILLED_BOTTLES
+
+
+def is_splash_bottle(item_id):
+    return str(item_id or "").startswith("splash_")
+
+
+def get_filled_bottle(bottle_id, fluid_id="water"):
+    if bottle_id == "splash_bottle":
+        return "splash_water_bottle" if fluid_id == "water" else f"splash_{fluid_id}_bottle"
+    if bottle_id == "glass_bottle":
+        return "water_bottle" if fluid_id == "water" else f"{fluid_id}_bottle"
+    return None
+
+
+def get_bottle_fluid(item_id):
+    if item_id in FILLED_BOTTLES:
+        return FILLED_BOTTLES[item_id][0]
+    return None
+
+
+def get_bottle_empty(item_id):
+    if item_id in FILLED_BOTTLES:
+        return FILLED_BOTTLES[item_id][1]
+    return None
+
+
+_register_potion_buckets()
+_register_potion_bottles()
+
+
 def is_empty_bucket(item_id):
     return item_id in EMPTY_BUCKETS
 
@@ -314,6 +406,29 @@ def is_lava(block_id):
 
 def is_water(block_id):
     return is_fluid(block_id) and not is_lava(block_id)
+
+
+def lava_water_meet(active_block, active_pos, neighbor_block, neighbor_pos):
+    """Lava touching water hardens. Water quenching a lava source makes that lava's obsidian."""
+    active_type = get_fluid_type(active_block)
+    neighbor_type = get_fluid_type(neighbor_block)
+    active_lava = is_lava(active_block)
+    neighbor_lava = is_lava(neighbor_block)
+    active_water = active_type in WATER_KINDS
+    neighbor_water = neighbor_type in WATER_KINDS
+    if not ((active_lava and neighbor_water) or (neighbor_lava and active_water)):
+        return None
+    if active_lava:
+        lava_block, lava_pos, lava_type = active_block, active_pos, active_type
+    else:
+        lava_block, lava_pos, lava_type = neighbor_block, neighbor_pos, neighbor_type
+    if is_fluid_source(lava_block):
+        result = LAVA_OBSIDIAN.get(lava_type)
+    else:
+        result = "cobble"
+    if not result:
+        return None
+    return lava_pos, result
 
 
 # Color, then how soon the view fades, then where it is solid.
@@ -1331,6 +1446,18 @@ class FluidSystem:
                     if is_fluid(nbr):
                         nbr_type = get_fluid_type(nbr)
                         if nbr_type and active_type and nbr_type != active_type:
+                            quenched = lava_water_meet(active_fluid, (x, y, z), nbr, (nx, ny, nz))
+                            if quenched is not None:
+                                (tx, ty, tz), res_blk = quenched
+                                old_blk = self.world.get_block(tx, ty, tz)
+                                if res_blk and res_blk != old_blk and self.world.set_block(tx, ty, tz, res_blk):
+                                    changed_blocks.append((tx, ty, tz, res_blk))
+                                    self.schedule(tx, ty, tz)
+                                    if (tx, ty, tz) == (x, y, z):
+                                        active_fluid = res_blk
+                                        active_type = get_fluid_type(active_fluid)
+                                        active_is_source = False
+                                continue
                             meet_recipe = find_fluid_meet_recipe(active_type, nbr_type)
                             if meet_recipe is not None:
                                 nbr_is_source = is_fluid_source(nbr)

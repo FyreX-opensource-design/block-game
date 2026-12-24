@@ -1,0 +1,26 @@
+{
+  "id": "glowcap_cap",
+  "lang": "block.glowcap_cap",
+  "tab": "natural",
+  "model": "cube",
+  "render": "cutout",
+  "hardness": 0.2,
+  "tool": "none",
+  "mining_level": 0,
+  "loot_table": "blocks/glowcap_cap",
+  "textures": {
+    "top": "glowcap_cap",
+    "side": "glowcap_cap",
+    "bottom": "glowcap_cap"
+  },
+  "properties": {
+    "leaf": true,
+    "decayable": true
+  },
+  "fluorescence": {
+    "texture": "glowcap_cap_glow",
+    "start": 2,
+    "full": 8,
+    "strength": 1
+  }
+}

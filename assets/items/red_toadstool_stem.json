@@ -1,0 +1,14 @@
+{
+  "id": "red_toadstool_stem",
+  "lang": "block.red_toadstool_stem",
+  "tab": [
+    "building",
+    "natural"
+  ],
+  "model": "block",
+  "block": "red_toadstool_stem",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

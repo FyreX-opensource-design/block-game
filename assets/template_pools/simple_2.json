@@ -1,0 +1,9 @@
+{
+  "id": "simple_2",
+  "elements": [
+    {
+      "structure": "simple_1",
+      "weight": 1
+    }
+  ]
+}

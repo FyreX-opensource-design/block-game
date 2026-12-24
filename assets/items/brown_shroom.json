@@ -1,0 +1,12 @@
+{
+  "id": "brown_shroom",
+  "lang": "block.brown_shroom",
+  "tab": "natural",
+  "model": "flat",
+  "block": "brown_shroom",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0,
+  "texture": "brown_shroom"
+}

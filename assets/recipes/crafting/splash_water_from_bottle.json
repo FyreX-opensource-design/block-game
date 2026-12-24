@@ -1,0 +1,12 @@
+{
+  "id": "splash_water_from_bottle",
+  "type": "crafting_shapeless",
+  "ingredients": [
+    "water_bottle",
+    "sulfur"
+  ],
+  "result": {
+    "item": "splash_water_bottle",
+    "count": 1
+  }
+}

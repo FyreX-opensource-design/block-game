@@ -1,0 +1,11 @@
+{
+  "id": "thick_potion",
+  "block": "thick_potion",
+  "flow_distance": 2,
+  "speed": 0.4,
+  "dropoff_distance": 2,
+  "infinite_source": false,
+  "push_strength": 0.4,
+  "effects": [],
+  "contact_duration": 4.0
+}

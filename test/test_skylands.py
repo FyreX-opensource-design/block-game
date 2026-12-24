@@ -1,3 +1,4 @@
+import tempfile
 import time
 import unittest
 
@@ -5,11 +6,13 @@ from server.blocks import BLOCKS, WORLD_HEIGHT
 from server.items import ITEMS
 from server.loot import can_harvest, get_block_drops
 from server.network import MultiplayerServer
+from server.player import Player
 from server.recipes import craft_match, smelt_match
 from server.portal import FRAME_BLOCK, extinguish_around, light_portal
 from server.skylands import (
     PORTAL_BLOCK,
     arrival_in_overworld,
+    arrival_in_skylands,
     clear_testing_spawn_portal,
     crossed_overworld_ceiling,
     crossed_skylands_floor,
@@ -253,6 +256,48 @@ class SkylandsWorldTests(unittest.TestCase):
         self.assertTrue(player_touches_portal(overworld, inside))
         arrived = portal_arrival_in_overworld(overworld, ox + 1.5, oz + 3.5)
         self.assertFalse(player_touches_portal(overworld, arrived))
+        # The far interior column used to place the return on the other portal block.
+        far = portal_arrival_in_overworld(overworld, ox + 2.5, oz + 3.5)
+        self.assertFalse(player_touches_portal(overworld, far))
+        import math
+
+        self.assertNotEqual(
+            overworld.get_block(math.floor(far[0]), math.floor(far[1]), math.floor(far[2])),
+            PORTAL_BLOCK,
+        )
+
+    def test_portal_travel_builds_a_return_portal_when_missing(self):
+        from server.skylands import find_portal_near
+
+        overworld = World(seed=7, caves=[], load_entities=False)
+        sky = World(seed=7, dimension="skylands", load_entities=False)
+        arrived = portal_arrival_in_overworld(overworld, 24.5, -8.5)
+        portal = find_portal_near(overworld, arrived[0], arrived[2], around_y=arrived[1], radius=12)
+        self.assertIsNotNone(portal)
+        self.assertEqual(overworld.get_block(*portal), PORTAL_BLOCK)
+        self.assertTrue(
+            any(
+                overworld.get_block(portal[0] + dx, portal[1] + dy, portal[2] + dz) == FRAME_BLOCK
+                for dx in range(-2, 3)
+                for dy in range(-2, 4)
+                for dz in range(-2, 3)
+                if dx or dy or dz
+            )
+        )
+        self.assertFalse(player_touches_portal(overworld, arrived))
+        again = portal_arrival_in_overworld(overworld, 24.5, -8.5)
+        self.assertEqual(
+            find_portal_near(overworld, again[0], again[2], around_y=again[1], radius=12),
+            portal,
+        )
+        fall = arrival_in_overworld(24.5, -8.5)
+        self.assertEqual(fall[1], WORLD_HEIGHT - 2)
+        sky_fall = arrival_in_skylands(sky, 12.0, 12.0)
+        self.assertFalse(player_touches_portal(sky, sky_fall))
+        sky_arrived = portal_arrival_in_skylands(sky, 12.0, 12.0)
+        sky_portal = find_portal_near(sky, sky_arrived[0], sky_arrived[2], around_y=sky_arrived[1], radius=12)
+        self.assertIsNotNone(sky_portal)
+        self.assertEqual(sky.get_block(*sky_portal), PORTAL_BLOCK)
 
     def test_ruined_portal_structure_and_ignition(self):
         self.assertTrue(any(structure.id == "ruined_skylands_portal" for structure in STRUCTURES))
@@ -275,8 +320,11 @@ class SkylandsWorldTests(unittest.TestCase):
             (ox + 2, oy + 3, oz, PORTAL_BLOCK),
         ])
         self.assertEqual(world.get_block(ox + 1, oy + 1, oz), PORTAL_BLOCK)
+        # The middle side frame only touches one interior cell. That cell used
+        # to be skipped because it no longer had a frame neighbor.
         world.set_block(ox, oy + 2, oz, "air")
-        self.assertEqual(world.get_block(ox + 1, oy + 1, oz), "air")
+        for u, v in ((1, 1), (1, 2), (1, 3), (2, 1), (2, 2), (2, 3)):
+            self.assertEqual(world.get_block(ox + u, oy + v, oz), "air", (u, v))
         self.assertEqual(extinguish_around(world, ox, oy + 2, oz), [])
 
     def test_background_generation_keeps_skylands_islands(self):
@@ -362,8 +410,252 @@ class SkylandsWorldTests(unittest.TestCase):
         self.assertGreater(attack_damage(sword, Zombie()), ITEMS["iron_sword"].attack)
         self.assertLess(attack_damage(sword, Cow()), ITEMS["iron_sword"].attack)
 
+    def test_returning_through_a_portal_remeshes_resident_overworld_chunks(self):
+        from unittest.mock import MagicMock
+
+        from client.app import Game
+
+        overworld = World(seed=7, caves=[], load_entities=False)
+        sky = World(seed=7, dimension="skylands", caves=[], load_entities=False)
+        overworld.start_background_generator = lambda *a, **k: None
+        overworld.sync = lambda *a, **k: (None, [])
+        keys = []
+        for dx in range(-1, 2):
+            for dy in range(4, 7):
+                for dz in range(-1, 2):
+                    overworld.load_chunk(dx, dy, dz)
+                    keys.append((dx, dy, dz))
+        overworld.dirty.clear()
+        player = Player(sky)
+        player.uuid = "portal-return"
+        player.pos[:] = [8.0, 80.0, 8.0]
+        uploaded = []
+        gpu = {}
+        game = MagicMock()
+        game.world = sky
+        game.overworld = overworld
+        game.skylands = sky
+        game.player = player
+        game.renderer = MagicMock()
+        game.renderer.chunks = gpu
+        game.renderer.drop = gpu.pop
+        game.network_client = None
+        game._smoke = True
+        game._fresh_spawn = False
+        game._persist_world = lambda: None
+        game.set_exclusive_mouse = lambda *_a, **_k: None
+        game._bind_local_world = lambda _world: None
+        game._upload = lambda key: uploaded.append(key) or gpu.__setitem__(key, True)
+        Game._switch_local_world(game, overworld, [8.0, 70.0, 8.0])
+        self.assertEqual(game.mode, "loading")
+        self.assertFalse(game.ready)
+        self.assertFalse(gpu)
+        steps = 0
+        while game.mode == "loading" and not game.ready and steps < 200:
+            Game._bootstrap_step(game)
+            steps += 1
+        self.assertTrue(game.ready)
+        self.assertEqual(game.mode, "play")
+        self.assertTrue(set(keys).issubset(set(uploaded)))
+
+    def test_multiplayer_chunks_mesh_on_the_frame_budget(self):
+        from unittest.mock import MagicMock
+
+        import numpy as np
+
+        from client.app import Game
+        from server.network import encode_chunk
+        from server.world import World
+
+        world = World(seed=3, caves=[], ores=[], features=[], load_entities=False)
+        world.simulate_blocks = False
+        uploaded = []
+        game = MagicMock()
+        game.world = world
+        game.player = Player(world)
+        game.player.pos[:] = [8.0, 20.0, 8.0]
+        game.network_client = MagicMock()
+        game.network_client.connected = True
+        game.network_client.poll_events.return_value = [
+            {
+                "type": "chunk",
+                "cx": 0,
+                "cy": 1,
+                "cz": 0,
+                "data": encode_chunk(np.zeros((16, 16, 16), dtype=np.uint16)),
+            }
+        ]
+        game.other_players = {}
+        game.mode = "loading"
+        game.ready = False
+        game._smoke = True
+        game._pending_net_events = []
+        game.renderer = MagicMock()
+        game.renderer.chunks = {}
+        game._upload = lambda key: uploaded.append(key)
+        game._upload_multiplayer_dirty = lambda limit, budget: Game._upload_multiplayer_dirty(game, limit, budget)
+        game._multiplayer_ground_ready = lambda: Game._multiplayer_ground_ready(game)
+        game._finish_multiplayer_load = lambda: Game._finish_multiplayer_load(game)
+
+        Game._network_tick(game, 0.016)
+        self.assertIn((0, 1, 0), world.chunks)
+        self.assertEqual(uploaded, [])
+        self.assertIn((0, 1, 0), world.dirty)
+
+        burst = []
+        for cy in range(16):
+            burst.append(
+                {
+                    "type": "chunk",
+                    "cx": 1,
+                    "cy": cy,
+                    "cz": 0,
+                    "data": encode_chunk(np.zeros((16, 16, 16), dtype=np.uint16)),
+                }
+            )
+        game.network_client.poll_events.return_value = burst
+        game._pending_net_events = []
+        Game._network_tick(game, 0.016)
+        self.assertEqual(sum(1 for key in world.chunks if key[0] == 1), 12)
+        self.assertEqual(len(game._pending_net_events), 4)
+
+        Game._upload_multiplayer_dirty(game, 8, 0.012)
+        self.assertIn((0, 1, 0), uploaded)
+        self.assertLessEqual(len(uploaded), 8)
+        self.assertNotIn((0, 1, 0), world.dirty)
+
 
 class SkylandsClockTests(unittest.TestCase):
+    def test_time_set_from_skylands_updates_the_master_clock(self):
+        from server.dimension_link import SkylandsSession
+
+        world = World(seed=5, caves=[], load_entities=False, day_time=1000.0)
+        session = SkylandsSession(world)
+        session.on_packet({"type": "time_set", "day_time": 18000.0})
+        self.assertEqual(world.day_time, 18000.0)
+
+    def test_skylands_death_transfers_to_overworld_spawn(self):
+        from types import SimpleNamespace
+
+        overworld_spawn = [4.5, 72.0, -2.5]
+        world = World(seed=5, dimension="skylands", caves=[], load_entities=False)
+        server = MultiplayerServer(host="127.0.0.1", port=0, world=world, dimension="skylands")
+        player = Player(world)
+        player.uuid = "sky-dead"
+        player.dead = True
+        player.health = 0.0
+        player.pos = [10.0, 80.0, 10.0]
+        world.register_player(player)
+        sent = []
+        arrivals = []
+        client = SimpleNamespace(
+            uuid="sky-dead",
+            username="Faller",
+            pos=list(player.pos),
+            vel=[0.0, 0.0, 0.0],
+            yaw=0.0,
+            pitch=0.0,
+            transferring=False,
+            send=sent.append,
+        )
+        clock = SimpleNamespace(
+            overworld_spawn=overworld_spawn,
+            send_arrival=arrivals.append,
+        )
+        server.master_address = ("127.0.0.1", 25565)
+        server.clock_client = clock
+        server._send_player_health = lambda *args, **kwargs: None
+        server._save_player_data = lambda *args, **kwargs: None
+        server._respawn_client_player(client, player, cause="fell out of the world")
+        self.assertTrue(client.transferring)
+        self.assertEqual(client.pos, overworld_spawn)
+        self.assertEqual(arrivals[0]["pos"], overworld_spawn)
+        self.assertEqual(arrivals[0]["via"], "respawn")
+        self.assertEqual(sent[0]["type"], "dimension_transfer")
+        self.assertEqual(sent[0]["dimension"], "overworld")
+        self.assertFalse(player.dead)
+
+
+    def test_transfer_login_without_an_arrival_packet_leaves_the_portal(self):
+        import json
+        import math
+
+        from client.network import NetworkClient
+        from server.portal import build_framed_portal
+
+        with tempfile.TemporaryDirectory() as tmp:
+            server = MultiplayerServer(
+                host="127.0.0.1",
+                port=0,
+                saves_dir=tmp,
+                seed=7,
+                world_name="portal_return",
+            )
+            server.start()
+            try:
+                world = server.world
+                sx, sy, sz = world.get_spawn_point()
+                ox, oz = int(math.floor(sx)), int(math.floor(sz))
+                cell = build_framed_portal(world, ox + 2, int(sy), oz + 2, axis="x")
+                self.assertIsNotNone(cell)
+                inside = [cell[0] + 0.5, float(cell[1]), cell[2] + 0.5]
+                self.assertTrue(player_touches_portal(world, inside))
+                server.player_dir.mkdir(parents=True, exist_ok=True)
+                (server.player_dir / "portal-return.json").write_text(
+                    json.dumps({"uuid": "portal-return", "pos": inside, "yaw": 0.0, "pitch": 0.0}),
+                    encoding="utf-8",
+                )
+                client = NetworkClient("127.0.0.1", server.actual_port, "portal-return", "Return")
+                self.assertTrue(client.connect(transfer="late-arrival"))
+                ack = None
+                deadline = time.time() + 4.0
+                while time.time() < deadline and ack is None:
+                    for packet in client.poll_events():
+                        if packet.get("type") == "login_ack":
+                            ack = packet
+                            break
+                    time.sleep(0.02)
+                self.assertIsNotNone(ack)
+                self.assertFalse(player_touches_portal(world, ack["pos"]))
+                joined = server.clients.get("portal-return")
+                self.assertIsNotNone(joined)
+                self.assertFalse(joined.portal_armed)
+                client.disconnect()
+            finally:
+                server.stop()
+
+    def test_first_skylands_login_without_a_player_file(self):
+        from client.network import NetworkClient
+
+        with tempfile.TemporaryDirectory() as tmp:
+            server = MultiplayerServer(
+                host="127.0.0.1",
+                port=0,
+                saves_dir=tmp,
+                seed=3,
+                world_name="sky_login",
+                dimension="skylands",
+            )
+            server.start()
+            client = NetworkClient("127.0.0.1", server.actual_port, "sky-first-join", "Sky")
+            try:
+                self.assertTrue(client.connect())
+                ack = None
+                deadline = time.time() + 4.0
+                while time.time() < deadline and ack is None:
+                    for packet in client.poll_events():
+                        if packet.get("type") == "login_ack":
+                            ack = packet
+                            break
+                    time.sleep(0.02)
+                self.assertIsNotNone(ack)
+                self.assertEqual(ack.get("gamemode"), "survival")
+                self.assertTrue(server.running)
+                self.assertIn("sky-first-join", server.clients)
+            finally:
+                client.disconnect()
+                server.stop()
+
     def test_skylands_server_follows_the_main_world_clock(self):
         world = World(seed=5, caves=[], load_entities=False)
         server = MultiplayerServer(host="127.0.0.1", port=0, world=world)

@@ -1,0 +1,17 @@
+{
+  "id": "structure_block",
+  "lang": "block.structure_block",
+  "tab": "machines",
+  "model": "cube",
+  "hardness": 50.0,
+  "tool": "pickaxe",
+  "mining_level": 0,
+  "loot_table": "blocks/structure_block",
+  "sound": "stone",
+  "solid": true,
+  "textures": {
+    "top": "structure_block",
+    "side": "structure_block",
+    "bottom": "structure_block"
+  }
+}

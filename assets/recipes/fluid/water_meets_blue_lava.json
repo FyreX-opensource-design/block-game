@@ -1,0 +1,9 @@
+{
+  "id": "water_meets_blue_lava",
+  "type": "fluid_meet",
+  "fluids": ["water", "blue_lava"],
+  "flowing_fluid": "water",
+  "source_fluid": "blue_lava",
+  "result": "cobble",
+  "source_result": "blue_obsidian"
+}

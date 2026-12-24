@@ -1,0 +1,15 @@
+{
+  "id": "red_toadstool",
+  "shape": "mushroom",
+  "trunk": "red_toadstool_stem",
+  "leaves": "red_toadstool_cap",
+  "trunk_min": 4,
+  "trunk_extra": 2,
+  "extra_threshold": 0.45,
+  "radius": 3,
+  "leaf_down": 1,
+  "leaf_up": 1,
+  "valid_blocks": [
+    "mycelium"
+  ]
+}

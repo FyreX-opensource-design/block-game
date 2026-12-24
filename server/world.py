@@ -464,14 +464,26 @@ def _label_mask(mask):
 
 
 class World:
-    def __init__(self, seed=0, store=None, caves=None, biomes=None, ores=None, day_time=1000.0, features=None, spawn_point=None, underground_biomes=None, load_entities=True, dimension="overworld", structures=None):
+    def __init__(self, seed=0, store=None, caves=None, biomes=None, ores=None, day_time=1000.0, features=None, spawn_point=None, underground_biomes=None, load_entities=True, dimension="overworld", structures=None, world_type=None):
         self.seed = int(seed)
         self.store = store
         self.day_time = float(day_time)
+        self.night_skip = True
+        self.sleep_vote = 1.0
         self.dimension = str(dimension or "overworld")
         self.clock_slave = False
         self.weather = None
         self.weather_at = 0.0
+        from server.world_types import resolve_world_type
+
+        self.world_type = resolve_world_type(world_type)
+        if self.world_type.generator == "flat" and self.dimension != "skylands":
+            if caves is None:
+                caves = ()
+            if features is None:
+                features = ()
+            if underground_biomes is None:
+                underground_biomes = ()
         if self.dimension == "skylands":
             from server.skylands import SKYLANDS_BIOMES
 
@@ -483,7 +495,7 @@ class World:
             self.biomes = BIOMES if biomes is None else tuple(biomes)
             self.ores = load_ores() if ores is None else tuple(ores)
         from server.features import FEATURES, load_features
-        from server.structures import STRUCTURES, load_structures
+        from server.structures import structures_for_world_type
         from server.underground_biomes import load_underground_biomes
 
         if self.dimension == "skylands":
@@ -492,7 +504,10 @@ class World:
         else:
             self.features = FEATURES if features is None else tuple(features)
             self.underground_biomes = load_underground_biomes() if underground_biomes is None else tuple(underground_biomes)
-        self.structures = STRUCTURES if structures is None else tuple(structures)
+        if structures is None:
+            self.structures = structures_for_world_type(self.world_type)
+        else:
+            self.structures = tuple(structures)
         self.chunks = {}
         self.dirty = set()
         self.modified = set()
@@ -552,6 +567,12 @@ class World:
         from server.chest import ChestSystem
 
         self.chests = ChestSystem(self)
+        from server.structure_markers import StructureMarkerSystem
+
+        self.structure_markers = StructureMarkerSystem(self)
+        from server.brewing import BrewingSystem
+
+        self.brewing = BrewingSystem(self)
         from server.snow import SnowSystem
 
         self.snow = SnowSystem(self)
@@ -647,6 +668,11 @@ class World:
                     was_emitter=True,
                     light_decreased=not furnace.is_lit,
                 )
+
+    def update_brewing(self, dt):
+        brewing = getattr(self, "brewing", None)
+        if brewing is not None:
+            brewing.update(dt)
 
     def update_fluids(self, dt):
         fluid = getattr(self, "fluid", None)
@@ -748,7 +774,8 @@ class World:
         from server.entity import AssetMob, Cow, DesertSkeleton, DesertSpider, DesertZombie, Mob, Pig, Sheep, Skeleton, Spider, Zombie
         from server.mobs import MOBS
 
-        if isinstance(mob_or_type, (Mob, Pig, Sheep, Zombie, Spider, Cow)):
+        spawned_new = not isinstance(mob_or_type, (Mob, Pig, Sheep, Zombie, Spider, Cow))
+        if not spawned_new:
             mob = mob_or_type
             if pos is not None:
                 mob.pos = list(pos)
@@ -764,6 +791,17 @@ class World:
             mob = DesertZombie(pos=pos, vel=vel, yaw=yaw, pitch=pitch)
         elif str(mob_or_type) == "spider":
             mob = Spider(pos=pos, vel=vel, yaw=yaw, pitch=pitch)
+        elif str(mob_or_type) == "arcane_arachnid":
+            mob = Spider(
+                pos=pos,
+                vel=vel,
+                yaw=yaw,
+                pitch=pitch,
+                health=18.0,
+                max_health=18.0,
+                mob_type="arcane_arachnid",
+                name="Arcane Arachnid",
+            )
         elif str(mob_or_type) == "desert_spider":
             mob = DesertSpider(pos=pos, vel=vel, yaw=yaw, pitch=pitch)
         elif str(mob_or_type) == "skeleton":
@@ -776,14 +814,19 @@ class World:
             return None
         if after_init is not None:
             after_init(mob)
+        if spawned_new and hasattr(mob, "ensure_instance"):
+            mob.ensure_instance()
         if baby and hasattr(mob, "make_baby"):
             mob.make_baby()
         mob.world = self
+        from server.arcana import bind_creature
+
+        bind_creature(mob, self)
         self.entities.append(mob)
         self._notify_entity_spawn(mob)
         return mob
 
-    def spawn_arrow(self, arrow_id, pos=None, vel=None, damage=1.0, power=1.0, gravity=12.0, effects=(), owner="", age=0.0, recoverable=True, knockback=5.5):
+    def spawn_arrow(self, arrow_id, pos=None, vel=None, damage=1.0, power=1.0, gravity=12.0, effects=(), owner="", age=0.0, recoverable=True, knockback=5.5, potion_id="", splash_radius=3.0):
         from server.entity import ArrowEntity
 
         entity = ArrowEntity(
@@ -798,6 +841,8 @@ class World:
             age=age,
             recoverable=recoverable,
             knockback=knockback,
+            potion_id=potion_id,
+            splash_radius=splash_radius,
         )
         self.entities.append(entity)
         self._notify_entity_spawn(entity)
@@ -939,6 +984,9 @@ class World:
         if not player.uuid:
             raise ValueError("player needs a uuid")
         self.players[player.uuid] = player
+        from server.arcana import bind_creature
+
+        bind_creature(player, self)
         return player
 
     def unregister_player(self, player_id):
@@ -1233,6 +1281,11 @@ class World:
         if is_dripstone(b_obj):
             return dripstone_collision_boxes(self, x, y, z, b_obj)
 
+        from server.blocks import cocoon_bed_bounds, get_cocoon_info
+
+        if get_cocoon_info(b_obj) is not None:
+            return [cocoon_bed_bounds(x, y, z)]
+
         return [(float(x), float(y), float(z), float(x + 1), float(y + 1), float(z + 1))]
 
     def collides_box(self, min_x, min_y, min_z, max_x, max_y, max_z):
@@ -1276,6 +1329,9 @@ class World:
                 from server.skylands import island_top
 
                 return island_top(x, z, self.seed)
+            world_type = getattr(self, "world_type", None)
+            if world_type is not None and getattr(world_type, "generator", "") == "flat":
+                return int(world_type.surface_y)
             return terrain_height(x, z, self.seed, self.biomes)
         return 0
 
@@ -1409,6 +1465,15 @@ class World:
             from server.portal import extinguish_around
 
             extinguish_around(self, x, y, z)
+        from server.structure_markers import marker_kind
+
+        old_kind = marker_kind(old_block.id) if old_block is not None else None
+        new_kind = marker_kind(block_id)
+        if old_kind and old_kind != new_kind:
+            if getattr(self, "structure_markers", None) is not None:
+                self.structure_markers.break_at(x, y, z)
+        if new_kind and getattr(self, "structure_markers", None) is not None:
+            self.structure_markers.sync_block(x, y, z, block_id=block_id)
         if not simulate:
             return True
         is_furnace = block_id == "furnace" or (block_id in BLOCKS and (getattr(BLOCKS[block_id], "base_id", "") == "furnace" or getattr(BLOCKS[block_id], "station", None) == "furnace"))
@@ -1436,7 +1501,17 @@ class World:
         if getattr(self, "fire", None) is not None:
             self.fire.on_block_set(x, y, z, block_id if block_id not in ("", None) else AIR)
         if simulate and old_block:
-            from server.blocks import get_door_info, get_tall_plant_info
+            from server.blocks import cocoon_partner_pos, get_cocoon_info, get_door_info, get_tall_plant_info
+            old_cocoon = get_cocoon_info(old_block)
+            if old_cocoon is not None and (block_id in ("", AIR, None) or get_cocoon_info(block_id) is None):
+                px, py, pz = cocoon_partner_pos(x, y, z, old_cocoon)
+                partner = get_cocoon_info(self.get_block(px, py, pz))
+                if (
+                    partner is not None
+                    and partner["facing"] == old_cocoon["facing"]
+                    and partner["half"] != old_cocoon["half"]
+                ):
+                    self.set_block(px, py, pz, AIR)
             old_d_info = get_door_info(old_block)
             if old_d_info is not None and (block_id in ("", AIR, None) or get_door_info(block_id) is None):
                 other_y = y + 1 if old_d_info["half"] == "lower" else y - 1
@@ -1740,6 +1815,7 @@ class World:
                         self.features,
                         self.underground_biomes,
                         getattr(self, "dimension", "overworld"),
+                        getattr(getattr(self, "world_type", None), "id", "default"),
                     ),
                 )
             except Exception:
@@ -1945,6 +2021,8 @@ class World:
             self.mortars.save()
         if getattr(self, "chests", None) is not None:
             self.chests.save()
+        if getattr(self, "structure_markers", None) is not None:
+            self.structure_markers.save()
 
     def commit_chunk(self, chunk):
         if chunk is None:
@@ -1980,6 +2058,9 @@ class World:
             from server.skylands import generate_skylands_chunk
 
             return generate_skylands_chunk(self, cx, cy, cz, remember=remember)
+        world_type = getattr(self, "world_type", None)
+        if world_type is not None and getattr(world_type, "generator", "noise") == "flat":
+            return self._generate_flat_chunk(cx, cy, cz, remember=remember)
         chunk = Chunk(cx, cy, cz)
         x0 = cx * CHUNK_SIZE
         y0 = cy * CHUNK_SIZE
@@ -2158,10 +2239,30 @@ class World:
             blocked_above=blocked_above,
         )
 
-        from server.structures import place_structures
+        if getattr(self, "structures", ()):
+            from server.structures import place_structures
 
-        place_structures(self, data, x0, y0, z0)
+            place_structures(self, data, x0, y0, z0)
 
+        if remember:
+            self._remember(chunk)
+        return chunk
+
+    def _generate_flat_chunk(self, cx, cy, cz, remember=True):
+        chunk = Chunk(cx, cy, cz)
+        y0 = cy * CHUNK_SIZE
+        column = self.world_type.column_indices()
+        data = chunk.data
+        for ly in range(CHUNK_SIZE):
+            wy = y0 + ly
+            if 0 <= wy < WORLD_HEIGHT:
+                idx = column[wy]
+                if idx:
+                    data[ly, :, :] = idx
+        if getattr(self, "structures", ()):
+            from server.structures import place_structures
+
+            place_structures(self, data, cx * CHUNK_SIZE, y0, cz * CHUNK_SIZE)
         if remember:
             self._remember(chunk)
         return chunk
@@ -2900,7 +3001,8 @@ class World:
         key = (chunk.cx, chunk.cy, chunk.cz)
         self.chunks[key] = chunk
         self.dirty.add(key)
-        if getattr(self, "fire", None) is not None:
+        simulating = bool(getattr(self, "simulate_blocks", True))
+        if simulating and getattr(self, "fire", None) is not None:
             self.fire.scan_chunk(chunk)
         column = (chunk.cx, chunk.cz)
         self.columns.add(column)
@@ -2918,13 +3020,18 @@ class World:
             if bch is not None and getattr(bch, "light_valid", False):
                 bch.light_valid = False
                 self.mark_dirty(*b_key)
+        # Multiplayer clients only display the server's chunks. Scanning every
+        # arrival for fires, crops, and structure loot stalls the return trip.
+        if not simulating:
+            return
         if getattr(self, "saplings", None) is not None:
             self.saplings.scan_chunk(key)
         if getattr(self, "crops", None) is not None:
             self.crops.scan_chunk(key)
-        from server.structures import fill_structure_chests
+        from server.structures import fill_structure_chests, fill_structure_data
 
         fill_structure_chests(self, chunk)
+        fill_structure_data(self, chunk)
         self._reconcile_tall_plant_seams(chunk)
 
     def _tall_plant_index_maps(self):
@@ -3260,6 +3367,9 @@ class World:
             from server.skylands import find_skylands_spawn
 
             return find_skylands_spawn(self, origin_x, origin_z)
+        world_type = getattr(self, "world_type", None)
+        if world_type is not None and getattr(world_type, "generator", "") == "flat":
+            return int(origin_x), int(origin_z), int(world_type.surface_y) + 1
         ox, oz = int(origin_x), int(origin_z)
         for radius in range(0, 33):
             for dz in range(-radius, radius + 1):
@@ -3340,6 +3450,8 @@ class World:
                 door_bounds,
                 fence_gate_raycast_boxes,
                 fence_raycast_boxes,
+                cocoon_bed_bounds,
+                get_cocoon_info,
                 get_door_info,
                 get_double_vertical_slab_info,
                 get_offset_info,
@@ -3534,9 +3646,17 @@ class World:
                         b_obj = BLOCKS.get(blk)
                         if t_info is not None:
                             if not solid_only and b_obj is not None and b_obj.elements:
-                                el = b_obj.elements[0]
-                                fx0, fy0, fz0 = el["from"]
-                                fx1, fy1, fz1 = el["to"]
+                                torch_els = [
+                                    element
+                                    for element in b_obj.elements
+                                    if float(element["from"][1]) < 8.0
+                                ] or list(b_obj.elements)
+                                fx0 = min(float(element["from"][0]) for element in torch_els)
+                                fy0 = min(float(element["from"][1]) for element in torch_els)
+                                fz0 = min(float(element["from"][2]) for element in torch_els)
+                                fx1 = max(float(element["to"][0]) for element in torch_els)
+                                fy1 = max(float(element["to"][1]) for element in torch_els)
+                                fz1 = max(float(element["to"][2]) for element in torch_els)
                                 boxes.append(
                                     (
                                         x,
@@ -3695,17 +3815,18 @@ class World:
                                     vertical_slab_bounds(x, y, z, bt_info["facing"]),
                                 )
                             )
-                            torch_element = next(
-                                (
-                                    element
-                                    for element in (b_obj.elements if b_obj is not None else ())
-                                    if element.get("part") == "torch"
-                                ),
-                                None,
-                            )
-                            if torch_element is not None:
-                                fx0, fy0, fz0 = torch_element["from"]
-                                fx1, fy1, fz1 = torch_element["to"]
+                            torch_els = [
+                                element
+                                for element in (b_obj.elements if b_obj is not None else ())
+                                if element.get("part") == "torch"
+                            ]
+                            if torch_els:
+                                fx0 = min(float(element["from"][0]) for element in torch_els)
+                                fy0 = min(float(element["from"][1]) for element in torch_els)
+                                fz0 = min(float(element["from"][2]) for element in torch_els)
+                                fx1 = max(float(element["to"][0]) for element in torch_els)
+                                fy1 = max(float(element["to"][1]) for element in torch_els)
+                                fz1 = max(float(element["to"][2]) for element in torch_els)
                                 boxes.append(
                                     (
                                         x,
@@ -3713,12 +3834,12 @@ class World:
                                         z,
                                         "torch_back",
                                         (
-                                            float(x) + float(fx0) / 16.0,
-                                            float(y) + float(fy0) / 16.0,
-                                            float(z) + float(fz0) / 16.0,
-                                            float(x) + float(fx1) / 16.0,
-                                            float(y) + float(fy1) / 16.0,
-                                            float(z) + float(fz1) / 16.0,
+                                            float(x) + fx0 / 16.0,
+                                            float(y) + fy0 / 16.0,
+                                            float(z) + fz0 / 16.0,
+                                            float(x) + fx1 / 16.0,
+                                            float(y) + fy1 / 16.0,
+                                            float(z) + fz1 / 16.0,
                                         ),
                                     )
                                 )
@@ -3768,9 +3889,12 @@ class World:
                             for r_box in from_drip.dripstone_raycast_boxes(self, x, y, z, b_obj):
                                 boxes.append(r_box)
                         elif b_obj is not None and b_obj.properties.get("torch") and b_obj.elements:
-                            el = b_obj.elements[0]
-                            fx0, fy0, fz0 = el["from"]
-                            fx1, fy1, fz1 = el["to"]
+                            fx0 = min(float(element["from"][0]) for element in b_obj.elements)
+                            fy0 = min(float(element["from"][1]) for element in b_obj.elements)
+                            fz0 = min(float(element["from"][2]) for element in b_obj.elements)
+                            fx1 = max(float(element["to"][0]) for element in b_obj.elements)
+                            fy1 = max(float(element["to"][1]) for element in b_obj.elements)
+                            fz1 = max(float(element["to"][2]) for element in b_obj.elements)
                             boxes.append(
                                 (
                                     x,
@@ -3789,6 +3913,8 @@ class World:
                             )
                         elif blk == SUB_CELL_BLOCK or is_sub_cell(blk):
                             pass
+                        elif get_cocoon_info(b_obj) is not None:
+                            boxes.append((x, y, z, "bed", cocoon_bed_bounds(x, y, z)))
                         else:
                             boxes.append(
                                 (
@@ -3823,9 +3949,17 @@ class World:
                 elif above_is_offset_torch:
                     above_obj = BLOCKS.get(above_blk)
                     if above_obj is not None and above_obj.elements:
-                        el = above_obj.elements[0]
-                        fx0, fy0, fz0 = el["from"]
-                        fx1, fy1, fz1 = el["to"]
+                        torch_els = [
+                            element
+                            for element in above_obj.elements
+                            if float(element["from"][1]) < 8.0
+                        ] or list(above_obj.elements)
+                        fx0 = min(float(element["from"][0]) for element in torch_els)
+                        fy0 = min(float(element["from"][1]) for element in torch_els)
+                        fz0 = min(float(element["from"][2]) for element in torch_els)
+                        fx1 = max(float(element["to"][0]) for element in torch_els)
+                        fy1 = max(float(element["to"][1]) for element in torch_els)
+                        fz1 = max(float(element["to"][2]) for element in torch_els)
                         boxes.append(
                             (
                                 x,
@@ -4010,7 +4144,7 @@ class World:
 _worker_world = None
 
 
-def _init_world_gen_worker(seed, store_folder=None, caves=None, biomes=None, ores=None, features=None, underground_biomes=None, dimension="overworld"):
+def _init_world_gen_worker(seed, store_folder=None, caves=None, biomes=None, ores=None, features=None, underground_biomes=None, dimension="overworld", world_type="default"):
     global _worker_world
     store = None
     if store_folder is not None:
@@ -4026,6 +4160,7 @@ def _init_world_gen_worker(seed, store_folder=None, caves=None, biomes=None, ore
         underground_biomes=underground_biomes,
         load_entities=False,
         dimension=dimension,
+        world_type=world_type,
     )
     _worker_world.simulate_blocks = False
 

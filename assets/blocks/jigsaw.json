@@ -1,0 +1,22 @@
+{
+  "id": "jigsaw",
+  "lang": "block.jigsaw",
+  "tab": "machines",
+  "model": "orientable",
+  "hardness": 50.0,
+  "tool": "pickaxe",
+  "mining_level": 0,
+  "loot_table": "blocks/jigsaw",
+  "sound": "stone",
+  "solid": true,
+  "textures": {
+    "top": "jigsaw_top",
+    "bottom": "jigsaw_top",
+    "side": "jigsaw_side",
+    "front": "jigsaw_front"
+  },
+  "properties": {
+    "rotation": "horizontal",
+    "facing": "south"
+  }
+}

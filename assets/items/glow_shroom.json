@@ -1,0 +1,12 @@
+{
+  "id": "glow_shroom",
+  "lang": "block.glow_shroom",
+  "tab": "natural",
+  "model": "flat",
+  "block": "glow_shroom",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0,
+  "texture": "glow_shroom"
+}

@@ -1,0 +1,66 @@
+{
+  "id": "mushroom_isles",
+  "name": "Mushroom Isles",
+  "variant_of": "ocean",
+  "inland": false,
+  "valid_spawn": false,
+  "variant_noise": {
+    "scale": 0.012,
+    "octaves": 2,
+    "seed_offset": 8127,
+    "offset": [
+      -41.6,
+      19.3
+    ],
+    "threshold": 0.7,
+    "above": true
+  },
+  "island": {
+    "shore": 0.08,
+    "core": 0.16,
+    "rise": 2,
+    "crest": 5,
+    "relief": 4,
+    "relief_scale": 0.032,
+    "edge": 62,
+    "fade": 0.08,
+    "beach": {
+      "surface": "sand",
+      "soil": "sand",
+      "subsoil": "sandstone",
+      "soil_depth": 3,
+      "subsoil_depth": 3,
+      "margin": 2
+    }
+  },
+  "surface": "mycelium",
+  "soil": "dirt",
+  "soil_depth": 3,
+  "scale": 0.006,
+  "octaves": 2,
+  "seed_offset": 90,
+  "ceiling": 0.3,
+  "tree_chance": 0.05,
+  "trees": [
+    "brown_bolete",
+    "red_toadstool",
+    "ink_cap"
+  ],
+  "decorations": [
+    {
+      "feature": "brown_shroom",
+      "chance": 0.16
+    },
+    {
+      "feature": "red_shroom",
+      "chance": 0.12
+    },
+    {
+      "feature": "ink_shroom",
+      "chance": 0.08
+    }
+  ],
+  "grass_color": "#8a6a98",
+  "foliage_color": "#c45a48",
+  "rainfall": 1.1
+}

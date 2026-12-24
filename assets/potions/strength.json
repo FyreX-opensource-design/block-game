@@ -1,0 +1,19 @@
+{
+  "id": "strength",
+  "name": "Strength Potion",
+  "fluid": "strength_potion",
+  "color": [
+    180,
+    46,
+    30
+  ],
+  "duration": 45,
+  "amplifier": 0,
+  "splash": true,
+  "effects": [
+    {
+      "id": "strength"
+    }
+  ],
+  "splash_duration": 33
+}

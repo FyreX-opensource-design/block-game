@@ -1,0 +1,16 @@
+{
+  "id": "red_toadstool_fence_gate",
+  "type": "carpenters_table",
+  "pattern": [
+    "S#S",
+    "S#S"
+  ],
+  "key": {
+    "#": "red_toadstool_planks",
+    "S": "#sticks"
+  },
+  "result": {
+    "item": "red_toadstool_fence_gate",
+    "count": 1
+  }
+}

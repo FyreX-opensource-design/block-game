@@ -1,5 +1,5 @@
 {
-  "input": "clay",
+  "input": "clay_ball",
   "logs": "#logs",
   "fire": "blue_fire",
   "result": {"item": "brick", "count": 1},

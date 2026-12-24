@@ -423,6 +423,7 @@ def _number(value, item_id, name):
 
 
 ITEMS, ITEM_ATLAS = _load_items()
+import server.potions  # noqa: E402  # potion defs, splash bottles, overlays
 
 
 def item_atlas_bytes():

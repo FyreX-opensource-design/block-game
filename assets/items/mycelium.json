@@ -1,0 +1,11 @@
+{
+  "id": "mycelium",
+  "lang": "block.mycelium",
+  "tab": "natural",
+  "model": "block",
+  "block": "mycelium",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

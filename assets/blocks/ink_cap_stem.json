@@ -1,0 +1,22 @@
+{
+  "id": "ink_cap_stem",
+  "lang": "block.ink_cap_stem",
+  "tab": [
+    "building",
+    "natural"
+  ],
+  "model": "cube",
+  "hardness": 2.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "loot_table": "blocks/ink_cap_stem",
+  "sound": "wood",
+  "properties": {
+    "rotation": "axis"
+  },
+  "textures": {
+    "top": "ink_cap_stem_top",
+    "side": "ink_cap_stem_side",
+    "bottom": "ink_cap_stem_top"
+  }
+}

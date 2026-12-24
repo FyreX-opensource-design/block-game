@@ -1,9 +1,10 @@
 import math
+from contextlib import nullcontext
 import moderngl
 import numpy as np
 from pyglet import gl
 
-from server.blocks import ASSETS, BLOCKS, CHUNK_SIZE, FACE_INDEX, HOTBAR_SLOTS
+from server.blocks import ASSETS, BLOCKS, CHUNK_SIZE, FACE_INDEX, HOTBAR_SLOTS, _build_anim_data
 from server.images import read_png
 from server.items import ITEMS
 from server.mesh import CORNERS
@@ -30,6 +31,29 @@ FOG_NEAR = 22.0
 FOG_FAR = 58.0
 
 # A small pixel-art heart used for the survival health bar.
+# Health Boost and other max-health gains recolor the hearts in stages.
+HEART_FILL = (0.88, 0.10, 0.12, 1.0)
+HEART_PARTIAL = (0.92, 0.30, 0.18, 1.0)
+HEART_BOOST_STAGES = (
+    (0.95, 0.78, 0.18, 1.0),
+    (0.96, 0.52, 0.12, 1.0),
+    (0.72, 0.28, 0.86, 1.0),
+)
+
+
+def heart_stage_color(health_boost=0.0, partial=False):
+    """Return the filled-heart color for the current max-health boost."""
+    try:
+        boost = max(0.0, float(health_boost or 0.0))
+    except (TypeError, ValueError):
+        boost = 0.0
+    if boost <= 0.0:
+        return HEART_PARTIAL if partial else HEART_FILL
+    if boost <= 4.0:
+        return HEART_BOOST_STAGES[0]
+    if boost <= 8.0:
+        return HEART_BOOST_STAGES[1]
+    return HEART_BOOST_STAGES[2]
 HEART_PATTERN = (
     "0110110",
     "1111111",
@@ -60,9 +84,11 @@ uniform mat4 vp;
 uniform vec3 origin;
 uniform vec3 camera;
 uniform float anim_time;
+uniform int anim_frame_counts[32];
+uniform float anim_frame_rates[32];
+uniform int anim_bases[32];
+uniform vec4 anim_frames[256];
 uniform vec2 atlas_size;
-uniform vec4 fire_frames[4];
-uniform vec4 blue_fire_frames[4];
 in vec3 in_pos;
 in vec3 in_normal;
 in vec2 in_uv;
@@ -89,25 +115,27 @@ out vec2 v_fluor_uv;
 out float v_emissive;
 
 vec4 frame_rect(int kind, int frame) {
-    if (kind == 2) {
-        if (frame == 1) return blue_fire_frames[1];
-        if (frame == 2) return blue_fire_frames[2];
-        if (frame == 3) return blue_fire_frames[3];
-        return blue_fire_frames[0];
-    }
-    if (frame == 1) return fire_frames[1];
-    if (frame == 2) return fire_frames[2];
-    if (frame == 3) return fire_frames[3];
-    return fire_frames[0];
+    int base = anim_bases[kind];
+    return anim_frames[base + frame];
 }
 
 vec2 animated_uv() {
     int kind = int(in_color.g + 0.5);
-    int frame = int(mod(floor(anim_time * 0.4), 4.0));
-    vec4 base = kind == 2 ? blue_fire_frames[0] : fire_frames[0];
-    vec4 rect = frame_rect(kind, frame);
-    vec2 span = max(base.zw - base.xy, vec2(0.00001));
-    vec2 local = clamp((in_uv - base.xy) / span, 0.0, 1.0);
+    if (kind <= 0 || anim_frame_counts[kind] <= 0) {
+        return in_uv;
+    }
+    float rate = anim_frame_rates[kind];
+    int frame_count = anim_frame_counts[kind];
+    // Integer wrap so a cycle returns to frame 0 instead of a zero atlas rect.
+    int frame = int(floor(anim_time * rate)) % frame_count;
+    if (frame < 0) {
+        frame += frame_count;
+    }
+    int base = anim_bases[kind];
+    vec4 base_rect = anim_frames[base];
+    vec4 rect = anim_frames[base + frame];
+    vec2 span = max(base_rect.zw - base_rect.xy, vec2(0.00001));
+    vec2 local = clamp((in_uv - base_rect.xy) / span, 0.0, 1.0);
     return mix(rect.xy, rect.zw, local);
 }
 
@@ -122,14 +150,16 @@ void main() {
     if (in_color.r > 1.5) {
         int kind = int(in_color.g + 0.5);
         v_color = vec3(1.0);
-        if (kind == 1 || kind == 2) {
+        if (anim_frame_counts[kind] > 0) {
             v_uv = animated_uv();
-            v_emissive = 1.0;
+            // Animated blocks render their texture directly; emissive is only
+            // for lava (2.0/3.0) which uses the fog-blending path.
+            v_emissive = 0.0;
         } else {
             // Lava keeps its tile UVs. The fragment shader boils inside the
             // tile; wrapping here makes the four corners disagree and the
             // whole face stretches into a single texel.
-            v_emissive = kind == 4 ? 3.0 : 2.0;
+            v_emissive = (kind == 4) ? 3.0 : 2.0;
         }
     }
     v_normal = in_normal;
@@ -454,17 +484,49 @@ ENTITY_VERT = """
 #version 330 core
 uniform mat4 vp;
 uniform vec3 camera;
+uniform float anim_time;
+uniform int anim_frame_counts[32];
+uniform float anim_frame_rates[32];
+uniform int anim_bases[32];
+uniform vec4 anim_frames[256];
 in vec3 in_pos;
 in vec3 in_normal;
 in vec2 in_uv;
+in vec3 in_color;
 out vec2 v_uv;
 out vec3 v_normal;
 out float v_dist;
+
+vec2 animated_uv() {
+    int kind = int(in_color.g + 0.5);
+    if (kind <= 0 || anim_frame_counts[kind] <= 0) {
+        return in_uv;
+    }
+    float rate = anim_frame_rates[kind];
+    int frame_count = anim_frame_counts[kind];
+    int frame = int(floor(anim_time * rate)) % frame_count;
+    if (frame < 0) {
+        frame += frame_count;
+    }
+    int base = anim_bases[kind];
+    vec4 base_rect = anim_frames[base];
+    vec4 rect = anim_frames[base + frame];
+    vec2 span = max(base_rect.zw - base_rect.xy, vec2(0.00001));
+    vec2 local = clamp((in_uv - base_rect.xy) / span, 0.0, 1.0);
+    return mix(rect.xy, rect.zw, local);
+}
+
 void main() {
     gl_Position = vp * vec4(in_pos, 1.0);
     v_uv = in_uv;
     v_normal = in_normal;
     v_dist = distance(in_pos, camera);
+    if (in_color.r > 1.5) {
+        int kind = int(in_color.g + 0.5);
+        if (anim_frame_counts[kind] > 0) {
+            v_uv = animated_uv();
+        }
+    }
 }
 """
 
@@ -631,9 +693,11 @@ def _animation_frames(block_id):
     rects = list(getattr(block, "anim_rects", ()) or ())
     if not rects:
         rects = [(0.0, 0.0, 1.0, 1.0)]
-    while len(rects) < 4:
+    # Support variable frame counts (4 for fire/blue_fire, 5 for golden_oak_log).
+    n = max(4, len(rects))
+    while len(rects) < n:
         rects.append(rects[-1])
-    return tuple(tuple(float(value) for value in rect) for rect in rects[:4])
+    return tuple(tuple(float(value) for value in rect) for rect in rects[:n])
 
 
 def _celestial_quad(center, dir_vec, size):
@@ -673,11 +737,12 @@ class _ChunkDraw:
 
 
 class Renderer:
-    def __init__(self, ctx, atlas_bytes, atlas_size, item_bytes, item_size):
+    def __init__(self, ctx, atlas_bytes, atlas_size, item_bytes, item_size, frame_rate=0.4, blue_frame_rate=None, golden_oak_log_frame_rate=None, profiler=None):
         self.ctx = ctx
         self.ctx.enable(moderngl.DEPTH_TEST)
         self.ctx.enable(moderngl.CULL_FACE)
         self.ctx.front_face = "ccw"
+        self.profiler = profiler
         self.chunks = {}
         self.world = ctx.program(vertex_shader=WORLD_VERT, fragment_shader=WORLD_FRAG)
         self.translucent = ctx.program(vertex_shader=WORLD_VERT, fragment_shader=TRANSLUCENT_FRAG)
@@ -692,6 +757,8 @@ class Renderer:
         self.items.filter = (moderngl.NEAREST, moderngl.NEAREST)
         self.items.repeat_x = False
         self.items.repeat_y = False
+        self._frame_rate = float(frame_rate)
+        self._blue_frame_rate = float(blue_frame_rate if blue_frame_rate is not None else frame_rate)
         self.skin = None
         self.skin_key = None
         self.player_skins = {}
@@ -729,8 +796,22 @@ class Renderer:
         if "atlas_size" in self.world:
             self.world["atlas_size"].value = (float(atlas_size[0]), float(atlas_size[1]))
             self.world["anim_time"].value = 0.0
-            self.world["fire_frames"].value = _animation_frames("fire")
-            self.world["blue_fire_frames"].value = _animation_frames("blue_fire")
+            self.translucent["anim_time"].value = 0.0
+            self.entity["anim_time"].value = 0.0
+            # Populate generic animation arrays from server data.
+            frame_counts, frame_rates, bases, frames = _build_anim_data()
+            self.world["anim_frame_counts"].value = tuple(int(v) for v in frame_counts)
+            self.world["anim_frame_rates"].value = tuple(float(v) for v in frame_rates)
+            self.world["anim_bases"].value = tuple(int(v) for v in bases)
+            self.world["anim_frames"].value = tuple(tuple(float(v) for v in f) for f in frames)
+            self.translucent["anim_frame_counts"].value = self.world["anim_frame_counts"].value
+            self.translucent["anim_frame_rates"].value = self.world["anim_frame_rates"].value
+            self.translucent["anim_bases"].value = self.world["anim_bases"].value
+            self.translucent["anim_frames"].value = self.world["anim_frames"].value
+            self.entity["anim_frame_counts"].value = self.world["anim_frame_counts"].value
+            self.entity["anim_frame_rates"].value = self.world["anim_frame_rates"].value
+            self.entity["anim_bases"].value = self.world["anim_bases"].value
+            self.entity["anim_frames"].value = self.world["anim_frames"].value
         self.world["fog_color"].value = SKY
         self.world["fog_near"].value = FOG_NEAR
         self.world["fog_far"].value = FOG_FAR
@@ -768,6 +849,31 @@ class Renderer:
                 prog["sun_color"].value = (1.0, 0.98, 0.94)
             if "sky_intensity" in prog:
                 prog["sky_intensity"].value = 1.0
+
+        # Performance cache: skip uniform writes when values haven't changed
+        self._cached_day_time = None
+        self._cached_sky_intensity = None
+        self._cached_sun_dir = None
+        self._cached_sun_color = None
+        self._cached_vp_matrix = None
+        self._cached_camera = None
+        self._cached_fog_color = None
+        self._cached_fog_near = None
+        self._cached_fog_far = None
+        self._cached_skylight = None
+        self._cached_blocklight = None
+        self._cached_hurt_flash = None
+        self._cached_primitive = {}
+        self._cached_textured_mvp = None
+        self._cached_textured_tex = None
+        self._entity_draw_count = 0
+        self._entity_buf_create_total = 0.0
+        self._entity_vao_create_total = 0.0
+        self._entity_render_total = 0.0
+        self._entity_release_total = 0.0
+        self._entity_mesh_cache = {}
+        self._textured_buffer_cache = {}
+        self._primitive_buffer_cache = {}
 
         self.celestial = ctx.program(vertex_shader=CELESTIAL_VERT, fragment_shader=CELESTIAL_FRAG)
         self.celestial["tex"].value = 0
@@ -1021,91 +1127,94 @@ class Renderer:
         return (r, g, b)
 
     def draw_sky(self, vp, camera, day_time=1000.0):
-        t = (day_time / 24000.0) % 1.0
-        alpha = 2.0 * math.pi * (t - 0.25)
-        sun_height = math.cos(alpha)
-        transition = max(0.0, min(1.0, (sun_height + 0.15) / 0.30))
-        s = transition * transition * (3.0 - 2.0 * transition)
+        with self.profiler.span("draw_sky") if self.profiler else nullcontext():
+            t = (day_time / 24000.0) % 1.0
+            alpha = 2.0 * math.pi * (t - 0.25)
+            sun_height = math.cos(alpha)
+            transition = max(0.0, min(1.0, (sun_height + 0.15) / 0.30))
+            s = transition * transition * (3.0 - 2.0 * transition)
 
-        self.ctx.enable(moderngl.DEPTH_TEST)
-        self.ctx.depth_mask = False
-        self.ctx.enable(moderngl.BLEND)
-        self.ctx.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA
+            self.ctx.enable(moderngl.DEPTH_TEST)
+            self.ctx.depth_mask = False
+            self.ctx.enable(moderngl.BLEND)
+            self.ctx.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA
 
-        # 1. Stars (visible at night and twilight)
-        star_alpha = max(0.0, 1.0 - s * 2.2)
-        if star_alpha > 0.01 and getattr(self, "star_vao", None) is not None:
-            write_matrix(self.star_prog["vp"], vp)
-            self.star_prog["camera"].value = tuple(float(c) for c in camera)
-            rot4 = np.eye(4, dtype=np.float32)
-            rot4[0, 0] = math.cos(alpha)
-            rot4[0, 1] = -math.sin(alpha)
-            rot4[1, 0] = math.sin(alpha)
-            rot4[1, 1] = math.cos(alpha)
-            write_matrix(self.star_prog["rot"], rot4)
-            self.star_prog["star_tint"].value = (1.0, 1.0, 1.0, float(star_alpha))
-            self.star_vao.render(moderngl.TRIANGLES)
+            # 1. Stars (visible at night and twilight)
+            star_alpha = max(0.0, 1.0 - s * 2.2)
+            if star_alpha > 0.01 and getattr(self, "star_vao", None) is not None:
+                write_matrix(self.star_prog["vp"], vp)
+                self.star_prog["camera"].value = tuple(float(c) for c in camera)
+                rot4 = np.eye(4, dtype=np.float32)
+                rot4[0, 0] = math.cos(alpha)
+                rot4[0, 1] = -math.sin(alpha)
+                rot4[1, 0] = math.sin(alpha)
+                rot4[1, 1] = math.cos(alpha)
+                write_matrix(self.star_prog["rot"], rot4)
+                self.star_prog["star_tint"].value = (1.0, 1.0, 1.0, float(star_alpha))
+                self.star_vao.render(moderngl.TRIANGLES)
 
-        # 2. Celestial bodies (Sun & Moon)
-        sun_dir, _ = self.get_celestial_lighting(day_time)
-        moon_dir = (-sun_dir[0], -sun_dir[1], -sun_dir[2])
+            # 2. Celestial bodies (Sun & Moon)
+            sun_dir, _ = self.get_celestial_lighting(day_time)
+            moon_dir = (-sun_dir[0], -sun_dir[1], -sun_dir[2])
 
-        # Draw Sun
-        sun_alpha = max(0.0, min(1.0, (sun_dir[1] + 0.15) / 0.15))
-        if sun_alpha > 0.01 and getattr(self, "sun_tex", None) is not None and getattr(self, "celestial_vbo", None) is not None:
-            write_matrix(self.celestial["vp"], vp)
-            quad = _celestial_quad(camera, sun_dir, 14.0)
-            self.celestial_vbo.write(quad.tobytes())
-            self.celestial["tint"].value = (1.0, 1.0, 1.0, float(sun_alpha))
-            self.sun_tex.use(0)
-            self.celestial_vao.render(moderngl.TRIANGLES)
+            # Draw Sun
+            sun_alpha = max(0.0, min(1.0, (sun_dir[1] + 0.15) / 0.15))
+            if sun_alpha > 0.01 and getattr(self, "sun_tex", None) is not None and getattr(self, "celestial_vbo", None) is not None:
+                write_matrix(self.celestial["vp"], vp)
+                quad = _celestial_quad(camera, sun_dir, 14.0)
+                self.celestial_vbo.write(quad.tobytes())
+                self.celestial["tint"].value = (1.0, 1.0, 1.0, float(sun_alpha))
+                self.sun_tex.use(0)
+                self.celestial_vao.render(moderngl.TRIANGLES)
 
-        # Draw Moon
-        moon_alpha = max(0.0, min(1.0, (moon_dir[1] + 0.15) / 0.15))
-        if moon_alpha > 0.01 and getattr(self, "moon_tex", None) is not None and getattr(self, "celestial_vbo", None) is not None:
-            write_matrix(self.celestial["vp"], vp)
-            quad = _celestial_quad(camera, moon_dir, 11.0)
-            self.celestial_vbo.write(quad.tobytes())
-            m_fade = float(moon_alpha * max(0.35, 1.0 - 0.6 * s))
-            self.celestial["tint"].value = (0.95, 0.95, 1.0, m_fade)
-            self.moon_tex.use(0)
-            self.celestial_vao.render(moderngl.TRIANGLES)
+            # Draw Moon
+            moon_alpha = max(0.0, min(1.0, (moon_dir[1] + 0.15) / 0.15))
+            if moon_alpha > 0.01 and getattr(self, "moon_tex", None) is not None and getattr(self, "celestial_vbo", None) is not None:
+                write_matrix(self.celestial["vp"], vp)
+                quad = _celestial_quad(camera, moon_dir, 11.0)
+                self.celestial_vbo.write(quad.tobytes())
+                m_fade = float(moon_alpha * max(0.35, 1.0 - 0.6 * s))
+                self.celestial["tint"].value = (0.95, 0.95, 1.0, m_fade)
+                self.moon_tex.use(0)
+                self.celestial_vao.render(moderngl.TRIANGLES)
 
-        self.ctx.disable(moderngl.BLEND)
-        self.ctx.depth_mask = True
+            self.ctx.disable(moderngl.BLEND)
+            self.ctx.depth_mask = True
 
     def draw_clouds(self, vp, world, camera, now):
-        weather = getattr(world, "weather", None)
-        if not weather:
-            return
-        received = float(getattr(world, "weather_at", now))
-        verts = _cloud_vertices(weather, now, received)
-        if verts is None or len(verts) == 0:
-            return
-        shift = _cloud_shift(weather, now, received)
-        # Rim first, against the sky. The body is opaque and writes depth so
-        # the world drawn afterwards cannot show through it.
-        self._draw_weather_verts(
-            self.cloud_vbo, self.cloud_vao, vp, verts, moderngl.TRIANGLES,
-            soft=True, shift=shift, part=2,
-        )
-        self._draw_weather_verts(
-            self.cloud_vbo, self.cloud_vao, vp, verts, moderngl.TRIANGLES,
-            soft=True, shift=shift, part=1, write_depth=True, upload=False,
-        )
+        with self.profiler.span("draw_clouds") if self.profiler else nullcontext():
+            weather = getattr(world, "weather", None)
+            if not weather:
+                return
+            received = float(getattr(world, "weather_at", now))
+            verts = _cloud_vertices(weather, now, received)
+            if verts is None or len(verts) == 0:
+                return
+            shift = _cloud_shift(weather, now, received)
+            # Rim first, against the sky. The body is opaque and writes depth so
+            # the world drawn afterwards cannot show through it.
+            self._draw_weather_verts(
+                self.cloud_vbo, self.cloud_vao, vp, verts, moderngl.TRIANGLES,
+                soft=True, shift=shift, part=2,
+            )
+            self._draw_weather_verts(
+                self.cloud_vbo, self.cloud_vao, vp, verts, moderngl.TRIANGLES,
+                soft=True, shift=shift, part=1, write_depth=True, upload=False,
+            )
 
     def draw_rain(self, vp, world, camera, now):
-        weather = getattr(world, "weather", None)
-        if not weather:
-            return
-        received = float(getattr(world, "weather_at", now))
-        verts = _rain_vertices(world, weather, camera, now)
-        if verts is None or len(verts) == 0:
-            return
-        self._draw_weather_verts(
-            self.rain_vbo, self.rain_vao, vp, verts, moderngl.TRIANGLES,
-            shift=_cloud_shift(weather, now, received),
-        )
+        with self.profiler.span("draw_rain") if self.profiler else nullcontext():
+            weather = getattr(world, "weather", None)
+            if not weather:
+                return
+            received = float(getattr(world, "weather_at", now))
+            verts = _rain_vertices(world, weather, camera, now)
+            if verts is None or len(verts) == 0:
+                return
+            self._draw_weather_verts(
+                self.rain_vbo, self.rain_vao, vp, verts, moderngl.TRIANGLES,
+                shift=_cloud_shift(weather, now, received),
+            )
 
     def _draw_weather_verts(self, vbo, vao, vp, verts, mode, soft=False, shift=(0.0, 0.0), part=0, write_depth=False, upload=True):
         if upload:
@@ -1132,31 +1241,38 @@ class Renderer:
 
 
     def draw_world(self, vp, camera, cutout=True, day_time=1000.0):
-        self.ctx.enable(moderngl.DEPTH_TEST)
-        self.ctx.enable(moderngl.CULL_FACE)
-        self.ctx.disable(moderngl.BLEND)
-        self.ctx.screen.depth_mask = True
-        write_matrix(self.world["vp"], vp)
-        self.world["camera"].value = camera
-        sky_intensity = self.get_sky_intensity(day_time)
-        sun_dir, sun_color = self.get_celestial_lighting(day_time)
-        self._write_fog(self.world)
-        if "anim_time" in self.world:
-            self.world["anim_time"].value = float(day_time)
-        if "sun_dir" in self.world:
-            self.world["sun_dir"].value = sun_dir
-        if "sun_color" in self.world:
-            self.world["sun_color"].value = sun_color
-        if "sky_intensity" in self.world:
-            self.world["sky_intensity"].value = float(sky_intensity)
-        if "vision_mode" in self.world:
-            self.world["vision_mode"].value = self.vision_mode
-        self.atlas.use(0)
-        for item in self.chunks.values():
-            if item.opaque is None:
-                continue
-            self.world["origin"].value = item.origin
-            item.opaque[0].render()
+        with self.profiler.span("draw_world_set") if self.profiler else nullcontext():
+            self.ctx.enable(moderngl.DEPTH_TEST)
+            self.ctx.enable(moderngl.CULL_FACE)
+            self.ctx.disable(moderngl.BLEND)
+            self.ctx.screen.depth_mask = True
+            write_matrix(self.world["vp"], vp)
+            self.world["camera"].value = camera
+            sky_intensity = self.get_sky_intensity(day_time)
+            sun_dir, sun_color = self.get_celestial_lighting(day_time)
+            self._write_fog(self.world)
+            for prog in (self.world, self.translucent, self.entity):
+                if "anim_time" in prog:
+                    prog["anim_time"].value = float(day_time)
+            if "sun_dir" in self.world:
+                self.world["sun_dir"].value = sun_dir
+            if "sun_color" in self.world:
+                self.world["sun_color"].value = sun_color
+            if "sky_intensity" in self.world:
+                self.world["sky_intensity"].value = float(sky_intensity)
+            if "vision_mode" in self.world:
+                self.world["vision_mode"].value = self.vision_mode
+        with self.profiler.span("draw_world_chunks") if self.profiler else nullcontext():
+            with self.profiler.span("chunks_atlas") if self.profiler else nullcontext():
+                self.atlas.use(0)
+            with self.profiler.span("chunks_loop") if self.profiler else nullcontext():
+                for item in self.chunks.values():
+                    if item.opaque is None:
+                        continue
+                    with self.profiler.span("chunk_origin") if self.profiler else nullcontext():
+                        self.world["origin"].value = item.origin
+                    with self.profiler.span("chunk_render") if self.profiler else nullcontext():
+                        item.opaque[0].render()
         if cutout:
             self.draw_cutout(day_time=day_time)
 
@@ -1168,8 +1284,9 @@ class Renderer:
         sky_intensity = self.get_sky_intensity(day_time)
         sun_dir, sun_color = self.get_celestial_lighting(day_time)
         self._write_fog(self.world)
-        if "anim_time" in self.world:
-            self.world["anim_time"].value = float(day_time)
+        for prog in (self.world, self.translucent, self.entity):
+            if "anim_time" in prog:
+                prog["anim_time"].value = float(day_time)
         if "sun_dir" in self.world:
             self.world["sun_dir"].value = sun_dir
         if "sun_color" in self.world:
@@ -1178,12 +1295,16 @@ class Renderer:
             self.world["sky_intensity"].value = float(sky_intensity)
         if "vision_mode" in self.world:
             self.world["vision_mode"].value = self.vision_mode
-        self.atlas.use(0)
-        for item in self.chunks.values():
-            if item.cutout is None:
-                continue
-            self.world["origin"].value = item.origin
-            item.cutout[0].render()
+        with self.profiler.span("cutout_atlas") if self.profiler else nullcontext():
+            self.atlas.use(0)
+        with self.profiler.span("cutout_loop") if self.profiler else nullcontext():
+            for item in self.chunks.values():
+                if item.cutout is None:
+                    continue
+                with self.profiler.span("cutout_origin") if self.profiler else nullcontext():
+                    self.world["origin"].value = item.origin
+                with self.profiler.span("cutout_render") if self.profiler else nullcontext():
+                    item.cutout[0].render()
         self.ctx.enable(moderngl.CULL_FACE)
 
     def draw_translucent(self, vp, camera, day_time=1000.0):
@@ -1205,12 +1326,16 @@ class Renderer:
             self.translucent["sky_intensity"].value = float(sky_intensity)
         if "vision_mode" in self.translucent:
             self.translucent["vision_mode"].value = self.vision_mode
-        self.atlas.use(0)
-        for item in self.chunks.values():
-            if item.translucent is None:
-                continue
-            self.translucent["origin"].value = item.origin
-            item.translucent[0].render()
+        with self.profiler.span("translucent_atlas") if self.profiler else nullcontext():
+            self.atlas.use(0)
+        with self.profiler.span("translucent_loop") if self.profiler else nullcontext():
+            for item in self.chunks.values():
+                if item.translucent is None:
+                    continue
+                with self.profiler.span("translucent_origin") if self.profiler else nullcontext():
+                    self.translucent["origin"].value = item.origin
+                with self.profiler.span("translucent_render") if self.profiler else nullcontext():
+                    item.translucent[0].render()
         self.ctx.screen.depth_mask = True
         self.ctx.disable(moderngl.BLEND)
         self.ctx.enable(moderngl.CULL_FACE)
@@ -1255,31 +1380,44 @@ class Renderer:
     def draw_player(self, vp, camera, player, hotbar, selected, view_mode, time, day_time=1000.0):
         if player is None or self.skin is None:
             return
-        self.ctx.enable(moderngl.DEPTH_TEST)
-        self.ctx.enable(moderngl.CULL_FACE)
-        self.ctx.disable(moderngl.BLEND)
-        self.ctx.screen.depth_mask = True
-        item_id = selected_item_id(hotbar, selected)
-        if view_mode == 0:
-            # Depth-only clear so the viewmodel never Z-fights world terrain.
-            gl.glClear(gl.GL_DEPTH_BUFFER_BIT)
+        if str(getattr(player, "bound_kind", "") or "") in ("swallowed", "silkin_silk"):
+            return
+        with self.profiler.span("draw_player_setup") if self.profiler else nullcontext():
             self.ctx.enable(moderngl.DEPTH_TEST)
             self.ctx.enable(moderngl.CULL_FACE)
-            poses = first_person_pose(player, time)
-            # Minecraft FP: arm only when empty-handed; held items hide the arm.
-            if not item_id:
-                vertices, indices = self.player_meshes.first_person_arm(
-                    camera, player.yaw, player.pitch, poses
-                )
-                self._draw_entity(vp, camera, vertices, indices, self.skin, fog=False, day_time=day_time)
-            else:
-                self._draw_held(vp, camera, player, poses, item_id, first_person=True, eye=camera, fog=False, day_time=day_time)
-            return
-        poses = third_person_pose(player, time)
-        vertices, indices = self.player_meshes.posed_vertices(player.pos, player.yaw, poses)
-        self._draw_entity(vp, camera, vertices, indices, self.skin, fog=True, day_time=day_time)
-        self._draw_held(vp, camera, player, poses, item_id, first_person=False, eye=None, fog=True, day_time=day_time)
-        self.draw_entity_flames(vp, player, day_time)
+            self.ctx.disable(moderngl.BLEND)
+            self.ctx.screen.depth_mask = True
+            item_id = selected_item_id(hotbar, selected)
+            from server.silkin import player_in_cocoon
+
+            sleeping = player_in_cocoon(player)
+        with self.profiler.span("draw_player_render") if self.profiler else nullcontext():
+            if view_mode == 0:
+                if sleeping:
+                    return
+                # Depth-only clear so the viewmodel never Z-fights world terrain.
+                gl.glClear(gl.GL_DEPTH_BUFFER_BIT)
+                self.ctx.enable(moderngl.DEPTH_TEST)
+                self.ctx.enable(moderngl.CULL_FACE)
+                poses = first_person_pose(player, time)
+                # Minecraft FP: arm only when empty-handed; held items hide the arm.
+                if not item_id:
+                    vertices, indices = self.player_meshes.first_person_arm(
+                        camera, player.yaw, player.pitch, poses
+                    )
+                    self._draw_entity(vp, camera, vertices, indices, self.skin, fog=False, day_time=day_time)
+                else:
+                    self._draw_held(vp, camera, player, poses, item_id, first_person=True, eye=camera, fog=False, day_time=day_time)
+                return
+            poses = third_person_pose(player, time)
+            vertices, indices = self.player_meshes.posed_vertices(
+                player.pos, player.yaw, poses, sleeping=sleeping
+            )
+            self._draw_entity(vp, camera, vertices, indices, self.skin, fog=True, day_time=day_time)
+            if not sleeping:
+                self._draw_held(vp, camera, player, poses, item_id, first_person=False, eye=None, fog=True, day_time=day_time)
+            self.draw_entity_flames(vp, player, day_time)
+            self.draw_entity_bind(vp, player, time)
 
     def draw_fallen_block_overlay(self, width, height, block_id, tiles=4):
         """Fill the viewport with the texture of the block the player is inside.
@@ -1383,37 +1521,118 @@ class Renderer:
         self.ctx.enable(moderngl.CULL_FACE)
         self.ctx.disable(moderngl.BLEND)
 
-    def draw_other_players(self, vp, camera, other_players, time, day_time=1000.0):
-        if not other_players:
+    def draw_entity_bind(self, vp, entity, time_val=0.0):
+        """Silk wrap around a bound body. Silkin cocoons are a held sack, not the arachnid crate."""
+        kind = str(getattr(entity, "bound_kind", "") or "")
+        if entity is None:
             return
+        if kind == "silkin_silk":
+            if getattr(entity, "carried_by", None) is not None:
+                return
+            self.ctx.enable(moderngl.DEPTH_TEST)
+            self.ctx.disable(moderngl.CULL_FACE)
+            self.ctx.disable(moderngl.BLEND)
+            self.ctx.depth_mask = True
+            for floats, color in silkin_wrap_meshes(entity, time_val):
+                self._tris(vp, floats, color)
+            self.ctx.enable(moderngl.CULL_FACE)
+            return
+        if kind == "cocoon_bed":
+            from server.silkin import player_cocoon_wrapped
+
+            if not player_cocoon_wrapped(entity):
+                return
+            self.ctx.enable(moderngl.DEPTH_TEST)
+            self.ctx.disable(moderngl.CULL_FACE)
+            self.ctx.disable(moderngl.BLEND)
+            self.ctx.depth_mask = True
+            for floats, color in silkin_bed_wrap_meshes(entity, time_val):
+                self._tris(vp, floats, color)
+            self.ctx.enable(moderngl.CULL_FACE)
+            return
+        if kind not in ("silk", "venom", "constrict"):
+            return
+        shell, wrap = bind_crate_colors(kind)
+        x0, y0, z0, x1, y1, z1 = bind_crate_bounds(entity, time_val)
+        shell_tris = _box_tris(x0, y0, z0, x1, y1, z1)
+        wrap_tris = _box_wrap_tris(x0, y0, z0, x1, y1, z1, kind)
         self.ctx.enable(moderngl.DEPTH_TEST)
-        self.ctx.enable(moderngl.CULL_FACE)
+        self.ctx.disable(moderngl.CULL_FACE)
         self.ctx.disable(moderngl.BLEND)
-        self.ctx.screen.depth_mask = True
-        for player in other_players.values():
-            skin = self.get_player_skin(player.uuid)
-            if skin is None:
-                continue
-            poses = third_person_pose(player, time)
-            vertices, indices = self.player_meshes.posed_vertices(player.pos, player.yaw, poses)
-            self._draw_entity(vp, camera, vertices, indices, skin, fog=True, day_time=day_time)
-            held = getattr(player, "held_item", "")
-            if held:
-                self._draw_held(vp, camera, player, poses, held, first_person=False, eye=None, fog=True, day_time=day_time)
-            self.draw_entity_flames(vp, player, day_time)
+        self.ctx.depth_mask = True
+        self._tris(vp, shell_tris, shell)
+        if wrap_tris:
+            self._tris(vp, wrap_tris, wrap)
+        self.ctx.enable(moderngl.CULL_FACE)
+
+    def draw_bind_overlay(self, width, height, kind):
+        """First-person tint when the local player is wrapped or venom-bound."""
+        kind = str(kind or "")
+        if kind == "silk":
+            color = (0.62, 0.10, 0.50, 0.28)
+            strand = (0.86, 0.32, 0.78, 0.45)
+        elif kind == "silkin_silk":
+            color = (0.42, 0.36, 0.22, 0.34)
+            strand = (0.82, 0.74, 0.52, 0.48)
+        elif kind == "venom":
+            color = (0.18, 0.42, 0.08, 0.22)
+            strand = (0.42, 0.78, 0.22, 0.35)
+        elif kind == "swallowed":
+            color = (0.12, 0.02, 0.06, 0.62)
+            strand = (0.42, 0.08, 0.16, 0.4)
+        elif kind == "constrict":
+            color = (0.36, 0.08, 0.08, 0.32)
+            strand = (0.62, 0.16, 0.16, 0.5)
+        else:
+            return
+        self.draw_rects(width, height, [(0, 0, width, height, color)])
+        bars = []
+        for index in range(5):
+            y = height * (0.08 + index * 0.18)
+            bars.append((0, y, width, 6 + (index % 2) * 4, strand))
+        self.draw_rects(width, height, bars)
+
+    def draw_other_players(self, vp, camera, other_players, time, day_time=1000.0):
+        with self.profiler.span("draw_other_players") if self.profiler else nullcontext():
+            if not other_players:
+                return
+            self.ctx.enable(moderngl.DEPTH_TEST)
+            self.ctx.enable(moderngl.CULL_FACE)
+            self.ctx.disable(moderngl.BLEND)
+            self.ctx.screen.depth_mask = True
+            for player in other_players.values():
+                if str(getattr(player, "bound_kind", "") or "") in ("swallowed", "silkin_silk"):
+                    continue
+                skin = self.get_player_skin(player.uuid)
+                if skin is None:
+                    continue
+                poses = third_person_pose(player, time)
+                from server.silkin import player_in_cocoon
+
+                sleeping = player_in_cocoon(player)
+                vertices, indices = self.player_meshes.posed_vertices(
+                    player.pos, player.yaw, poses, sleeping=sleeping
+                )
+                self._draw_entity(vp, camera, vertices, indices, skin, fog=True, day_time=day_time)
+                held = getattr(player, "held_item", "")
+                if held and not sleeping:
+                    self._draw_held(vp, camera, player, poses, held, first_person=False, eye=None, fog=True, day_time=day_time)
+                self.draw_entity_flames(vp, player, day_time)
+                self.draw_entity_bind(vp, player, time)
 
     def _draw_held(self, vp, camera, player, poses, item_id, first_person, eye, fog, day_time=1000.0):
         matrix = item_hold_matrix(player, poses, first_person=first_person, eye=eye, item_id=item_id)
         packed = held_item_mesh(item_id, matrix)
         if packed is None:
             return
-        (vertices, indices), kind = packed
+        (mesh, colors), kind = packed
+        vertices, indices = mesh
         texture = self.atlas if kind == "block" else self.items
         if first_person and kind != "block":
             # Depth already cleared for this pass; disable test so overlapping
             # extrusion pads don't moiré and near terrain can't poke through.
             self.ctx.disable(moderngl.DEPTH_TEST)
-        self._draw_entity(vp, camera, vertices, indices, texture, fog=fog, day_time=day_time)
+        self._draw_entity(vp, camera, vertices, indices, texture, fog=fog, day_time=day_time, colors=colors)
         self._draw_nocked_arrow(vp, camera, player, item_id, first_person, eye, fog, day_time)
         if first_person and kind != "block":
             self.ctx.enable(moderngl.DEPTH_TEST)
@@ -1430,18 +1649,60 @@ class Renderer:
             matrix[2, 3] -= lz * 0.18 * pull
         packed = held_item_mesh("wood_bow", matrix)
         if packed is not None:
-            (vertices, indices), kind = packed
+            (mesh, colors), kind = packed
+            vertices, indices = mesh
             texture = self.atlas if kind == "block" else self.items
-            self._draw_entity(vp, camera, vertices, indices, texture, fog=True, day_time=day_time)
+            self._draw_entity(vp, camera, vertices, indices, texture, fog=True, day_time=day_time, colors=colors)
         if pull <= 0.05:
             return
         arrow_matrix = third_person_nocked_arrow_matrix(entity.pos, entity.yaw, entity.pitch, pull)
         packed = held_item_mesh("arrow", arrow_matrix)
         if packed is None:
             return
-        (vertices, indices), kind = packed
+        (mesh, colors), kind = packed
+        vertices, indices = mesh
         texture = self.atlas if kind == "block" else self.items
-        self._draw_entity(vp, camera, vertices, indices, texture, fog=True, day_time=day_time)
+        self._draw_entity(vp, camera, vertices, indices, texture, fog=True, day_time=day_time, colors=colors)
+
+    def _draw_mob_held(self, vp, camera, entity, day_time, poses=None):
+        from server.stacks import stack_id
+
+        item_id = stack_id((getattr(entity, "equipment", None) or {}).get("mainhand"))
+        if not item_id:
+            item_id = str(getattr(entity, "held_item", "") or "")
+        if not item_id:
+            return
+        kind = str(getattr(entity, "mob_type", "") or "")
+        if kind in ("skeleton", "desert_skeleton") and item_id in ("wood_bow", "bow"):
+            return
+        if poses is None:
+            poses = self._mob_hold_pose(entity)
+        from client.player_render import mob_held_matrix
+
+        matrix = mob_held_matrix(entity.pos, entity.yaw, poses or {}, item_id)
+        packed = held_item_mesh(item_id, matrix)
+        if packed is None:
+            return
+        (mesh, colors), kind = packed
+        vertices, indices = mesh
+        texture = self.atlas if kind == "block" else self.items
+        self._draw_entity(vp, camera, vertices, indices, texture, fog=True, day_time=day_time, colors=colors)
+
+    def _mob_hold_pose(self, entity):
+        kind = str(getattr(entity, "mob_type", "") or "")
+        hspeed = math.hypot(entity.vel[0], entity.vel[2])
+        pitch = float(getattr(entity, "pitch", 0.0) or 0.0)
+        time_val = float(getattr(entity, "walk_time", 0.0) or 0.0)
+        if kind in ("zombie", "desert_zombie"):
+            from server.zombie_model import zombie_pose
+
+            return zombie_pose(time_val, hspeed, entity.yaw, pitch=pitch)
+        if kind in ("skeleton", "desert_skeleton"):
+            from server.zombie_model import skeleton_pose
+
+            pull = float(getattr(entity, "bow_pull", 0.0) or 0.0)
+            return skeleton_pose(time_val, hspeed, entity.yaw, pitch=pitch, pull=pull)
+        return {}
 
     def _draw_nocked_arrow(self, vp, camera, player, item_id, first_person, eye, fog, day_time):
         from client.player_render import _bow_pull
@@ -1457,9 +1718,10 @@ class Renderer:
         packed = held_item_mesh(arrow_id, matrix)
         if packed is None:
             return
-        (vertices, indices), kind = packed
+        (mesh, colors), kind = packed
+        vertices, indices = mesh
         texture = self.atlas if kind == "block" else self.items
-        self._draw_entity(vp, camera, vertices, indices, texture, fog=fog, day_time=day_time)
+        self._draw_entity(vp, camera, vertices, indices, texture, fog=fog, day_time=day_time, colors=colors)
 
     def _init_mob_textures(self):
         cow_path = ASSETS / "textures" / "entity" / "cow.png"
@@ -1572,6 +1834,29 @@ class Renderer:
             speed = max(0.55, math.hypot(entity.vel[0], entity.vel[1], entity.vel[2]))
             body_pitch = eye_pitch
             eye_pitch = 0.0
+        pose_kw = {}
+        if definition.model.kind == "lua":
+            prey = getattr(entity, "prey", None)
+            kind = str(getattr(prey, "bound_kind", "") or "") if prey is not None else ""
+            pose_kw["holding"] = prey is not None and kind in ("silkin_silk", "silk")
+            pose_kw["swallowed"] = kind == "swallowed"
+            world = getattr(entity, "world", None)
+            if str(getattr(entity, "mob_type", "") or "") == "silkin":
+                from server.ai import _ground_under
+                from server.silkin import tail_joints
+
+                feet = float(entity.pos[1])
+                ground_at = None
+                if world is not None:
+
+                    def ground_at(wx, wz, _world=world, _feet=feet):
+                        return _ground_under(_world, wx, wz, _feet)
+
+                swimming = False
+                if world is not None and hasattr(entity, "in_water"):
+                    swimming = bool(entity.in_water(world))
+                pose_kw["ground_at"] = ground_at
+                pose_kw["tail_path"] = tail_joints(entity, time_val, speed, ground_at, swimming=swimming)
         vertices, indices = model.posed_vertices(
             entity.pos,
             entity.yaw,
@@ -1579,6 +1864,7 @@ class Renderer:
             speed,
             pitch=eye_pitch,
             body_pitch=body_pitch,
+            **pose_kw,
         )
         if len(vertices) == 0:
             return True
@@ -1598,246 +1884,374 @@ class Renderer:
         return True
 
     def draw_item_entities(self, vp, camera, entities, time_val, day_time=1000.0):
-        if not entities:
-            return
-        self.ctx.enable(moderngl.DEPTH_TEST)
-        self.ctx.enable(moderngl.CULL_FACE)
-        self.ctx.disable(moderngl.BLEND)
-        self.ctx.screen.depth_mask = True
-        for entity in entities:
-            if getattr(entity, "count", 1) <= 0 or getattr(entity, "despawn_timer", 1) <= 0:
-                continue
-            if getattr(entity, "is_mob", False):
-                if not getattr(entity, "alive", True):
+        with self.profiler.span("draw_item_entities") if self.profiler else nullcontext():
+            if not entities:
+                return
+            self.ctx.enable(moderngl.DEPTH_TEST)
+            self.ctx.enable(moderngl.CULL_FACE)
+            self.ctx.disable(moderngl.BLEND)
+            self.ctx.screen.depth_mask = True
+            for entity in entities:
+                if getattr(entity, "count", 1) <= 0 or getattr(entity, "despawn_timer", 1) <= 0:
                     continue
-                mob_type = getattr(entity, "mob_type", "")
-                if self._draw_asset_mob(vp, camera, entity, time_val, day_time):
+                if getattr(entity, "is_mob", False):
+                    if not getattr(entity, "alive", True):
+                        continue
+                    if str(getattr(entity, "bound_kind", "") or "") in ("swallowed", "silkin_silk"):
+                        continue
+                    mob_type = getattr(entity, "mob_type", "")
+                    hold_poses = None
+                    if self._draw_asset_mob(vp, camera, entity, time_val, day_time):
+                        self._draw_mob_held(vp, camera, entity, day_time)
+                        continue
+                    if mob_type == "cow" and self.cow_texture is not None:
+                        from server.cow_model import cow_pose
+
+                        hspeed = math.hypot(entity.vel[0], entity.vel[2])
+                        poses = cow_pose(entity.walk_time, hspeed, entity.yaw, pitch=entity.pitch)
+                        vertices, indices = self.cow_meshes.posed_vertices(
+                            entity.pos, entity.yaw, poses, baby=bool(getattr(entity, "is_baby", False))
+                        )
+                        hurt = 1.0 if getattr(entity, "hurt_time", 0.0) > 0 else 0.0
+                        self._draw_entity(
+                            vp,
+                            camera,
+                            vertices,
+                            indices,
+                            self.cow_texture,
+                            fog=True,
+                            day_time=day_time,
+                            hurt_flash=hurt,
+                        )
+                    elif mob_type == "pig" and self.pig_texture is not None:
+                        from server.pig_model import pig_pose
+
+                        hspeed = math.hypot(entity.vel[0], entity.vel[2])
+                        poses = pig_pose(entity.walk_time, hspeed, entity.yaw, pitch=entity.pitch)
+                        vertices, indices = self.pig_meshes.posed_vertices(
+                            entity.pos, entity.yaw, poses, baby=bool(getattr(entity, "is_baby", False))
+                        )
+                        hurt = 1.0 if getattr(entity, "hurt_time", 0.0) > 0 else 0.0
+                        self._draw_entity(
+                            vp,
+                            camera,
+                            vertices,
+                            indices,
+                            self.pig_texture,
+                            fog=True,
+                            day_time=day_time,
+                            hurt_flash=hurt,
+                        )
+                    elif mob_type == "sheep" and self.sheep_texture is not None:
+                        from server.sheep_model import sheep_pose
+
+                        hspeed = math.hypot(entity.vel[0], entity.vel[2])
+                        poses = sheep_pose(entity.walk_time, hspeed, entity.yaw, pitch=entity.pitch)
+                        sheared = bool(getattr(entity, "sheared", False))
+                        vertices, indices = self.sheep_meshes.posed_vertices(
+                            entity.pos,
+                            entity.yaw,
+                            poses,
+                            sheared=sheared,
+                            baby=bool(getattr(entity, "is_baby", False)),
+                        )
+                        hurt = 1.0 if getattr(entity, "hurt_time", 0.0) > 0 else 0.0
+                        self._draw_entity(
+                            vp,
+                            camera,
+                            vertices,
+                            indices,
+                            self.sheep_texture,
+                            fog=True,
+                            day_time=day_time,
+                            hurt_flash=hurt,
+                        )
+                    elif mob_type in ("zombie", "desert_zombie"):
+                        texture = self.zombie_texture if mob_type == "zombie" else self.desert_zombie_texture
+                        if texture is None:
+                            continue
+                        from server.zombie_model import zombie_pose
+
+                        hspeed = math.hypot(entity.vel[0], entity.vel[2])
+                        poses = zombie_pose(entity.walk_time, hspeed, entity.yaw, pitch=entity.pitch)
+                        hold_poses = poses
+                        vertices, indices = self.zombie_meshes.posed_vertices(entity.pos, entity.yaw, poses)
+                        hurt = 1.0 if getattr(entity, "hurt_time", 0.0) > 0 else 0.0
+                        self._draw_entity(
+                            vp,
+                            camera,
+                            vertices,
+                            indices,
+                            texture,
+                            fog=True,
+                            day_time=day_time,
+                            hurt_flash=hurt,
+                        )
+                    elif mob_type in ("skeleton", "desert_skeleton"):
+                        texture = self.skeleton_texture if mob_type == "skeleton" else self.desert_skeleton_texture
+                        if texture is None:
+                            continue
+                        from server.zombie_model import skeleton_pose
+
+                        hspeed = math.hypot(entity.vel[0], entity.vel[2])
+                        pull = float(getattr(entity, "bow_pull", 0.0) or 0.0)
+                        poses = skeleton_pose(entity.walk_time, hspeed, entity.yaw, pitch=entity.pitch, pull=pull)
+                        hold_poses = poses
+                        vertices, indices = self.skeleton_meshes.posed_vertices(entity.pos, entity.yaw, poses)
+                        hurt = 1.0 if getattr(entity, "hurt_time", 0.0) > 0 else 0.0
+                        self._draw_entity(
+                            vp,
+                            camera,
+                            vertices,
+                            indices,
+                            texture,
+                            fog=True,
+                            day_time=day_time,
+                            hurt_flash=hurt,
+                        )
+                        self._draw_skeleton_bow(vp, camera, entity, poses, pull, day_time)
+                    elif mob_type in ("spider", "desert_spider", "arcane_arachnid"):
+                        if mob_type == "desert_spider":
+                            texture = self.desert_spider_texture
+                        elif mob_type == "arcane_arachnid":
+                            texture = self._asset_mob_texture("entity/arcane_arachnid.png")
+                        else:
+                            texture = self.spider_texture
+                        if texture is None:
+                            continue
+                        from server.spider_model import spider_pose
+
+                        hspeed = math.hypot(entity.vel[0], entity.vel[2])
+                        climbing = bool(getattr(entity, "climbing", False))
+                        on_ceiling = bool(getattr(entity, "on_ceiling", False))
+                        vspeed = abs(entity.vel[1]) if climbing else 0.0
+                        movespeed = max(hspeed, vspeed)
+                        poses = spider_pose(
+                            entity.walk_time,
+                            movespeed,
+                            entity.yaw,
+                            pitch=entity.pitch,
+                            climbing=climbing,
+                            on_ceiling=on_ceiling,
+                        )
+                        vertices, indices = self.spider_meshes.posed_vertices(entity.pos, entity.yaw, poses)
+                        hurt = 1.0 if getattr(entity, "hurt_time", 0.0) > 0 else 0.0
+                        self._draw_entity(
+                            vp,
+                            camera,
+                            vertices,
+                            indices,
+                            texture,
+                            fog=True,
+                            day_time=day_time,
+                            hurt_flash=hurt,
+                        )
+                    self._draw_mob_held(vp, camera, entity, day_time, poses=hold_poses)
                     continue
-                if mob_type == "cow" and self.cow_texture is not None:
-                    from server.cow_model import cow_pose
-
-                    hspeed = math.hypot(entity.vel[0], entity.vel[2])
-                    poses = cow_pose(entity.walk_time, hspeed, entity.yaw, pitch=entity.pitch)
-                    vertices, indices = self.cow_meshes.posed_vertices(
-                        entity.pos, entity.yaw, poses, baby=bool(getattr(entity, "is_baby", False))
-                    )
-                    hurt = 1.0 if getattr(entity, "hurt_time", 0.0) > 0 else 0.0
-                    self._draw_entity(
-                        vp,
-                        camera,
-                        vertices,
-                        indices,
-                        self.cow_texture,
-                        fog=True,
-                        day_time=day_time,
-                        hurt_flash=hurt,
-                    )
-                elif mob_type == "pig" and self.pig_texture is not None:
-                    from server.pig_model import pig_pose
-
-                    hspeed = math.hypot(entity.vel[0], entity.vel[2])
-                    poses = pig_pose(entity.walk_time, hspeed, entity.yaw, pitch=entity.pitch)
-                    vertices, indices = self.pig_meshes.posed_vertices(
-                        entity.pos, entity.yaw, poses, baby=bool(getattr(entity, "is_baby", False))
-                    )
-                    hurt = 1.0 if getattr(entity, "hurt_time", 0.0) > 0 else 0.0
-                    self._draw_entity(
-                        vp,
-                        camera,
-                        vertices,
-                        indices,
-                        self.pig_texture,
-                        fog=True,
-                        day_time=day_time,
-                        hurt_flash=hurt,
-                    )
-                elif mob_type == "sheep" and self.sheep_texture is not None:
-                    from server.sheep_model import sheep_pose
-
-                    hspeed = math.hypot(entity.vel[0], entity.vel[2])
-                    poses = sheep_pose(entity.walk_time, hspeed, entity.yaw, pitch=entity.pitch)
-                    sheared = bool(getattr(entity, "sheared", False))
-                    vertices, indices = self.sheep_meshes.posed_vertices(
-                        entity.pos,
-                        entity.yaw,
-                        poses,
-                        sheared=sheared,
-                        baby=bool(getattr(entity, "is_baby", False)),
-                    )
-                    hurt = 1.0 if getattr(entity, "hurt_time", 0.0) > 0 else 0.0
-                    self._draw_entity(
-                        vp,
-                        camera,
-                        vertices,
-                        indices,
-                        self.sheep_texture,
-                        fog=True,
-                        day_time=day_time,
-                        hurt_flash=hurt,
-                    )
-                elif mob_type in ("zombie", "desert_zombie"):
-                    texture = self.zombie_texture if mob_type == "zombie" else self.desert_zombie_texture
-                    if texture is None:
+                if getattr(entity, "is_projectile", False):
+                    matrix = arrow_flight_matrix(entity.pos, entity.vel)
+                    packed = held_item_mesh(getattr(entity, "arrow_id", ""), matrix)
+                    if packed is None:
                         continue
-                    from server.zombie_model import zombie_pose
-
-                    hspeed = math.hypot(entity.vel[0], entity.vel[2])
-                    poses = zombie_pose(entity.walk_time, hspeed, entity.yaw, pitch=entity.pitch)
-                    vertices, indices = self.zombie_meshes.posed_vertices(entity.pos, entity.yaw, poses)
-                    hurt = 1.0 if getattr(entity, "hurt_time", 0.0) > 0 else 0.0
-                    self._draw_entity(
-                        vp,
-                        camera,
-                        vertices,
-                        indices,
-                        texture,
-                        fog=True,
-                        day_time=day_time,
-                        hurt_flash=hurt,
-                    )
-                elif mob_type in ("skeleton", "desert_skeleton"):
-                    texture = self.skeleton_texture if mob_type == "skeleton" else self.desert_skeleton_texture
-                    if texture is None:
-                        continue
-                    from server.zombie_model import skeleton_pose
-
-                    hspeed = math.hypot(entity.vel[0], entity.vel[2])
-                    pull = float(getattr(entity, "bow_pull", 0.0) or 0.0)
-                    poses = skeleton_pose(entity.walk_time, hspeed, entity.yaw, pitch=entity.pitch, pull=pull)
-                    vertices, indices = self.skeleton_meshes.posed_vertices(entity.pos, entity.yaw, poses)
-                    hurt = 1.0 if getattr(entity, "hurt_time", 0.0) > 0 else 0.0
-                    self._draw_entity(
-                        vp,
-                        camera,
-                        vertices,
-                        indices,
-                        texture,
-                        fog=True,
-                        day_time=day_time,
-                        hurt_flash=hurt,
-                    )
-                    self._draw_skeleton_bow(vp, camera, entity, poses, pull, day_time)
-                elif mob_type in ("spider", "desert_spider"):
-                    texture = self.spider_texture if mob_type == "spider" else self.desert_spider_texture
-                    if texture is None:
-                        continue
-                    from server.spider_model import spider_pose
-
-                    hspeed = math.hypot(entity.vel[0], entity.vel[2])
-                    climbing = bool(getattr(entity, "climbing", False))
-                    on_ceiling = bool(getattr(entity, "on_ceiling", False))
-                    vspeed = abs(entity.vel[1]) if climbing else 0.0
-                    movespeed = max(hspeed, vspeed)
-                    poses = spider_pose(
-                        entity.walk_time,
-                        movespeed,
-                        entity.yaw,
-                        pitch=entity.pitch,
-                        climbing=climbing,
-                        on_ceiling=on_ceiling,
-                    )
-                    vertices, indices = self.spider_meshes.posed_vertices(entity.pos, entity.yaw, poses)
-                    hurt = 1.0 if getattr(entity, "hurt_time", 0.0) > 0 else 0.0
-                    self._draw_entity(
-                        vp,
-                        camera,
-                        vertices,
-                        indices,
-                        texture,
-                        fog=True,
-                        day_time=day_time,
-                        hurt_flash=hurt,
-                    )
-                continue
-            if getattr(entity, "is_projectile", False):
-                matrix = arrow_flight_matrix(entity.pos, entity.vel)
-                packed = held_item_mesh(getattr(entity, "arrow_id", ""), matrix)
+                    (mesh, colors), kind = packed
+                    vertices, indices = mesh
+                    texture = self.atlas if kind == "block" else self.items
+                    self._draw_entity(vp, camera, vertices, indices, texture, fog=True, day_time=day_time, colors=colors)
+                    continue
+                if getattr(entity, "is_falling_block", False) or hasattr(entity, "block_id"):
+                    mesh = falling_block_mesh(entity.block_id, entity.pos)
+                    if mesh is not None:
+                        vertices, indices = mesh
+                        self._draw_entity(vp, camera, vertices, indices, self.atlas, fog=True, day_time=day_time)
+                    continue
+                matrix = dropped_item_matrix(entity.pos, getattr(entity, "age", 0.0))
+                packed = held_item_mesh(entity.item, matrix)
                 if packed is None:
                     continue
-                (vertices, indices), kind = packed
+                (mesh, colors), kind = packed
+                vertices, indices = mesh
                 texture = self.atlas if kind == "block" else self.items
-                self._draw_entity(vp, camera, vertices, indices, texture, fog=True, day_time=day_time)
-                continue
-            if getattr(entity, "is_falling_block", False) or hasattr(entity, "block_id"):
-                mesh = falling_block_mesh(entity.block_id, entity.pos)
-                if mesh is not None:
-                    vertices, indices = mesh
-                    self._draw_entity(vp, camera, vertices, indices, self.atlas, fog=True, day_time=day_time)
-                continue
-            matrix = dropped_item_matrix(entity.pos, getattr(entity, "age", 0.0))
-            packed = held_item_mesh(entity.item, matrix)
-            if packed is None:
-                continue
-            (vertices, indices), kind = packed
-            texture = self.atlas if kind == "block" else self.items
-            self._draw_entity(vp, camera, vertices, indices, texture, fog=True, day_time=day_time)
+                self._draw_entity(vp, camera, vertices, indices, texture, fog=True, day_time=day_time, colors=colors)
         for entity in entities:
             if getattr(entity, "fire_kind", ""):
                 self.draw_entity_flames(vp, entity, day_time)
+            if getattr(entity, "bound_kind", ""):
+                self.draw_entity_bind(vp, entity, time_val)
 
     def draw_particles(self, vp, camera, system):
-        particles = getattr(system, "particles", None)
-        if not particles:
-            return
-        self.ctx.enable(moderngl.BLEND)
-        self.ctx.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA
-        self.ctx.enable(moderngl.DEPTH_TEST)
-        self.ctx.depth_mask = False
-        self.ctx.disable(moderngl.CULL_FACE)
-        grouped = {}
-        for particle in particles:
-            if particle.life <= 0.0:
-                continue
-            alpha = max(0.0, 1.0 - particle.age / particle.life)
-            if alpha <= 0.02:
-                continue
-            key = round(alpha * 8) / 8.0
-            right, up = _billboard_axes(camera, (particle.x, particle.y, particle.z))
-            grouped.setdefault(key, []).extend(
-                _heart_billboard((particle.x, particle.y, particle.z), right, up, particle.size)
-            )
-        for alpha, floats in grouped.items():
-            if floats:
-                self._tris(vp, floats, (0.93, 0.16, 0.28, alpha))
-        self.ctx.depth_mask = True
-        self.ctx.disable(moderngl.BLEND)
-        self.ctx.enable(moderngl.CULL_FACE)
+        with self.profiler.span("draw_particles") if self.profiler else nullcontext():
+            particles = getattr(system, "particles", None)
+            if not particles:
+                return
+            self.ctx.enable(moderngl.BLEND)
+            self.ctx.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA
+            self.ctx.enable(moderngl.DEPTH_TEST)
+            self.ctx.depth_mask = False
+            self.ctx.disable(moderngl.CULL_FACE)
+            grouped = {}
+            for particle in particles:
+                if particle.life <= 0.0:
+                    continue
+                alpha = max(0.0, 1.0 - particle.age / particle.life)
+                if alpha <= 0.02:
+                    continue
+                color = tuple(int(c) for c in (getattr(particle, "color", None) or (237, 41, 71))[:3])
+                key = (particle.kind, color, round(alpha * 8) / 8.0)
+                right, up = _billboard_axes(camera, (particle.x, particle.y, particle.z))
+                origin = (particle.x, particle.y, particle.z)
+                if particle.kind == "heart":
+                    verts = _heart_billboard(origin, right, up, particle.size)
+                else:
+                    verts = _spark_billboard(origin, right, up, particle.size)
+                grouped.setdefault(key, []).extend(verts)
+            for (_kind, color, alpha), floats in grouped.items():
+                if floats:
+                    r, g, b = (max(0.0, min(1.0, c / 255.0)) for c in color)
+                    self._tris(vp, floats, (r, g, b, alpha))
+            self.ctx.depth_mask = True
+            self.ctx.disable(moderngl.BLEND)
+            self.ctx.enable(moderngl.CULL_FACE)
 
-    def _draw_entity(self, vp, camera, vertices, indices, texture, fog, skylight=1.0, blocklight=(0, 0, 0, 0, 0), day_time=1000.0, hurt_flash=0.0):
+    def _draw_entity(self, vp, camera, vertices, indices, texture, fog, skylight=1.0, blocklight=(0, 0, 0, 0, 0), day_time=1000.0, hurt_flash=0.0, colors=None):
         if len(indices) == 0:
             return
-        write_matrix(self.entity["vp"], vp)
-        self.entity["camera"].value = tuple(float(v) for v in camera)
-        self.entity["use_fog"].value = 1.0 if fog else 0.0
-        if "hurt_flash" in self.entity:
-            self.entity["hurt_flash"].value = float(hurt_flash)
-        sky_intensity = self.get_sky_intensity(day_time)
-        sun_dir, sun_color = self.get_celestial_lighting(day_time)
-        self._write_fog(self.entity)
-        if "sun_dir" in self.entity:
-            self.entity["sun_dir"].value = sun_dir
-        if "sun_color" in self.entity:
-            self.entity["sun_color"].value = sun_color
-        if "sky_intensity" in self.entity:
-            self.entity["sky_intensity"].value = float(sky_intensity)
-        if "vision_mode" in self.entity:
-            self.entity["vision_mode"].value = self.vision_mode
-        if "entity_skylight" in self.entity:
-            self.entity["entity_skylight"].value = float(skylight)
-        if "entity_blocklight_rgb" in self.entity:
-            self.entity["entity_blocklight_rgb"].value = (float(blocklight[0]) / 15.0, float(blocklight[1]) / 15.0, float(blocklight[2]) / 15.0)
-        if "entity_blocklight_uv" in self.entity:
-            self.entity["entity_blocklight_uv"].value = float(blocklight[3]) / 15.0
-        if "entity_blocklight_ir" in self.entity:
-            self.entity["entity_blocklight_ir"].value = float(blocklight[4]) / 15.0
+        self._entity_draw_count += 1
+        
+        with self.profiler.span("entity_vp_cam") if self.profiler else nullcontext():
+            # Cache vp matrix writes - skip if unchanged
+            vp_key = tuple(vp.flatten()) if hasattr(vp, 'flatten') else tuple(vp.reshape(-1))
+            if self._cached_vp_matrix == vp_key:
+                pass  # skip write_matrix
+            else:
+                write_matrix(self.entity["vp"], vp)
+                self._cached_vp_matrix = vp_key
+
+            # Cache camera writes
+            cam_key = tuple(float(v) for v in camera)
+            if self._cached_camera != cam_key:
+                self.entity["camera"].value = cam_key
+                self._cached_camera = cam_key
+
+        with self.profiler.span("entity_lighting") if self.profiler else nullcontext():
+            # Cache fog flag
+            fog_key = 1.0 if fog else 0.0
+            if "use_fog" in self.entity and self.entity["use_fog"].value != fog_key:
+                self.entity["use_fog"].value = fog_key
+
+            # Cache hurt_flash
+            if "hurt_flash" in self.entity:
+                hf_key = float(hurt_flash)
+                if self._cached_hurt_flash != hf_key:
+                    self.entity["hurt_flash"].value = hf_key
+                    self._cached_hurt_flash = hf_key
+
+            # Cache sky/sun lighting - compute once per day_time
+            if self._cached_day_time != day_time:
+                self._cached_day_time = day_time
+                self._cached_sky_intensity = self.get_sky_intensity(day_time)
+                self._cached_sun_dir, self._cached_sun_color = self.get_celestial_lighting(day_time)
+
+            sky_intensity = self._cached_sky_intensity
+            sun_dir = self._cached_sun_dir
+            sun_color = self._cached_sun_color
+
+        with self.profiler.span("entity_fog_writes") if self.profiler else nullcontext():
+            # Cache fog writes
+            fog_changed = False
+            if self._cached_fog_color != self._fog_color:
+                self.entity["fog_color"].value = self._fog_color
+                self._cached_fog_color = self._fog_color
+                fog_changed = True
+            if self._cached_fog_near != self._fog_near:
+                self.entity["fog_near"].value = self._fog_near
+                self._cached_fog_near = self._fog_near
+                fog_changed = True
+            if self._cached_fog_far != self._fog_far:
+                self.entity["fog_far"].value = self._fog_far
+                self._cached_fog_far = self._fog_far
+                fog_changed = True
+
+        with self.profiler.span("entity_uniform_writes") if self.profiler else nullcontext():
+            # Cache sun/sky uniform writes
+            if "sun_dir" in self.entity and self._cached_sun_dir != sun_dir:
+                self.entity["sun_dir"].value = sun_dir
+                self._cached_sun_dir = sun_dir
+            if "sun_color" in self.entity and self._cached_sun_color != sun_color:
+                self.entity["sun_color"].value = sun_color
+                self._cached_sun_color = sun_color
+            if "sky_intensity" in self.entity and self._cached_sky_intensity != sky_intensity:
+                self.entity["sky_intensity"].value = float(sky_intensity)
+                self._cached_sky_intensity = sky_intensity
+
+            if "vision_mode" in self.entity:
+                self.entity["vision_mode"].value = self.vision_mode
+
+            # Cache skylight
+            if "entity_skylight" in self.entity:
+                sl_key = float(skylight)
+                if self._cached_skylight != sl_key:
+                    self.entity["entity_skylight"].value = sl_key
+                    self._cached_skylight = sl_key
+
+            # Cache blocklight
+            bl_key = blocklight
+            if self._cached_blocklight != bl_key:
+                self._cached_blocklight = bl_key
+                if "entity_blocklight_rgb" in self.entity:
+                    self.entity["entity_blocklight_rgb"].value = (float(blocklight[0]) / 15.0, float(blocklight[1]) / 15.0, float(blocklight[2]) / 15.0)
+                if "entity_blocklight_uv" in self.entity:
+                    self.entity["entity_blocklight_uv"].value = float(blocklight[3]) / 15.0
+                if "entity_blocklight_ir" in self.entity:
+                    self.entity["entity_blocklight_ir"].value = float(blocklight[4]) / 15.0
+
+            if "anim_time" in self.entity:
+                self.entity["anim_time"].value = float(day_time)
+
+        # Entity mesh caching - reuse VBO/IBO/VAO based on geometry and texture
+        cache_key = (
+            id(texture),
+            len(vertices),
+            hash(tuple(np.ascontiguousarray(vertices).flatten().tolist())),
+            len(indices),
+            hash(tuple(np.ascontiguousarray(indices).flatten().tolist())),
+            hash(tuple(colors)) if colors is not None else None,
+        )
+        
+        # Always bind the correct texture before rendering
         texture.use(0)
+        
+        # For now, disable entity mesh caching to avoid texture glitches
+        # TODO: Re-enable with proper texture binding handling
         vbo = self.ctx.buffer(np.ascontiguousarray(vertices).tobytes())
         ibo = self.ctx.buffer(np.ascontiguousarray(indices).tobytes())
-        vao = self.ctx.vertex_array(self.entity, [(vbo, "3f 3f 2f", "in_pos", "in_normal", "in_uv")], ibo)
-        vao.render()
-        vao.release()
+        if colors is not None and len(colors) == len(vertices):
+            vbo_color = self.ctx.buffer(np.ascontiguousarray(colors, dtype=np.float32).tobytes())
+        else:
+            vbo_color = None
+        
+        if vbo_color is not None:
+            vao = self.ctx.vertex_array(
+                self.entity,
+                [(vbo, "3f 3f 2f", "in_pos", "in_normal", "in_uv"), (vbo_color, "3f", "in_color")],
+                ibo,
+            )
+        else:
+            vao = self.ctx.vertex_array(self.entity, [(vbo, "3f 3f 2f", "in_pos", "in_normal", "in_uv")], ibo)
+
+        render_start = self.profiler.now() if self.profiler else 0
+        with self.profiler.span("entity_render_call") if self.profiler else nullcontext():
+            with self.profiler.span("render_prep") if self.profiler else nullcontext():
+                pass
+            with self.profiler.span("render_exec") if self.profiler else nullcontext():
+                vao.render()
+        self._entity_render_total += (self.profiler.now() - render_start) / 1e6 if self.profiler else 0
+        
+        # Clean up buffers after rendering
         vbo.release()
         ibo.release()
+        if vbo_color is not None:
+            vbo_color.release()
+        vao.release()
 
     def draw_outline(self, vp, block, box=None):
         if block is None and box is None:
@@ -1871,6 +2285,40 @@ class Renderer:
             data.extend(corners[a])
             data.extend(corners[b])
         self._lines(vp, data, (0.05, 0.05, 0.05, 1.0))
+
+    def draw_box_edges(self, vp, box, color, through_world=False, pad=0.02):
+        bx0, by0, bz0, bx1, by1, bz1 = box
+        data = _box_edge_vertices(bx0 - pad, by0 - pad, bz0 - pad, bx1 + pad, by1 + pad, bz1 + pad)
+        if through_world:
+            self.ctx.disable(moderngl.DEPTH_TEST)
+            faded = (color[0], color[1], color[2], max(0.18, min(0.45, color[3] * 0.4 if len(color) > 3 else 0.28)))
+            self._lines(vp, data, faded)
+            self.ctx.enable(moderngl.DEPTH_TEST)
+        self._lines(vp, data, color)
+
+    def draw_direction_arrow(self, vp, x, y, z, facing, color, through_world=True):
+        from server.structure_markers import facing_vector
+
+        fx, fy, fz = facing_vector(facing)
+        cx, cy, cz = x + 0.5, y + 0.5, z + 0.5
+        start = (cx + fx * 0.2, cy + fy * 0.2, cz + fz * 0.2)
+        tip = (cx + fx * 1.25, cy + fy * 1.25, cz + fz * 1.25)
+        px, py, pz = _arrow_perps(fx, fy, fz)
+        head = 0.22
+        left = (tip[0] - fx * head + px * head, tip[1] - fy * head + py * head, tip[2] - fz * head + pz * head)
+        right = (tip[0] - fx * head - px * head, tip[1] - fy * head - py * head, tip[2] - fz * head - pz * head)
+        data = [
+            *start, *tip,
+            *tip, *left,
+            *tip, *right,
+        ]
+        if through_world:
+            self.ctx.disable(moderngl.DEPTH_TEST)
+            self._lines(vp, data, (color[0], color[1], color[2], 0.35))
+            self.ctx.enable(moderngl.DEPTH_TEST)
+        self._lines(vp, data, color)
+        neighbor = (x + fx, y + fy, z + fz, x + fx + 1, y + fy + 1, z + fz + 1)
+        self.draw_box_edges(vp, neighbor, color, through_world=through_world, pad=0.04)
 
     def draw_crack(self, vp, block, stage, box=None):
         if (block is None and box is None) or stage < 0 or stage >= len(self.crack_textures):
@@ -1920,21 +2368,26 @@ class Renderer:
         vbo.release()
         self.ctx.enable(moderngl.CULL_FACE)
 
-    def draw_hud(self, width, height, hotbar, selected, crosshair, break_progress=0.0, health=None, max_health=20.0, hunger=None, max_hunger=20.0):
-        self.ctx.disable(moderngl.DEPTH_TEST)
-        self.ctx.disable(moderngl.CULL_FACE)
-        self.ctx.enable(moderngl.BLEND)
-        self.ctx.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA
-        projection = ortho(width, height)
-        self._hotbar(projection, width, height, hotbar, selected)
-        if health is not None:
-            self._hearts(projection, width, height, health, max_health)
-        if hunger is not None:
-            self._hunger(projection, width, height, hunger, max_hunger)
-        if crosshair:
-            self._crosshair(projection, width, height)
-            if break_progress > 0.0:
-                self._break_progress_indicator(projection, width, height, break_progress)
+    def draw_hud(self, width, height, hotbar, selected, crosshair, break_progress=0.0, health=None, max_health=20.0, hunger=None, max_hunger=20.0, effects=None, arcana=None, max_arcana=None, health_boost=0.0):
+        with self.profiler.span("draw_hud") if self.profiler else nullcontext():
+            self.ctx.disable(moderngl.DEPTH_TEST)
+            self.ctx.disable(moderngl.CULL_FACE)
+            self.ctx.enable(moderngl.BLEND)
+            self.ctx.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA
+            projection = ortho(width, height)
+            self._hotbar(projection, width, height, hotbar, selected)
+            if health is not None:
+                self._hearts(projection, width, height, health, max_health, health_boost)
+            if hunger is not None:
+                self._hunger(projection, width, height, hunger, max_hunger)
+            if arcana is not None and max_arcana is not None:
+                self._arcana(projection, width, height, arcana, max_arcana)
+            if effects:
+                self._effect_icons(projection, width, height, effects)
+            if crosshair:
+                self._crosshair(projection, width, height)
+                if break_progress > 0.0:
+                    self._break_progress_indicator(projection, width, height, break_progress)
 
     def draw_hurt_flash(self, width, height, intensity):
         """Draw the translucent red overlay shown briefly after taking damage."""
@@ -1946,7 +2399,7 @@ class Renderer:
             return
         self.draw_rects(width, height, [(0, 0, width, height, (0.72, 0.0, 0.0, 0.42 * intensity))])
 
-    def _hearts(self, projection, width, height, health, max_health):
+    def _hearts(self, projection, width, height, health, max_health, health_boost=0.0):
         try:
             health = float(health)
             max_health = float(max_health)
@@ -1963,14 +2416,19 @@ class Renderer:
         scale = 3
         spacing = 2
         heart_width = HEART_PATTERN_WIDTH * scale
+        row_height = HEART_PATTERN_HEIGHT * scale + 2
+        per_row = 10
         for index in range(hearts):
-            hx = x0 + index * (heart_width + spacing)
-            self._heart(projection, hx, y0, scale, (0.16, 0.04, 0.05, 0.9), 1.0)
+            row = index // per_row
+            col = index % per_row
+            hx = x0 + col * (heart_width + spacing)
+            hy = y0 + row * row_height
+            self._heart(projection, hx, hy, scale, (0.16, 0.04, 0.05, 0.9), 1.0)
             value = max(0.0, min(2.0, health - index * 2.0))
             if value <= 0.0:
                 continue
-            color = (0.88, 0.10, 0.12, 1.0) if value >= 2.0 else (0.92, 0.30, 0.18, 1.0)
-            self._heart(projection, hx, y0, scale, color, value / 2.0)
+            color = heart_stage_color(health_boost, partial=value < 2.0)
+            self._heart(projection, hx, hy, scale, color, value / 2.0)
 
     def _heart(self, projection, x, y, scale, color, fraction):
         fraction = max(0.0, min(1.0, float(fraction)))
@@ -1988,6 +2446,36 @@ class Renderer:
                 floats.extend(_quad(px, py, px + scale, py + scale))
         if floats:
             self._tris(projection, floats, color)
+
+    def _effect_icons(self, projection, width, height, effects):
+        size = 16
+        x = 16
+        y = 28 + 50 + 36
+        for index, effect in enumerate(effects):
+            color = effect.get("color") or (180, 180, 180)
+            r, g, b = [max(0.0, min(1.0, float(c) / 255.0 if c > 1 else float(c))) for c in color[:3]]
+            iy = y + index * (size + 6)
+            self._tris(projection, _quad(x, iy, x + size, iy + size), (0.05, 0.05, 0.06, 0.72))
+            self._tris(projection, _quad(x + 1, iy + 1, x + size - 1, iy + size - 1), (r, g, b, 0.95))
+
+    def _arcana(self, projection, width, height, arcana, max_arcana):
+        try:
+            arcana = float(arcana)
+            max_arcana = float(max_arcana)
+        except (TypeError, ValueError):
+            return
+        if max_arcana <= 0.0:
+            return
+        slot = 50
+        gap = 8
+        total = HOTBAR_SLOTS * slot + (HOTBAR_SLOTS - 1) * gap
+        bar_w = min(220.0, total * 0.42)
+        x0 = (width - bar_w) / 2
+        y0 = 28 + slot + 10 + HEART_PATTERN_HEIGHT * 3 + 8
+        fill = max(0.0, min(1.0, arcana / max_arcana))
+        self._tris(projection, _quad(x0, y0, x0 + bar_w, y0 + 8), (0.08, 0.06, 0.12, 0.82))
+        if fill > 0.0:
+            self._tris(projection, _quad(x0 + 1, y0 + 1, x0 + 1 + (bar_w - 2) * fill, y0 + 7), (0.46, 0.28, 0.72, 0.95))
 
     def _hunger(self, projection, width, height, hunger, max_hunger):
         try:
@@ -2063,28 +2551,30 @@ class Renderer:
         self._textured(ortho(width, height), floats, self.items)
 
     def draw_rects(self, width, height, rects):
-        if not rects:
-            return
-        self.ctx.disable(moderngl.DEPTH_TEST)
-        self.ctx.disable(moderngl.CULL_FACE)
-        self.ctx.enable(moderngl.BLEND)
-        self.ctx.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA
-        projection = ortho(width, height)
-        grouped = {}
-        for x, y, w, h, color in rects:
-            grouped.setdefault(color, []).extend(_quad(x, y, x + w, y + h))
-        for color, floats in grouped.items():
-            self._tris(projection, floats, color)
+        with self.profiler.span("draw_rects") if self.profiler else nullcontext():
+            if not rects:
+                return
+            self.ctx.disable(moderngl.DEPTH_TEST)
+            self.ctx.disable(moderngl.CULL_FACE)
+            self.ctx.enable(moderngl.BLEND)
+            self.ctx.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA
+            projection = ortho(width, height)
+            grouped = {}
+            for x, y, w, h, color in rects:
+                grouped.setdefault(color, []).extend(_quad(x, y, x + w, y + h))
+            for color, floats in grouped.items():
+                self._tris(projection, floats, color)
 
     def draw_panel(self, width, height, panel_width, panel_height):
-        self.ctx.disable(moderngl.DEPTH_TEST)
-        self.ctx.disable(moderngl.CULL_FACE)
-        self.ctx.enable(moderngl.BLEND)
-        self.ctx.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA
-        projection = ortho(width, height)
-        x0 = (width - panel_width) / 2
-        y0 = (height - panel_height) / 2
-        self._tris(projection, _quad(x0, y0, x0 + panel_width, y0 + panel_height), (0.16, 0.18, 0.13, 0.9))
+        with self.profiler.span("draw_panel") if self.profiler else nullcontext():
+            self.ctx.disable(moderngl.DEPTH_TEST)
+            self.ctx.disable(moderngl.CULL_FACE)
+            self.ctx.enable(moderngl.BLEND)
+            self.ctx.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA
+            projection = ortho(width, height)
+            x0 = (width - panel_width) / 2
+            y0 = (height - panel_height) / 2
+            self._tris(projection, _quad(x0, y0, x0 + panel_width, y0 + panel_height), (0.16, 0.18, 0.13, 0.9))
 
     def _hotbar(self, projection, width, height, hotbar, selected):
         slot = 50
@@ -2158,24 +2648,80 @@ class Renderer:
         self._primitive(self.colored, "3f", ("in_pos",), floats, moderngl.LINES, mvp, color)
 
     def _textured(self, mvp, floats, texture=None):
+        # Cache matrix writes
+        mvp_key = tuple(mvp.flatten()) if hasattr(mvp, 'flatten') else tuple(mvp.reshape(-1))
+        if getattr(self, '_cached_textured_mvp', None) != mvp_key:
+            write_matrix(self.textured["mvp"], mvp)
+            self._cached_textured_mvp = mvp_key
+        # Determine which texture to use
+        tex = self.atlas if texture is None else texture
+        # Always bind the correct texture before rendering
+        tex.use(0)
+        # Create buffer and VAO for this render call
         data = np.asarray(floats, dtype=np.float32)
         vbo = self.ctx.buffer(data.tobytes())
         vao = self.ctx.vertex_array(self.textured, [(vbo, "3f 2f", "in_pos", "in_uv")])
-        write_matrix(self.textured["mvp"], mvp)
-        (self.atlas if texture is None else texture).use(0)
         vao.render(moderngl.TRIANGLES)
         vao.release()
         vbo.release()
 
     def _primitive(self, program, fmt, names, floats, mode, mvp, color):
+        # Cache matrix writes
+        prog_key = id(program)
+        mvp_key = tuple(mvp.flatten()) if hasattr(mvp, 'flatten') else tuple(mvp.reshape(-1))
+        cached = getattr(self, '_cached_primitive', {})
+        prev = cached.get(prog_key)
+        if prev is None or prev[0] != mvp_key:
+            write_matrix(program["mvp"], mvp)
+            cached[prog_key] = (mvp_key, None)
+        # Cache color writes
+        if prev is None or prev[1] != color:
+            program["color"].value = color
+            if prog_key in cached:
+                cached[prog_key] = (mvp_key, color)
+        # Cache buffer/VAO based on geometry hash
         data = np.asarray(floats, dtype=np.float32)
-        vbo = self.ctx.buffer(data.tobytes())
-        vao = self.ctx.vertex_array(program, [(vbo, fmt, *names)])
-        write_matrix(program["mvp"], mvp)
-        program["color"].value = color
+        geom_key = (prog_key, hash(data.tobytes()), fmt)
+        buf_cached = self._primitive_buffer_cache.get(geom_key)
+        if buf_cached is not None:
+            vbo, vao = buf_cached
+        else:
+            vbo = self.ctx.buffer(data.tobytes())
+            vao = self.ctx.vertex_array(program, [(vbo, fmt, *names)])
+            self._primitive_buffer_cache[geom_key] = (vbo, vao)
         vao.render(mode)
-        vao.release()
-        vbo.release()
+
+
+def _box_edge_vertices(x0, y0, z0, x1, y1, z1):
+    corners = (
+        (x0, y0, z0),
+        (x1, y0, z0),
+        (x1, y1, z0),
+        (x0, y1, z0),
+        (x0, y0, z1),
+        (x1, y0, z1),
+        (x1, y1, z1),
+        (x0, y1, z1),
+    )
+    edges = (
+        (0, 1), (1, 2), (2, 3), (3, 0),
+        (4, 5), (5, 6), (6, 7), (7, 4),
+        (0, 4), (1, 5), (2, 6), (3, 7),
+    )
+    data = []
+    for a, b in edges:
+        data.extend(corners[a])
+        data.extend(corners[b])
+    return data
+
+
+def _arrow_perps(fx, fy, fz):
+    if abs(fy) < 0.9:
+        px, py, pz = -fz, 0.0, fx
+    else:
+        px, py, pz = 1.0, 0.0, 0.0
+    length = math.sqrt(px * px + py * py + pz * pz) or 1.0
+    return px / length, py / length, pz / length
 
 
 def _weather_grids(weather):
@@ -2471,6 +3017,136 @@ def _rain_vertices(world, weather, camera, now):
     return np.concatenate([np.stack([x, y_at, z], axis=2), cols, uvs], axis=2).reshape(-1).astype(np.float32, copy=False)
 
 
+def silkin_bed_wrap_meshes(entity, time_val=0.0):
+    """Silk laid over a player already lying in the cocoon bed."""
+    x = float(entity.pos[0])
+    y = float(entity.pos[1])
+    z = float(entity.pos[2])
+    yaw = float(getattr(entity, "yaw", 0.0) or 0.0)
+    breathe = 1.0 + 0.012 * math.sin(float(time_val) * 1.8)
+    along_z = abs(math.sin(yaw)) < 0.5
+    half_len = 0.98 * breathe
+    half_wide = 0.42 * breathe
+    top = y + 0.52 * breathe
+    if along_z:
+        x0, x1 = x - half_wide, x + half_wide
+        z0, z1 = z - half_len, z + half_len
+    else:
+        x0, x1 = x - half_len, x + half_len
+        z0, z1 = z - half_wide, z + half_wide
+    layers = (
+        ((0.78, 0.70, 0.48, 1.0), 0.0),
+        ((0.86, 0.80, 0.58, 1.0), 0.04),
+        ((0.70, 0.62, 0.40, 1.0), 0.08),
+    )
+    meshes = []
+    for color, inset in layers:
+        meshes.append((_box_tris(x0 + inset, y, z0 + inset, x1 - inset, top - inset * 0.4, z1 - inset), color))
+    wraps = _box_wrap_tris(x0, y, z0, x1, top, z1, "silkin")
+    if wraps:
+        meshes.append((wraps, (0.92, 0.86, 0.62, 1.0)))
+    return meshes
+
+
+def silkin_wrap_meshes(entity, time_val=0.0):
+    """Pale silk sack: overlapping ovals, not the magenta packing crate."""
+    x = float(entity.pos[0])
+    y = float(entity.pos[1])
+    z = float(entity.pos[2])
+    breathe = 1.0 + 0.018 * math.sin(float(time_val) * 1.8)
+    height = max(1.9, float(getattr(entity, "height", 1.8) or 1.8) + 0.2)
+    radius = max(0.32, float(getattr(entity, "radius", 0.3) or 0.3) + 0.08)
+    layers = (
+        (radius + 0.08, height * 0.52, radius + 0.04, (0.78, 0.70, 0.48, 1.0)),
+        (radius - 0.02, height * 0.56, radius - 0.04, (0.86, 0.80, 0.58, 1.0)),
+        (radius - 0.08, height * 0.60, radius - 0.10, (0.70, 0.62, 0.40, 1.0)),
+    )
+    meshes = []
+    for hx, hy, hz, color in layers:
+        hx, hy, hz = hx * breathe, hy * breathe, hz * breathe
+        meshes.append((_box_tris(x - hx, y, z - hz, x + hx, y + hy * 2.0, z + hz), color))
+    strand = (0.92, 0.86, 0.62, 1.0)
+    wraps = _box_wrap_tris(
+        x - (radius + 0.02) * breathe,
+        y,
+        z - radius * breathe,
+        x + (radius + 0.02) * breathe,
+        y + height * breathe,
+        z + radius * breathe,
+        "silkin",
+    )
+    if wraps:
+        meshes.append((wraps, strand))
+    return meshes
+
+
+def bind_crate_colors(kind):
+    """Opaque shell and packing-strap colors for a silk or venom crate."""
+    if kind == "silk":
+        return (0.82, 0.22, 0.70, 1.0), (0.96, 0.48, 0.86, 1.0)
+    if kind == "constrict":
+        return (0.58, 0.16, 0.16, 1.0), (0.82, 0.28, 0.28, 1.0)
+    return (0.36, 0.66, 0.18, 1.0), (0.50, 0.82, 0.26, 1.0)
+
+
+def bind_crate_bounds(entity, time_val=0.0):
+    """Tight cubic AABB around a bound body's collision size.
+
+    Player collision is 0.6 wide and 1.8 tall; the third-person mesh is a
+    little larger (arms ~0.5 out, head ~2.0). The crate hugs that, instead
+    of the older oversized translucent box.
+    """
+    x = float(entity.pos[0])
+    y = float(entity.pos[1])
+    z = float(entity.pos[2])
+    height = max(0.9, float(getattr(entity, "height", 1.8) or 1.8))
+    radius = max(0.2, float(getattr(entity, "radius", 0.3) or 0.3))
+    breathe = 1.0 + 0.012 * math.sin(float(time_val) * 2.1)
+    half = max(0.50, radius + 0.20) * breathe
+    y0 = y - 0.02 * breathe
+    y1 = y + (height + 0.16) * breathe
+    return x - half, y0, z - half, x + half, y1, z + half
+
+
+def _box_tris(x0, y0, z0, x1, y1, z1):
+    """Axis-aligned crate as triangle pairs."""
+    faces = (
+        ((x0, y0, z0), (x0, y0, z1), (x0, y1, z1), (x0, y1, z0)),
+        ((x1, y0, z1), (x1, y0, z0), (x1, y1, z0), (x1, y1, z1)),
+        ((x0, y0, z1), (x1, y0, z1), (x1, y0, z0), (x0, y0, z0)),
+        ((x0, y1, z0), (x1, y1, z0), (x1, y1, z1), (x0, y1, z1)),
+        ((x1, y0, z0), (x0, y0, z0), (x0, y1, z0), (x1, y1, z0)),
+        ((x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)),
+    )
+    floats = []
+    for a, b, c, d in faces:
+        floats.extend((*a, *b, *c, *a, *c, *d))
+    return floats
+
+
+def _box_wrap_tris(x0, y0, z0, x1, y1, z1, kind):
+    """Raised packing-strap bands on a cubic cocoon."""
+    floats = []
+    inset = 0.012
+    thick = 0.07 if kind == "silk" else 0.045
+    bands = (0.18, 0.5, 0.82) if kind == "silk" else (0.5,)
+    x0, x1 = x0 - inset, x1 + inset
+    y0, y1 = y0 - inset, y1 + inset
+    z0, z1 = z0 - inset, z1 + inset
+    for t in bands:
+        y = y0 + (y1 - y0) * t
+        ya, yb = y - thick, y + thick
+        floats.extend(_box_tris(x0, ya, z0, x1, yb, z0 + thick))
+        floats.extend(_box_tris(x0, ya, z1 - thick, x1, yb, z1))
+        floats.extend(_box_tris(x0, ya, z0, x0 + thick, yb, z1))
+        floats.extend(_box_tris(x1 - thick, ya, z0, x1, yb, z1))
+    mid_x = (x0 + x1) * 0.5
+    floats.extend(_box_tris(mid_x - thick, y0, z0, mid_x + thick, y1, z1))
+    mid_z = (z0 + z1) * 0.5
+    floats.extend(_box_tris(x0, y0, mid_z - thick, x1, y1, mid_z + thick))
+    return floats
+
+
 def _scale_about_feet(vertices, feet, scale):
     if len(vertices) == 0 or scale == 1.0:
         return vertices
@@ -2498,6 +3174,20 @@ def _billboard_axes(camera, origin):
     uy = fz * right[0] - fx * right[2]
     uz = fx * right[1] - fy * right[0]
     return right, (ux, uy, uz)
+
+
+def _spark_billboard(origin, right, up, size):
+    scale = float(size) * 0.5
+    ox, oy, oz = (float(origin[0]), float(origin[1]), float(origin[2]))
+    rx, ry, rz = right
+    ux, uy, uz = up
+    corners = ((-scale, -scale), (scale, -scale), (scale, scale), (-scale, -scale), (scale, scale), (-scale, scale))
+    floats = []
+    for lx, ly in corners:
+        floats.append(ox + rx * lx + ux * ly)
+        floats.append(oy + ry * lx + uy * ly)
+        floats.append(oz + rz * lx + uz * ly)
+    return floats
 
 
 def _heart_billboard(origin, right, up, size):

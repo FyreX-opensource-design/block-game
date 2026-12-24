@@ -1,3 +1,4 @@
+import heapq
 import math
 import random
 
@@ -108,6 +109,228 @@ def pick_safe_yaw(mob, preferred_yaw: float, world=None, lookahead: float = 1.2,
         if is_direction_safe(mob, cand, world=world, lookahead=lookahead, max_fall=max_fall):
             return cand
     return None
+
+
+def _path_collides(mob, world, x, feet, z, cache=None):
+    """Block occupancy check used while planning. Cheaper than full collision boxes."""
+    radius = float(getattr(mob, "radius", 0.4))
+    height = float(getattr(mob, "height", 1.8))
+    min_x = math.floor(x - radius)
+    max_x = math.floor(x + radius - 1e-6)
+    min_y = math.floor(feet)
+    max_y = math.floor(feet + height - 1e-4)
+    min_z = math.floor(z - radius)
+    max_z = math.floor(z + radius - 1e-6)
+    blocks = getattr(world, "blocks_movement", None)
+    if blocks is None:
+        return mob.collides_blocks(x, feet, z, world)
+    solid = None if cache is None else cache.setdefault("_solid", {})
+    for y in range(min_y, max_y + 1):
+        for bz in range(min_z, max_z + 1):
+            for bx in range(min_x, max_x + 1):
+                key = (bx, y, bz)
+                if solid is not None and key in solid:
+                    blocked = solid[key]
+                else:
+                    blocked = blocks(bx, y, bz)
+                    if solid is not None:
+                        solid[key] = blocked
+                if blocked:
+                    return True
+    return False
+
+
+def _feet_supported(world, mob, x, z, feet):
+    """True when a stand surface sits under the body at this foot height."""
+    by = int(math.floor(float(feet) - 1e-3)) - 1
+    radius = max(0.2, float(getattr(mob, "radius", 0.4)) * 0.55)
+    for dx, dz in ((0.0, 0.0), (radius, 0.0), (-radius, 0.0), (0.0, radius), (0.0, -radius)):
+        block = world.get_block(math.floor(x + dx), by, math.floor(z + dz))
+        if _is_stand_surface(block):
+            return True
+    return False
+
+
+def _stand_y(mob, world, x, z, near_y, cache=None):
+    """Foot height this mob can occupy at (x, z), including a one-block step up."""
+    if world is None or mob is None:
+        return None
+    key = None
+    if cache is not None:
+        key = (round(float(x) * 2.0), round(float(z) * 2.0), round(float(near_y) * 2.0))
+        if key in cache:
+            return cache[key]
+    ground_cache = None
+    if cache is not None:
+        ground_cache = cache.setdefault("_ground", {})
+    ground = _ground_under(world, x, z, near_y, ground_cache)
+    stand = None
+    for feet in (ground, ground + 1.0):
+        rise = feet - float(near_y)
+        if rise > 1.15 or rise < -3.05:
+            continue
+        if feet > ground + 0.01 and not _feet_supported(world, mob, x, z, feet):
+            continue
+        hazard_key = (round(float(x) * 2.0), round(float(z) * 2.0), round(float(feet) * 2.0))
+        hazards = None if cache is None else cache.setdefault("_hazard", {})
+        if hazards is not None and hazard_key in hazards:
+            hazardous = hazards[hazard_key]
+        else:
+            hazardous = is_position_hazardous(world, x, feet, z, max_fall=4, mob=mob)
+            if hazards is not None:
+                hazards[hazard_key] = hazardous
+        if hazardous:
+            continue
+        if _path_collides(mob, world, x, feet, z, cache):
+            continue
+        stand = feet
+        break
+    if cache is not None:
+        cache[key] = stand
+    return stand
+
+
+def _body_fits(mob, world, x, z, near_y):
+    """True when this mob can stand at (x, z) without hitting a solid."""
+    return _stand_y(mob, world, x, z, near_y) is not None
+
+
+def _walk_line_clear(mob, world, x0, z0, x1, z1, cache=None):
+    dist = math.hypot(x1 - x0, z1 - z0)
+    if dist <= 1e-4:
+        return _stand_y(mob, world, x1, z1, mob.pos[1], cache) is not None
+    steps = max(1, int(math.ceil(dist / 0.45)))
+    y = float(mob.pos[1])
+    for step in range(1, steps + 1):
+        t = step / steps
+        x = x0 + (x1 - x0) * t
+        z = z0 + (z1 - z0) * t
+        stand = _stand_y(mob, world, x, z, y, cache)
+        if stand is None:
+            return False
+        y = stand
+    return True
+
+
+def plan_walk(mob, tx, tz, arrive=2.4, span=28):
+    """Next point on a walk around solid obstacles, or the target when the line is open.
+
+    The destination itself may sit inside a tree, so a path counts as done once a
+    standing spot is within ``arrive`` blocks of it.
+    """
+    world = getattr(mob, "world", None)
+    if world is None:
+        return float(tx), float(tz)
+    sx, sy, sz = float(mob.pos[0]), float(mob.pos[1]), float(mob.pos[2])
+    if math.hypot(tx - sx, tz - sz) <= arrive:
+        return float(tx), float(tz)
+    cache = {}
+    if _walk_line_clear(mob, world, sx, sz, float(tx), float(tz), cache):
+        return float(tx), float(tz)
+
+    step = 0.5
+    start = (int(round(sx / step)), int(round(sz / step)))
+    start_y = _stand_y(mob, world, start[0] * step, start[1] * step, sy, cache)
+    if start_y is None:
+        found = None
+        for radius in range(1, 13):
+            for dx in range(-radius, radius + 1):
+                for dz in range(-radius, radius + 1):
+                    node = (start[0] + dx, start[1] + dz)
+                    stand = _stand_y(mob, world, node[0] * step, node[1] * step, sy, cache)
+                    if stand is not None:
+                        found = (node, stand)
+                        break
+                if found is not None:
+                    break
+            if found is not None:
+                break
+        if found is None:
+            return sx, sz
+        start, start_y = found
+
+    goal_x, goal_z = float(tx), float(tz)
+    best = start
+    best_d = math.hypot(start[0] * step - goal_x, start[1] * step - goal_z)
+    came = {start: None}
+    cost = {start: 0.0}
+    height = {start: start_y}
+    heap = [(best_d, 0.0, start)]
+    seen = 0
+    limit = max(8.0, float(span))
+    while heap and seen < 1400:
+        _est, spent, node = heapq.heappop(heap)
+        if spent > cost.get(node, spent) + 1e-6:
+            continue
+        seen += 1
+        nx, nz = node[0] * step, node[1] * step
+        dist = math.hypot(nx - goal_x, nz - goal_z)
+        if dist < best_d:
+            best_d = dist
+            best = node
+        if dist <= arrive:
+            best = node
+            break
+        here_y = height.get(node, sy)
+        for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+            nxt = (node[0] + dx, node[1] + dz)
+            wx, wz = nxt[0] * step, nxt[1] * step
+            if abs(wx - sx) > limit or abs(wz - sz) > limit:
+                continue
+            stand = _stand_y(mob, world, wx, wz, here_y, cache)
+            if stand is None:
+                continue
+            if dx and dz:
+                if _stand_y(mob, world, nx + dx * step * 0.5, nz, here_y, cache) is None:
+                    continue
+                if _stand_y(mob, world, nx, nz + dz * step * 0.5, here_y, cache) is None:
+                    continue
+            new_cost = spent + (step * 1.414 if dx and dz else step)
+            if new_cost + 1e-6 >= cost.get(nxt, 1e9):
+                continue
+            cost[nxt] = new_cost
+            came[nxt] = node
+            height[nxt] = stand
+            heur = math.hypot(wx - goal_x, wz - goal_z)
+            heapq.heappush(heap, (new_cost + heur, new_cost, nxt))
+
+    start_d = math.hypot(sx - goal_x, sz - goal_z)
+    if best == start and best_d >= start_d - 0.15:
+        escape = None
+        escape_d = start_d
+        for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+            wx, wz = (start[0] + dx) * step, (start[1] + dz) * step
+            if _stand_y(mob, world, wx, wz, sy, cache) is None:
+                continue
+            dist = math.hypot(wx - goal_x, wz - goal_z)
+            if dist + 0.05 < escape_d:
+                escape_d = dist
+                escape = (wx, wz)
+        if escape is not None:
+            return escape
+        return sx, sz
+    node = best
+    path = [best]
+    while True:
+        prev = came.get(path[-1])
+        if prev is None:
+            break
+        path.append(prev)
+        if prev == start:
+            break
+    path.reverse()
+    if math.hypot(start[0] * step - sx, start[1] * step - sz) > 0.45:
+        return start[0] * step, start[1] * step
+    look = path[1] if len(path) > 1 else path[0]
+    for cand in path[1:]:
+        cx, cz = cand[0] * step, cand[1] * step
+        if math.hypot(cx - sx, cz - sz) > 2.4:
+            break
+        if _walk_line_clear(mob, world, sx, sz, cx, cz, cache):
+            look = cand
+        else:
+            break
+    return look[0] * step, look[1] * step
 
 
 class Goal:
@@ -511,6 +734,20 @@ class WanderGoal(Goal):
                 self._new_cruise()
 
 
+def _try_arcane_venom(mob, target):
+    """Venom wrap only after an attacked arcane arachnid lands a melee hit."""
+    if getattr(mob, "mob_type", "") != "arcane_arachnid":
+        return
+    if target is None or getattr(mob, "aggro", None) is not target:
+        return
+    if not hasattr(target, "bind"):
+        return
+    if getattr(target, "bound_kind", "") == "silk":
+        return
+    target.bind(3.2, "venom")
+    _sync_bound_player(getattr(mob, "world", None), target)
+
+
 class RetaliateGoal(Goal):
     """Stays calm until something hits it, then chases that attacker."""
 
@@ -602,6 +839,10 @@ class ZombieAttackGoal(Goal):
                 continue
             if not getattr(p, "survival", True):
                 continue
+            from server.silkin import player_hidden_from_hostiles
+
+            if player_hidden_from_hostiles(p):
+                continue
             px, py, pz = p.pos
             dx = px - mx
             dy = py - my
@@ -618,6 +859,10 @@ class ZombieAttackGoal(Goal):
 
     def can_continue(self) -> bool:
         if self.target is None:
+            return False
+        from server.silkin import player_hidden_from_hostiles
+
+        if player_hidden_from_hostiles(self.target):
             return False
         if not getattr(self.target, "alive", True) or getattr(self.target, "dead", False):
             return False
@@ -715,6 +960,7 @@ class ZombieAttackGoal(Goal):
                 })
                 if getattr(target, "dead", False):
                     server._respawn_client_player(target_client, target, cause="slain by Zombie")
+        _try_arcane_venom(self.mob, target)
 
 
 class SkeletonShootGoal(ZombieAttackGoal):
@@ -840,6 +1086,10 @@ class SpiderAttackGoal(Goal):
                 continue
             if not getattr(p, "survival", True):
                 continue
+            from server.silkin import player_hidden_from_hostiles
+
+            if player_hidden_from_hostiles(p):
+                continue
             if hasattr(self.mob, "can_target_player") and not self.mob.can_target_player(player=p):
                 continue
             px, py, pz = p.pos
@@ -860,6 +1110,10 @@ class SpiderAttackGoal(Goal):
 
     def can_continue(self) -> bool:
         if self.target is None:
+            return False
+        from server.silkin import player_hidden_from_hostiles
+
+        if player_hidden_from_hostiles(self.target):
             return False
         if hasattr(self.mob, "can_target_player") and not self.mob.can_target_player(player=self.target):
             return False
@@ -1271,65 +1525,175 @@ def _sync_bound_player(world, player):
     target_client.vel = list(getattr(player, "vel", [0.0, 0.0, 0.0]))
     target_client.send({"type": "teleport", "pos": list(player.pos), "vel": list(target_client.vel)})
     server._send_player_health(target_client, player)
+    if hasattr(server, "broadcast_player_state"):
+        server.broadcast_player_state(target_uuid)
 
 
 def near_island_edge(world, x, z, margin=3):
     if world is None or str(getattr(world, "dimension", "overworld")) != "skylands":
         return False
-    from server.skylands import island_top
+    import numpy as np
+    from server.skylands import island_fields
 
     seed = getattr(world, "seed", 0)
     ix = int(math.floor(x))
     iz = int(math.floor(z))
-    if island_top(ix, iz, seed) <= 0:
+    reach = max(1, int(margin))
+    xs = np.arange(ix - reach, ix + reach + 1, dtype=np.float64)
+    zs = np.arange(iz - reach, iz + reach + 1, dtype=np.float64)
+    xx, zz = np.meshgrid(xs, zs, indexing="xy")
+    present, top, _thickness = island_fields(xx, zz, seed)
+    void = (~present) | (top <= 0)
+    dx = np.arange(-reach, reach + 1)
+    dz = np.arange(-reach, reach + 1)
+    dxx, dzz = np.meshgrid(dx, dz, indexing="xy")
+    disk = (dxx * dxx + dzz * dzz) <= reach * reach
+    return bool(np.any(void[disk]))
+
+
+_LOG_INDICES = None
+
+
+def _log_block_indices():
+    global _LOG_INDICES
+    if _LOG_INDICES is None:
+        from server.blocks import BY_INDEX
+
+        ids = set()
+        for index, block in enumerate(BY_INDEX):
+            if block is not None and str(getattr(block, "id", "")).endswith("_log"):
+                ids.add(index)
+        _LOG_INDICES = ids
+    return _LOG_INDICES
+
+
+def _is_passable(block_id):
+    if not block_id or block_id == "air":
         return True
-    reach = int(margin)
-    for dx in range(-reach, reach + 1):
-        for dz in range(-reach, reach + 1):
-            if dx * dx + dz * dz > reach * reach:
-                continue
-            if island_top(ix + dx, iz + dz, seed) <= 0:
-                return True
-    return False
+    from server.blocks import BLOCKS
+    from server.fluid import get_fluid_type
+
+    if get_fluid_type(block_id):
+        return True
+    info = BLOCKS.get(block_id)
+    if info is None:
+        return True
+    if (getattr(info, "properties", None) or {}).get("leaf"):
+        return False
+    return not bool(getattr(info, "solid", False))
 
 
-def _nearby_log(world, pos, radius=10):
+def _nearby_log(world, pos, radius=12):
+    """Closest loaded trunk base and an air perch beside it."""
     if world is None:
         return None
+    import numpy as np
+    from server.blocks import CHUNK_SIZE
+
     bx = int(math.floor(pos[0]))
     by = int(math.floor(pos[1]))
     bz = int(math.floor(pos[2]))
+    log_ids = _log_block_indices()
+    if not log_ids:
+        return None
     best = None
     best_d = radius * radius + 1
-    for dx in range(-radius, radius + 1):
-        for dz in range(-radius, radius + 1):
-            for dy in range(-1, 8):
-                block = world.get_block(bx + dx, by + dy, bz + dz)
-                if not isinstance(block, str) or not block.endswith("_log"):
+    chunks = getattr(world, "chunks", None) or {}
+    log_list = list(log_ids)
+    min_cx = (bx - radius) // CHUNK_SIZE
+    max_cx = (bx + radius) // CHUNK_SIZE
+    min_cz = (bz - radius) // CHUNK_SIZE
+    max_cz = (bz + radius) // CHUNK_SIZE
+    min_cy = (by - 2) // CHUNK_SIZE
+    max_cy = (by + 8) // CHUNK_SIZE
+    for cx in range(min_cx, max_cx + 1):
+        for cy in range(min_cy, max_cy + 1):
+            for cz in range(min_cz, max_cz + 1):
+                chunk = chunks.get((cx, cy, cz))
+                if chunk is None:
                     continue
-                dist = dx * dx + dz * dz
-                if dist < best_d:
+                origin_x = cx * CHUNK_SIZE
+                origin_y = cy * CHUNK_SIZE
+                origin_z = cz * CHUNK_SIZE
+                mask = np.isin(chunk.data, log_list)
+                if not mask.any():
+                    continue
+                ys, zs, xs = np.nonzero(mask)
+                for ly, lz, lx in zip(ys.tolist(), zs.tolist(), xs.tolist()):
+                    wx = origin_x + int(lx)
+                    wy = origin_y + int(ly)
+                    wz = origin_z + int(lz)
+                    dx = wx - bx
+                    dz = wz - bz
+                    dist = dx * dx + dz * dz
+                    if dist >= best_d:
+                        continue
+                    below = world.get_block(wx, wy - 1, wz)
+                    if isinstance(below, str) and below.endswith("_log"):
+                        continue
+                    perch = _perch_beside(world, wx, wy, wz)
+                    if perch is None:
+                        continue
                     best_d = dist
-                    best = (bx + dx + 0.5, float(by + dy), bz + dz + 0.5)
+                    best = perch
     return best
 
 
-def _ground_under(world, x, z, near_y):
+def _perch_beside(world, lx, ly, lz):
+    """Stand on the ground beside a trunk, not up in the leaves."""
+    y = ly
+    for _ in range(32):
+        below = world.get_block(lx, y - 1, lz)
+        if not isinstance(below, str) or not below.endswith("_log"):
+            break
+        y -= 1
+    for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        px, pz = lx + dx, lz + dz
+        ground = _ground_under(world, px + 0.5, pz + 0.5, y + 1)
+        gy = int(math.floor(ground))
+        if _is_passable(world.get_block(px, gy, pz)) and _is_passable(world.get_block(px, gy + 1, pz)):
+            return {
+                "log": (lx + 0.5, float(y), lz + 0.5),
+                "pos": (px + 0.5, float(gy), pz + 0.5),
+            }
+    return {
+        "log": (lx + 0.5, float(y), lz + 0.5),
+        "pos": (lx + 1.5, float(y), lz + 0.5),
+    }
+
+
+def _is_stand_surface(block_id):
+    if not block_id or block_id == "air":
+        return False
+    from server.blocks import BLOCKS
+
+    info = BLOCKS.get(block_id)
+    if info is None or not bool(getattr(info, "solid", False)):
+        return False
+    props = getattr(info, "properties", None) or {}
+    if props.get("leaf"):
+        return False
+    return True
+
+
+def _ground_under(world, x, z, near_y, cache=None):
     if world is None:
         return float(near_y)
     ix = int(math.floor(x))
     iz = int(math.floor(z))
     start = int(math.floor(near_y)) + 2
+    key = (ix, iz, start)
+    if cache is not None and key in cache:
+        return cache[key]
+    ground = float(near_y)
     for y in range(start, max(1, start - 24), -1):
         block = world.get_block(ix, y, iz)
-        if not block or block == "air":
-            continue
-        from server.blocks import BLOCKS
-
-        info = BLOCKS.get(block)
-        if info is not None and getattr(info, "solid", False):
-            return float(y + 1)
-    return float(near_y)
+        if _is_stand_surface(block):
+            ground = float(y + 1)
+            break
+    if cache is not None:
+        cache[key] = ground
+    return ground
 
 
 class OrbShootGoal(ZombieAttackGoal):
@@ -1404,6 +1768,7 @@ class CatchGoal(Goal):
 
     HUNT_HUNGER = 12.0
     RELEASE_HUNGER = 6.0
+    FEED_RATE = 1.6
     EDGE_MARGIN = 3
 
     def __init__(self, mob, target_range=16.0, reach=1.8, damage=2.0):
@@ -1416,6 +1781,7 @@ class CatchGoal(Goal):
         self.tree = None
         self.repath_timer = 0.0
         self.feed_timer = 0.0
+        self.carry_time = 0.0
 
     def _get_target_candidates(self):
         world = getattr(self.mob, "world", None)
@@ -1437,6 +1803,10 @@ class CatchGoal(Goal):
         if not getattr(player, "survival", True):
             return False
         if getattr(player, "carried_by", None) not in (None, self.mob):
+            return False
+        from server.silkin import player_hidden_from_hostiles
+
+        if player_hidden_from_hostiles(player):
             return False
         if float(getattr(player, "hunger", 20.0) or 0.0) < self.HUNT_HUNGER:
             return False
@@ -1471,7 +1841,9 @@ class CatchGoal(Goal):
     def can_continue(self) -> bool:
         if self.phase != "chase":
             return self.target is not None and getattr(self.target, "alive", True) and not getattr(self.target, "dead", False)
-        if self.target is None or not self._huntable(self.target):
+        if self.target is None or not getattr(self.target, "alive", True) or getattr(self.target, "dead", False):
+            return False
+        if float(getattr(self.target, "hunger", 20.0) or 0.0) < self.HUNT_HUNGER:
             return False
         mx, my, mz = self.mob.pos
         px, py, pz = self.target.pos
@@ -1479,6 +1851,7 @@ class CatchGoal(Goal):
 
     def start(self):
         self.repath_timer = 0.0
+        self._stay_on_ground()
         if getattr(self.mob, "prey", None) is not None:
             self.target = self.mob.prey
             self.phase = "carry"
@@ -1488,7 +1861,19 @@ class CatchGoal(Goal):
     def stop(self):
         if self.phase == "chase":
             self.target = None
+        if getattr(self.mob, "prey", None) is None:
+            self._allow_climb()
         self.mob.desired_speed = 0.0
+
+    def _stay_on_ground(self):
+        self.mob.can_climb = False
+        self.mob.climbing = False
+        self.mob.on_ceiling = False
+        if abs(self.mob.vel[1]) > 0.1:
+            self.mob.vel[1] = 0.0
+
+    def _allow_climb(self):
+        self.mob.can_climb = True
 
     def _chase_toward(self, tx, ty, tz, dt):
         mx, my, mz = self.mob.pos
@@ -1497,38 +1882,14 @@ class CatchGoal(Goal):
         dist_xz = math.hypot(dx, dz)
         self.repath_timer -= dt
         if self.repath_timer <= 0.0:
-            self.repath_timer = 0.1
+            self.repath_timer = 0.15
             if dist_xz > 0.05:
-                desired_yaw = math.atan2(-dx, -dz)
-                world = getattr(self.mob, "world", None)
-                safe_yaw = pick_safe_yaw(self.mob, desired_yaw, world=world)
-                if safe_yaw is not None:
-                    self.mob.target_yaw = safe_yaw
-                    self.mob.desired_speed = getattr(self.mob, "run_speed", 3.1)
-                else:
-                    self.mob.target_yaw = desired_yaw
-                    self.mob.desired_speed = getattr(self.mob, "run_speed", 3.1)
-        if getattr(self.mob, "can_climb", False):
-            self.mob.fly_target_y = ty
+                self.mob.target_yaw = math.atan2(-dx, -dz)
+                self.mob.desired_speed = getattr(self.mob, "run_speed", 3.1)
         return dist_xz
 
     def _carry_toward(self, tx, ty, tz, dt):
-        mx, my, mz = self.mob.pos
-        dx = tx - mx
-        dz = tz - mz
-        dist_xz = math.hypot(dx, dz)
-        speed = float(getattr(self.mob, "run_speed", 3.1) or 3.1)
-        if dist_xz > 0.05:
-            step = min(dist_xz, speed * dt)
-            self.mob.pos[0] += dx / dist_xz * step
-            self.mob.pos[2] += dz / dist_xz * step
-            self.mob.target_yaw = math.atan2(-dx, -dz)
-        climb = ty - my
-        max_step = 2.4 * dt
-        if abs(climb) > 0.02:
-            self.mob.pos[1] += max(-max_step, min(max_step, climb))
-        self.mob.desired_speed = 0.0
-        self.mob.vel = [0.0, 0.0, 0.0]
+        self._chase_toward(tx, ty, tz, dt)
 
     def _wrap(self, player):
         world = getattr(self.mob, "world", None)
@@ -1540,6 +1901,12 @@ class CatchGoal(Goal):
         player.carried_by = self.mob
         self.mob.prey = player
         self.phase = "carry"
+        self.carry_time = 0.0
+        self._stay_on_ground()
+        if world is not None:
+            ground = _ground_under(world, self.mob.pos[0], self.mob.pos[2], self.mob.pos[1])
+            self.mob.pos[1] = ground
+            self.mob.vel[1] = 0.0
         self.tree = _nearby_log(world, self.mob.pos)
         _sync_bound_player(world, player)
         return True
@@ -1555,6 +1922,7 @@ class CatchGoal(Goal):
         self.mob.prey = None
         self.phase = "chase"
         self.target = None
+        self._allow_climb()
         if world is not None and hasattr(world, "spawn_item"):
             world.spawn_item(
                 "magenta_silk",
@@ -1566,7 +1934,12 @@ class CatchGoal(Goal):
     def tick(self, dt: float):
         world = getattr(self.mob, "world", None)
         if self.phase == "chase":
-            if self.target is None or not self._huntable(self.target):
+            if self.target is None or not getattr(self.target, "alive", True) or getattr(self.target, "dead", False):
+                self.target = self._find_closest_player()
+                if self.target is None:
+                    self.mob.desired_speed = 0.0
+                    return
+            if float(getattr(self.target, "hunger", 20.0) or 0.0) < self.HUNT_HUNGER:
                 self.target = self._find_closest_player()
                 if self.target is None:
                     self.mob.desired_speed = 0.0
@@ -1576,7 +1949,10 @@ class CatchGoal(Goal):
             mx, my, mz = self.mob.pos
             dist_3d = math.sqrt((px - mx) ** 2 + (py - my) ** 2 + (pz - mz) ** 2)
             if dist_3d <= self.reach or (dist_xz <= self.reach and abs(py - my) <= 2.0):
-                self._wrap(self.target)
+                if not near_island_edge(world, px, pz, self.EDGE_MARGIN) and not near_island_edge(
+                    world, mx, mz, self.EDGE_MARGIN
+                ):
+                    self._wrap(self.target)
             return
 
         player = self.target or getattr(self.mob, "prey", None)
@@ -1584,6 +1960,7 @@ class CatchGoal(Goal):
             self.mob.prey = None
             self.phase = "chase"
             self.mob.desired_speed = 0.0
+            self._allow_climb()
             return
         player.carried_by = self.mob
         player.bind(8.0, "silk")
@@ -1598,11 +1975,12 @@ class CatchGoal(Goal):
                 self.feed_timer = 0.0
                 self.mob.desired_speed = 0.0
                 return
-            tx, ty, tz = self.tree
-            self._carry_toward(tx, ty + 1.0, tz, dt)
+            perch = self.tree["pos"]
+            self.carry_time += dt
+            self._carry_toward(perch[0], perch[1], perch[2], dt)
             player.pos = [self.mob.pos[0], self.mob.pos[1] + 0.35, self.mob.pos[2]]
-            dist_xz = math.hypot(tx - self.mob.pos[0], tz - self.mob.pos[2])
-            if dist_xz <= 1.2 and abs(self.mob.pos[1] - (ty + 0.2)) <= 2.5:
+            dist_xz = math.hypot(perch[0] - self.mob.pos[0], perch[2] - self.mob.pos[2])
+            if dist_xz <= 1.4 or self.carry_time > 5.0:
                 self.phase = "feed"
                 self.feed_timer = 0.0
                 self.mob.desired_speed = 0.0
@@ -1612,20 +1990,811 @@ class CatchGoal(Goal):
             self.mob.desired_speed = 0.0
             hunger = float(getattr(player, "hunger", 0.0) or 0.0)
             if hunger > self.RELEASE_HUNGER:
-                player.set_hunger(hunger - 7.0 * dt)
+                player.set_hunger(hunger - self.FEED_RATE * dt)
                 _sync_bound_player(world, player)
                 return
             self.phase = "release"
+            self._release(player)
+
+
+class SilkinCrushGoal(RetaliateGoal):
+    """A hit Silkin constricts. Easy to crush a person who picked the fight."""
+
+    def __init__(self, mob, target_range=12.0, reach=2.2, damage=10.0, cooldown=1.1):
+        super().__init__(mob, target_range=target_range, reach=reach, damage=damage, cooldown=cooldown)
+
+    def can_start(self) -> bool:
+        if getattr(self.mob, "prey", None) is not None:
+            return False
+        return super().can_start()
+
+    def can_continue(self) -> bool:
+        if getattr(self.mob, "prey", None) is not None:
+            return False
+        return super().can_continue()
+
+    def tick(self, dt: float):
+        from server.silkin import set_hearts
+
+        target = self._attacker()
+        if target is None:
+            self.mob.desired_speed = 0.0
+            return
+        if hasattr(target, "uuid"):
+            set_hearts(self.mob, target, 0)
+        super().tick(dt)
+        if target is None or not getattr(target, "alive", True) or getattr(target, "dead", False):
+            return
+        mx, my, mz = self.mob.pos
+        px, py, pz = target.pos
+        dist = math.sqrt((px - mx) ** 2 + (py - my) ** 2 + (pz - mz) ** 2)
+        if dist <= self.reach + 0.4 and hasattr(target, "bind"):
+            target.bind(4.0, "constrict")
+            _sync_bound_player(getattr(self.mob, "world", None), target)
+
+
+class SilkinHuntGoal(Goal):
+    """Wrap prey in silk, stash it in a forest nest, swallow to feed on Arcana, then release the player."""
+
+    FULL_APPETITE = 6.0
+    UNDEAD_APPETITE = 14.0
+    FEED_MIN = 120.0
+    FEED_MAX = 300.0
+    WRAP_DAMAGE = 2.0
+
+    def __init__(self, mob, target_range=18.0, reach=2.0, damage=2.0):
+        super().__init__(mob)
+        self.target_range = float(target_range)
+        self.reach = float(reach)
+        self.damage = float(damage)
+        self.target = None
+        self.phase = "chase"
+        self.repath_timer = 0.0
+        self.feed_timer = 0.0
+        self.feed_duration = None
+        self.carry_time = 0.0
+        self.stash_pos = None
+        self.feed_turn = 0.0
+        self.feed_yaw = 0.0
+        self.feed_state = "idle"
+        self.feed_stuck = 0.0
+        self.wrap_time = 0.0
+        self.walk_tx = None
+        self.walk_tz = None
+
+    def _players(self):
+        world = getattr(self.mob, "world", None)
+        if world is None:
+            return []
+        players = []
+        if hasattr(world, "players") and world.players:
+            players.extend(world.players.values())
+        single = getattr(world, "_singleplayer_player", None)
+        if single is not None and single not in players:
+            players.append(single)
+        return players
+
+    def _hungry(self):
+        return float(getattr(self.mob, "appetite", 16.0) or 0.0) >= self.FULL_APPETITE
+
+    def _pick_target(self):
+        from server.silkin import silkin_should_hunt_player, silkin_should_hunt_undead
+
+        world = getattr(self.mob, "world", None)
+        if world is None:
+            return None
+        mx, my, mz = self.mob.pos
+        reach_sq = self.target_range * self.target_range
+        nest = getattr(self.mob, "nest_pos", None)
+        ready_stash = None
+        ready_stash_d = reach_sq
+        fresh_undead = None
+        fresh_undead_d = reach_sq
+        for entity in getattr(world, "entities", ()) or ():
+            if entity is self.mob:
+                continue
+            stashed = (
+                str(getattr(entity, "bound_kind", "") or "") == "silkin_silk"
+                and getattr(entity, "carried_by", None) is None
+                and nest is not None
+            )
+            px, py, pz = entity.pos
+            if stashed:
+                if float(getattr(self.mob, "stash_rest", 0.0) or 0.0) > 0.0:
+                    continue
+                if (px - nest[0]) ** 2 + (pz - nest[2]) ** 2 > 36.0:
+                    continue
+                dist_sq = (px - mx) ** 2 + (py - my) ** 2 + (pz - mz) ** 2
+                if dist_sq <= ready_stash_d:
+                    ready_stash_d = dist_sq
+                    ready_stash = entity
+                continue
+            if not silkin_should_hunt_undead(self.mob, entity):
+                continue
+            dist_sq = (px - mx) ** 2 + (py - my) ** 2 + (pz - mz) ** 2
+            if dist_sq <= fresh_undead_d:
+                fresh_undead_d = dist_sq
+                fresh_undead = entity
+        best_player = None
+        best_player_d = reach_sq
+        for player in self._players():
+            if not silkin_should_hunt_player(self.mob, player):
+                continue
+            px, py, pz = player.pos
+            dist_sq = (px - mx) ** 2 + (py - my) ** 2 + (pz - mz) ** 2
+            if dist_sq <= best_player_d:
+                best_player_d = dist_sq
+                best_player = player
+        if best_player is not None:
+            return best_player
+        if ready_stash is not None:
+            return ready_stash
+        return fresh_undead
+
+    def can_start(self) -> bool:
+        if getattr(self.mob, "prey", None) is not None:
+            self.target = self.mob.prey
+            return True
+        if not self._hungry():
+            return False
+        self.target = self._pick_target()
+        return self.target is not None
+
+    def can_continue(self) -> bool:
+        if self.phase != "chase":
+            prey = self.target or getattr(self.mob, "prey", None)
+            return prey is not None and getattr(prey, "alive", True) and not getattr(prey, "dead", False)
+        if not self._hungry():
+            return False
+        prey = self.target
+        if prey is None or not getattr(prey, "alive", True) or getattr(prey, "dead", False):
+            return False
+        from server.silkin import silkin_should_hunt_player
+
+        if prey in self._players() and not silkin_should_hunt_player(self.mob, prey):
+            return False
+        mx, my, mz = self.mob.pos
+        px, py, pz = prey.pos
+        return (px - mx) ** 2 + (py - my) ** 2 + (pz - mz) ** 2 <= (self.target_range * self.target_range)
+
+    def start(self):
+        self.repath_timer = 0.0
+        if getattr(self.mob, "prey", None) is not None:
+            self.target = self.mob.prey
+            kind = str(getattr(self.target, "bound_kind", "") or "")
+            self.phase = "carry" if kind != "swallowed" else "feed"
+        else:
+            self.phase = "chase"
+
+    def stop(self):
+        if self.phase == "chase":
+            self.target = None
+        self.mob.desired_speed = 0.0
+
+    def _chase_toward(self, tx, tz, dt, speed=None):
+        mx, _my, mz = self.mob.pos
+        dx = tx - mx
+        dz = tz - mz
+        dist_xz = math.hypot(dx, dz)
+        self.repath_timer -= dt
+        if self.repath_timer <= 0.0:
+            self.repath_timer = 0.35
+            if dist_xz > 0.05:
+                world = getattr(self.mob, "world", None)
+                keep = (
+                    self.walk_tx is not None
+                    and world is not None
+                    and math.hypot(self.walk_tx - mx, self.walk_tz - mz) > 0.55
+                    and _walk_line_clear(self.mob, world, mx, mz, self.walk_tx, self.walk_tz)
+                )
+                if keep:
+                    wx, wz = self.walk_tx, self.walk_tz
+                else:
+                    wx, wz = plan_walk(self.mob, tx, tz, arrive=2.4)
+                    self.walk_tx, self.walk_tz = wx, wz
+                    if math.hypot(wx - mx, wz - mz) < 0.2:
+                        self.repath_timer = 0.8
+                step_x = wx - mx
+                step_z = wz - mz
+                if math.hypot(step_x, step_z) < 0.2:
+                    world = getattr(self.mob, "world", None)
+                    if world is not None and not _walk_line_clear(self.mob, world, mx, mz, tx, tz):
+                        self.mob.desired_speed = 0.0
+                        return dist_xz
+                    step_x, step_z = dx, dz
+                desired = math.atan2(-step_x, -step_z)
+                safe = pick_safe_yaw(self.mob, desired)
+                self.mob.target_yaw = desired if safe is None else safe
+                self.mob.desired_speed = (
+                    float(speed)
+                    if speed is not None
+                    else getattr(self.mob, "run_speed", 3.4)
+                )
+        return dist_xz
+
+    def _ensure_nest(self):
+        from server.silkin import claim_nest
+
+        if claim_nest(self.mob):
+            return self.mob.nest_pos
+        return [self.mob.pos[0], self.mob.pos[1], self.mob.pos[2]]
+
+    def _stash_destination(self):
+        """Nest silk for a stashed meal. A cocoon is only a landmark while carrying."""
+        nest = self._ensure_nest()
+        return [float(nest[0]), float(nest[1]), float(nest[2])]
+
+    def _attach_prey(self, prey, kind, duration=None):
+        from server.silkin import prey_hold_pos
+
+        prey.carried_by = self.mob
+        self.mob.prey = prey
+        if duration is None:
+            duration = 24.0 if kind in ("silk", "silkin_silk") else 8.0
+        if hasattr(prey, "bound_time"):
+            prey.bound_kind = kind
+            prey.bound_time = float(duration)
+        elif hasattr(prey, "bind"):
+            prey.bind(float(duration), kind)
+        prey.pos = prey_hold_pos(self.mob, kind)
+        if hasattr(prey, "vel"):
+            prey.vel = [0.0, 0.0, 0.0]
+        _sync_bound_player(getattr(self.mob, "world", None), prey)
+
+    def _wrap(self, prey):
+        from server.silkin import leave_cocoon, mark_cocoon_meal, player_in_cocoon
+
+        slept = player_in_cocoon(prey)
+        if slept:
+            mark_cocoon_meal(prey, getattr(self.mob, "world", None))
+            leave_cocoon(prey, grace=False)
+            prey._cocoon_fed = True
+            prey._cocoon_meal = True
+        if slept:
+            self._attach_prey(prey, "silkin_silk", 24.0)
+            self.phase = "carry"
+            self.carry_time = 0.0
+            self.wrap_time = 0.0
+            self._ensure_nest()
+            return True
+        if hasattr(prey, "take_damage"):
+            try:
+                prey.take_damage(self.damage)
+            except TypeError:
+                prey.take_damage(self.damage, world=getattr(self.mob, "world", None))
+        if getattr(prey, "dead", False) or not getattr(prey, "alive", True):
+            if hasattr(prey, "death_cause"):
+                prey.death_cause = f"slain by a {getattr(self.mob, 'name', 'Silkin')}"
+            return False
+        self._attach_prey(prey, "silkin_silk", 24.0)
+        self.phase = "carry"
+        self.carry_time = 0.0
+        self.wrap_time = 0.0
+        self._ensure_nest()
+        return True
+
+    def _swallow(self, prey, phase="feed"):
+        if self.feed_duration is None:
+            self.feed_duration = random.uniform(self.FEED_MIN, self.FEED_MAX)
+        self._attach_prey(prey, "swallowed", float(self.feed_duration))
+        self.phase = phase
+        self.feed_timer = 0.0
+        if phase == "feed":
+            self.mob.desired_speed = 0.0
+
+    def _release(self, prey, kill=False):
+        world = getattr(self.mob, "world", None)
+        prey.carried_by = None
+        prey.bound_time = 0.0
+        prey.bound_kind = ""
+        ground = _ground_under(world, self.mob.pos[0], self.mob.pos[2], self.mob.pos[1])
+        prey.pos = [self.mob.pos[0], ground, self.mob.pos[2]]
+        if hasattr(prey, "vel"):
+            prey.vel = [0.0, 0.0, 0.0]
+        self.mob.prey = None
+        self.phase = "chase"
+        self.target = None
+        self.feed_duration = None
+        cocoon_meal = bool(getattr(prey, "_cocoon_meal", False))
+        if not kill and cocoon_meal:
+            from server.silkin import return_cocoon_meal
+
+            return_cocoon_meal(prey, world, self.mob)
+        if not kill and (prey in self._players() or getattr(prey, "survival", False)):
+            from server.silkin import note_player_feed
+
+            note_player_feed(self.mob, prey)
+        if not kill and world is not None and hasattr(world, "spawn_item"):
+            world.spawn_item(
+                "silkin_silk",
+                random.randint(2, 4),
+                pos=[prey.pos[0], prey.pos[1] + 0.3, prey.pos[2]],
+            )
+        if kill and hasattr(prey, "take_damage"):
+            prey.hurt_time = 0.0
+            amount = float(getattr(prey, "health", 20.0) or 20.0) + 1.0
+            try:
+                prey.take_damage(amount)
+            except TypeError:
+                prey.take_damage(amount, world=world)
+            if hasattr(prey, "death_cause"):
+                prey.death_cause = f"swallowed by a {getattr(self.mob, 'name', 'Silkin')}"
+            if getattr(prey, "alive", True) and not getattr(prey, "dead", False):
+                prey.health = 0.0
+                if hasattr(prey, "alive"):
+                    prey.alive = False
+                if hasattr(prey, "dead"):
+                    prey.dead = True
+                if hasattr(prey, "on_death"):
+                    prey.on_death(world=world, killer=self.mob)
+        _sync_bound_player(world, prey)
+
+    def tick(self, dt: float):
+        from server.arcana import drain_arcana, is_undead
+        from server.silkin import silkin_should_hunt_player, silkin_should_hunt_undead
+
+        world = getattr(self.mob, "world", None)
+        held = self.target or getattr(self.mob, "prey", None)
+        if held in self._players():
+            from server.silkin import cocoon_rest_time, cocoon_rest_wanted, is_trusted_to, player_in_cocoon
+
+            cocoon_meal = bool(getattr(held, "_cocoon_fed", False)) and (
+                getattr(held, "carried_by", None) is self.mob
+                or str(getattr(held, "bound_kind", "") or "") in ("silkin_silk", "swallowed")
+            )
+            resting = (
+                (player_in_cocoon(held) and not silkin_should_hunt_player(self.mob, held))
+                or float(getattr(held, "_cocoon_leave_grace", 0.0) or 0.0) > 0.0
+                or cocoon_rest_wanted(self.mob, held, world)
+                or (is_trusted_to(self.mob, held) and cocoon_rest_time(held, world) and not player_in_cocoon(held))
+            )
+            if resting and not cocoon_meal:
+                held.carried_by = None
+                if str(getattr(held, "bound_kind", "") or "") in ("silkin_silk", "silk", "swallowed"):
+                    held.bound_kind = ""
+                    held.bound_time = 0.0
+                self.mob.prey = None
+                self.target = None
+                self.phase = "chase"
+                self.mob.desired_speed = 0.0
+                return
+        if self.phase == "chase":
+            prey = self.target
+            if prey is None or not getattr(prey, "alive", True) or getattr(prey, "dead", False):
+                self.target = self._pick_target()
+                prey = self.target
+            if prey is None:
+                self.mob.desired_speed = 0.0
+                return
+            preferred = self._pick_target()
+            if preferred is not None and preferred is not prey:
+                prey_is_player = prey in self._players()
+                preferred_is_player = preferred in self._players()
+                if preferred_is_player and not prey_is_player:
+                    self.target = preferred
+                    prey = preferred
+            if not silkin_should_hunt_player(self.mob, prey) and not silkin_should_hunt_undead(self.mob, prey):
+                self.target = self._pick_target()
+                if self.target is None:
+                    self.mob.desired_speed = 0.0
+                    return
+                prey = self.target
+            px, py, pz = prey.pos
+            dist_xz = self._chase_toward(px, pz, dt)
+            mx, my, mz = self.mob.pos
+            dist_3d = math.sqrt((px - mx) ** 2 + (py - my) ** 2 + (pz - mz) ** 2)
+            if str(getattr(prey, "bound_kind", "") or "") == "silkin_silk":
+                if dist_3d > self.reach and not (dist_xz <= self.reach and abs(py - my) <= 2.2):
+                    return
+                nest = getattr(self.mob, "nest_pos", None)
+                ready = (
+                    is_undead(prey)
+                    and getattr(prey, "carried_by", None) is None
+                    and nest is not None
+                    and float(getattr(self.mob, "stash_rest", 0.0) or 0.0) <= 0.0
+                    and (prey.pos[0] - nest[0]) ** 2 + (prey.pos[2] - nest[2]) ** 2 <= 36.0
+                )
+                self._attach_prey(prey, "silkin_silk", 24.0)
+                if ready:
+                    self._swallow(prey, phase="feed")
+                    return
+                self.phase = "carry"
+                self.carry_time = 0.0
+                self.wrap_time = 0.0
+                return
+            if dist_3d <= self.reach or (dist_xz <= self.reach and abs(py - my) <= 2.2):
+                self._wrap(prey)
             return
 
-        if self.phase == "release":
-            ground = _ground_under(world, self.mob.pos[0], self.mob.pos[2], self.mob.pos[1])
-            if self.mob.pos[1] > ground + 0.15:
-                self.mob.pos[1] = max(ground, self.mob.pos[1] - 3.0 * dt)
-                player.pos = [self.mob.pos[0], self.mob.pos[1] + 0.35, self.mob.pos[2]]
-                _sync_bound_player(world, player)
+        prey = self.target or getattr(self.mob, "prey", None)
+        if prey is None or getattr(prey, "dead", False) or not getattr(prey, "alive", True):
+            self.mob.prey = None
+            self.phase = "chase"
+            self.mob.desired_speed = 0.0
+            return
+        from server.silkin import prey_hold_pos
+
+        swallowed = str(getattr(prey, "bound_kind", "") or "") == "swallowed" or self.phase in ("feed", "swallow")
+        prey.carried_by = self.mob
+        kind = "swallowed" if swallowed else "silkin_silk"
+        prey.pos = prey_hold_pos(self.mob, kind)
+        if hasattr(prey, "vel"):
+            prey.vel = [0.0, 0.0, 0.0]
+
+        if self.phase == "carry":
+            dest = self._stash_destination()
+            self.stash_pos = dest
+            self.carry_time += dt
+            if hasattr(prey, "bound_kind"):
+                prey.bound_kind = "silkin_silk"
+                prey.bound_time = max(float(getattr(prey, "bound_time", 0.0) or 0.0), 8.0)
+            dist_xz = math.hypot(dest[0] - self.mob.pos[0], dest[2] - self.mob.pos[2])
+            arrived = dist_xz <= 3.0
+            if not arrived:
+                dist_xz = self._chase_toward(dest[0], dest[2], dt)
+                arrived = dist_xz <= 3.0
+            else:
+                self.mob.desired_speed = 0.0
+                self.wrap_time += dt
+            if is_undead(prey):
+                if arrived or self.carry_time > 8.0:
+                    self.phase = "stash"
                 return
-            self._release(player)
+            # Keep the silk wrap visible until the nest, then swallow and feed.
+            if (arrived and self.wrap_time >= 2.0) or self.carry_time > 18.0:
+                self._swallow(prey, phase="feed")
+            return
+
+        if self.phase == "stash":
+            dest = self.stash_pos or self._stash_destination()
+            self.stash_pos = dest
+            prey.carried_by = None
+            wrap_for = 180.0
+            if hasattr(prey, "bound_time"):
+                prey.bound_kind = "silkin_silk"
+                prey.bound_time = wrap_for
+            elif hasattr(prey, "bind"):
+                prey.bind(wrap_for, "silkin_silk")
+            prey.pos = [dest[0], dest[1], dest[2]]
+            self.mob.desired_speed = 0.0
+            _sync_bound_player(world, prey)
+            self.mob.prey = None
+            self.mob.stashed = prey
+            self.mob.stash_rest = 24.0
+            self.phase = "chase"
+            self.target = None
+            return
+
+        if self.phase == "swallow":
+            self._swallow(prey, phase="carry")
+            return
+
+        if self.phase == "feed":
+            dest = self.stash_pos or self._stash_destination()
+            self.stash_pos = dest
+            mx, _my, mz = self.mob.pos
+            if math.hypot(dest[0] - mx, dest[2] - mz) > 6.5:
+                self._chase_toward(
+                    dest[0],
+                    dest[2],
+                    dt,
+                    speed=getattr(self.mob, "walk_speed", 1.6),
+                )
+            else:
+                self._wander_with_meal(dt, dest)
+            duration = float(self.feed_duration or self.FEED_MIN)
+            self.feed_timer += dt
+            remaining = max(0.0, duration - self.feed_timer)
+            if hasattr(prey, "bound_time"):
+                prey.bound_kind = "swallowed"
+                prey.bound_time = max(0.05, remaining)
+            have = float(getattr(prey, "arcana", 0.0) or 0.0)
+            take = have * min(1.0, dt / remaining) if remaining > 0 else have
+            drained = drain_arcana(prey, take)
+            self.mob.appetite = max(0.0, float(getattr(self.mob, "appetite", 16.0) or 0.0) - drained * 0.25)
+            stored = float(getattr(self.mob, "fed_arcana", 0.0) or 0.0)
+            self.mob.fed_arcana = stored + drained
+            _sync_bound_player(world, prey)
+            if self.feed_timer >= duration or have <= 0.05:
+                if not is_undead(prey):
+                    from server.silkin import apply_feed_aftereffects, reward_willing_feed
+
+                    apply_feed_aftereffects(prey)
+                    reward_willing_feed(self.mob, prey)
+                self._release(prey, kill=is_undead(prey))
+            return
+
+    def _wander_with_meal(self, dt, dest=None):
+        """Walk at the usual pace while feeding, and stay inside the nest ground."""
+        walk = getattr(self.mob, "walk_speed", 1.6)
+        self.feed_turn -= dt
+        hspeed = math.hypot(self.mob.vel[0], self.mob.vel[2])
+        if self.feed_state == "walk" and self.mob.desired_speed > 0.0 and hspeed < 0.1:
+            self.feed_stuck += dt
+        else:
+            self.feed_stuck = 0.0
+
+        def home_yaw():
+            if dest is None:
+                return None
+            return math.atan2(-(dest[0] - self.mob.pos[0]), -(dest[2] - self.mob.pos[2]))
+
+        def leaving_nest(yaw):
+            if dest is None:
+                return False
+            look = 1.6
+            nx = self.mob.pos[0] - math.sin(yaw) * look
+            nz = self.mob.pos[2] - math.cos(yaw) * look
+            return math.hypot(dest[0] - nx, dest[2] - nz) > 5.4
+
+        if self.feed_state != "walk":
+            self.mob.desired_speed = 0.0
+            if self.feed_turn <= 0.0:
+                turn = random.uniform(-1.2, 1.2)
+                preferred = (self.mob.yaw + turn + math.pi) % (2 * math.pi) - math.pi
+                if leaving_nest(preferred):
+                    preferred = home_yaw() if home_yaw() is not None else preferred
+                safe = pick_safe_yaw(self.mob, preferred)
+                if safe is None or leaving_nest(safe):
+                    inward = home_yaw()
+                    safe = pick_safe_yaw(self.mob, inward) if inward is not None else None
+                if safe is None:
+                    self.feed_turn = random.uniform(1.2, 2.4)
+                    return
+                self.feed_state = "walk"
+                self.feed_yaw = safe
+                self.feed_turn = random.uniform(2.4, 4.2)
+                self.mob.target_yaw = self.feed_yaw
+                self.mob.desired_speed = walk
+            return
+
+        if leaving_nest(self.feed_yaw) or self.feed_stuck > 0.6 or not is_direction_safe(self.mob, self.feed_yaw):
+            preferred = home_yaw() if leaving_nest(self.feed_yaw) and home_yaw() is not None else self.feed_yaw
+            safe = pick_safe_yaw(self.mob, preferred)
+            if safe is None or leaving_nest(safe):
+                self.feed_state = "idle"
+                self.feed_turn = random.uniform(1.4, 2.8)
+                self.mob.desired_speed = 0.0
+                return
+            self.feed_yaw = safe
+            self.feed_stuck = 0.0
+
+        self.mob.target_yaw = self.feed_yaw
+        self.mob.desired_speed = walk
+        if self.feed_turn <= 0.0:
+            self.feed_state = "idle"
+            self.feed_turn = random.uniform(1.6, 3.2)
+            self.mob.desired_speed = 0.0
+
+
+class SilkinNestGoal(Goal):
+    """Build the silk nest, keep it, and spin a cocoon for a trusted player."""
+
+    HOME_RANGE = 10.0
+
+    def __init__(self, mob):
+        super().__init__(mob)
+        self.repath_timer = 0.0
+        self.work = 0.0
+        self.walk_tx = None
+        self.walk_tz = None
+        self.roam_timer = 0.0
+        self.roam_tx = None
+        self.roam_tz = None
+
+    def _walk_toward(self, tx, tz, speed):
+        mx, _my, mz = self.mob.pos
+        world = getattr(self.mob, "world", None)
+        keep = (
+            self.walk_tx is not None
+            and world is not None
+            and math.hypot(self.walk_tx - mx, self.walk_tz - mz) > 0.55
+            and _walk_line_clear(self.mob, world, mx, mz, self.walk_tx, self.walk_tz)
+        )
+        if keep:
+            wx, wz = self.walk_tx, self.walk_tz
+        else:
+            wx, wz = plan_walk(self.mob, tx, tz, arrive=2.0)
+            self.walk_tx, self.walk_tz = wx, wz
+        step_x = wx - mx
+        step_z = wz - mz
+        if math.hypot(step_x, step_z) < 0.2:
+            world = getattr(self.mob, "world", None)
+            if world is not None and not _walk_line_clear(self.mob, world, mx, mz, tx, tz):
+                self.mob.desired_speed = 0.0
+                return
+            step_x = tx - mx
+            step_z = tz - mz
+        desired = math.atan2(-step_x, -step_z)
+        safe = pick_safe_yaw(self.mob, desired)
+        self.mob.target_yaw = desired if safe is None else safe
+        self.mob.desired_speed = speed
+
+    def _needs_nest_work(self) -> bool:
+        from server.silkin import claim_nest, find_cocoon_near, is_silkin
+
+        if not is_silkin(self.mob) or getattr(self.mob, "prey", None) is not None:
+            return False
+        world = getattr(self.mob, "world", None)
+        if world is None:
+            return False
+        claim_nest(self.mob, world)
+        nest = getattr(self.mob, "nest_pos", None)
+        if nest is None:
+            return False
+        player = self._trusted_player()
+        if player is not None and find_cocoon_near(world, nest) is None:
+            return True
+        from server.silkin import cocoon_rest_wanted, player_in_cocoon
+
+        if player is not None and (player_in_cocoon(player) or cocoon_rest_wanted(self.mob, player, world)):
+            return True
+        mx, _my, mz = self.mob.pos
+        return math.hypot(float(nest[0]) - mx, float(nest[2]) - mz) > self.HOME_RANGE
+
+    def can_start(self) -> bool:
+        return self._needs_nest_work()
+
+    def can_continue(self) -> bool:
+        return self._needs_nest_work()
+
+    def start(self):
+        self.work = 0.0
+        self.roam_timer = 0.0
+        self.roam_tx = None
+        self.roam_tz = None
+
+    def stop(self):
+        self.mob.desired_speed = 0.0
+
+    def _trusted_player(self):
+        from server.silkin import is_trusted_to
+
+        world = getattr(self.mob, "world", None)
+        if world is None:
+            return None
+        players = list(getattr(world, "players", {}).values())
+        single = getattr(world, "_singleplayer_player", None)
+        if single is not None and single not in players:
+            players.append(single)
+        best = None
+        best_d = 18.0 * 18.0
+        for player in players:
+            if not is_trusted_to(self.mob, player):
+                continue
+            dx = player.pos[0] - self.mob.pos[0]
+            dz = player.pos[2] - self.mob.pos[2]
+            dist_sq = dx * dx + dz * dz
+            if dist_sq <= best_d:
+                best_d = dist_sq
+                best = player
+        return best
+
+    def tick(self, dt: float):
+        from server.silkin import claim_nest, find_cocoon_near, spin_cocoon
+
+        world = getattr(self.mob, "world", None)
+        claim_nest(self.mob, world)
+        nest = getattr(self.mob, "nest_pos", None)
+        if nest is None or world is None:
+            self.mob.desired_speed = 0.0
+            return
+        player = self._trusted_player()
+        if player is not None and find_cocoon_near(world, nest) is None:
+            dx = nest[0] - self.mob.pos[0]
+            dz = nest[2] - self.mob.pos[2]
+            dist = math.hypot(dx, dz)
+            self.repath_timer -= dt
+            if dist > 2.0:
+                if self.repath_timer <= 0.0:
+                    self.repath_timer = 0.55
+                    self._walk_toward(nest[0], nest[2], getattr(self.mob, "walk_speed", 1.6))
+                return
+            self.work += dt
+            self.mob.desired_speed = 0.0
+            if self.work >= 2.0:
+                spin_cocoon(self.mob, world, player)
+                self.work = 0.0
+            return
+        from server.silkin import cocoon_rest_wanted, player_cocoon_wrapped, player_in_cocoon
+
+        cocoon = find_cocoon_near(world, nest)
+        if player is not None and player_in_cocoon(player) and cocoon is not None:
+            if getattr(player, "_cocoon_leave_request", False):
+                self._release_resting_player(player, world, cocoon, dt)
+                return
+            if not player_cocoon_wrapped(player):
+                self._wrap_resting_player(player, world, cocoon, dt, player_cocoon_wrapped)
+                return
+            self._roam_nest(nest, dt)
+            return
+        if player is not None and cocoon is not None and cocoon_rest_wanted(self.mob, player, world):
+            self.work = 0.0
+            dest_x = float(cocoon[0]) + 0.5
+            dest_z = float(cocoon[2]) + 0.5
+            dist = math.hypot(dest_x - self.mob.pos[0], dest_z - self.mob.pos[2])
+            if dist > 2.4:
+                self.repath_timer -= dt
+                if self.repath_timer <= 0.0:
+                    self.repath_timer = 0.55
+                    self._walk_toward(dest_x, dest_z, getattr(self.mob, "walk_speed", 1.6))
+            else:
+                self.mob.desired_speed = 0.0
+            return
+        mx, _my, mz = self.mob.pos
+        dist = math.hypot(nest[0] - mx, nest[2] - mz)
+        if dist > self.HOME_RANGE:
+            self.repath_timer -= dt
+            if self.repath_timer <= 0.0:
+                self.repath_timer = 0.55
+                self._walk_toward(nest[0], nest[2], getattr(self.mob, "walk_speed", 1.6))
+        else:
+            self.mob.desired_speed = 0.0
+
+    def _roam_nest(self, nest, dt):
+        """After wrapping, tend the nest instead of standing on the sleeper."""
+        self.roam_timer -= dt
+        mx, _my, mz = self.mob.pos
+        arrived = (
+            self.roam_tx is not None
+            and math.hypot(self.roam_tx - mx, self.roam_tz - mz) < 0.7
+        )
+        if self.roam_tx is None or arrived or self.roam_timer <= 0.0:
+            if arrived or (self.roam_tx is None and self.roam_timer <= 0.0):
+                if random.random() < 0.45:
+                    self.roam_tx = None
+                    self.roam_tz = None
+                    self.roam_timer = random.uniform(1.2, 2.8)
+                    self.mob.desired_speed = 0.0
+                    return
+            angle = random.uniform(0.0, math.tau)
+            radius = random.uniform(3.0, 7.0)
+            self.roam_tx = float(nest[0]) + math.cos(angle) * radius
+            self.roam_tz = float(nest[2]) + math.sin(angle) * radius
+            self.roam_timer = random.uniform(3.5, 6.5)
+            self.repath_timer = 0.0
+        self.repath_timer -= dt
+        if self.repath_timer <= 0.0:
+            self.repath_timer = 0.55
+            self._walk_toward(self.roam_tx, self.roam_tz, getattr(self.mob, "walk_speed", 1.6))
+
+    def _release_resting_player(self, player, world, cocoon, dt):
+        from server.silkin import release_cocoon_request
+
+        dest_x = float(cocoon[0]) + 0.5
+        dest_z = float(cocoon[2]) + 0.5
+        dist = math.hypot(dest_x - self.mob.pos[0], dest_z - self.mob.pos[2])
+        if dist > 2.4:
+            self.repath_timer -= dt
+            if self.repath_timer <= 0.0:
+                self.repath_timer = 0.45
+                self._walk_toward(dest_x, dest_z, getattr(self.mob, "walk_speed", 1.6))
+            return
+        self.mob.desired_speed = 0.0
+        release_cocoon_request(player, world)
+
+    def _wrap_resting_player(self, player, world, cocoon, dt, player_cocoon_wrapped):
+        from server.silkin import finish_cocoon, wrap_cocoon_rest
+
+        dest_x = float(cocoon[0]) + 0.5
+        dest_z = float(cocoon[2]) + 0.5
+        dist = math.hypot(dest_x - self.mob.pos[0], dest_z - self.mob.pos[2])
+        if dist > 2.4:
+            self.work = 0.0
+            self.repath_timer -= dt
+            if self.repath_timer <= 0.0:
+                self.repath_timer = 0.45
+                self._walk_toward(dest_x, dest_z, getattr(self.mob, "walk_speed", 1.6))
+            return
+        self.mob.desired_speed = 0.0
+        if player_cocoon_wrapped(player):
+            self.work = 0.0
+            return
+        self.work += dt
+        if self.work >= 2.0:
+            finish_cocoon(world, cocoon)
+            wrap_cocoon_rest(player)
+            self.work = 0.0
 
 
 

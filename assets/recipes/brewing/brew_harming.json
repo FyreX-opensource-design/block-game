@@ -1,0 +1,14 @@
+{
+  "id": "brew_harming",
+  "type": "brewing",
+  "ingredient": "cactus",
+  "fluid": "awkward_potion",
+  "result_fluid": "harming_potion",
+  "cauldrons": [
+    "#cauldrons"
+  ],
+  "fire": [
+    "*"
+  ],
+  "heat_time": 8.0
+}

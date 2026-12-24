@@ -1,0 +1,22 @@
+{
+  "id": "weakness_potion",
+  "lang": "block.weakness_potion",
+  "model": "cube",
+  "render": "cutout",
+  "solid": false,
+  "opacity": 0.55,
+  "hardness": 100.0,
+  "tool": "none",
+  "mining_level": 0,
+  "properties": {
+    "fluid": "weakness_potion",
+    "level": 8,
+    "potion": true
+  },
+  "textures": {
+    "top": "weakness_potion",
+    "side": "weakness_potion",
+    "bottom": "weakness_potion"
+  },
+  "creative": false
+}

@@ -1,0 +1,10 @@
+{
+  "id": "default",
+  "lang": "world_type.default",
+  "generator": "noise",
+  "caves": true,
+  "features": true,
+  "structures": true,
+  "decorations": true,
+  "trees": true
+}

@@ -76,6 +76,31 @@ def _translation(x, y, z):
     return matrix
 
 
+def _scale(sx, sy, sz):
+    matrix = np.eye(4, dtype=np.float32)
+    matrix[0, 0] = sx
+    matrix[1, 1] = sy
+    matrix[2, 2] = sz
+    return matrix
+
+
+def _aim_link(p0, p1, rest_len):
+    """World matrix: pivot at p0, +Z aimed at p1, stretched so the boxes meet."""
+    dx = float(p1[0]) - float(p0[0])
+    dy = float(p1[1]) - float(p0[1])
+    dz = float(p1[2]) - float(p0[2])
+    horiz = math.hypot(dx, dz)
+    span = math.sqrt(dx * dx + dy * dy + dz * dz)
+    yaw = math.atan2(dx, dz)
+    pitch = math.atan2(-dy, horiz) if horiz > 1.0e-6 else 0.0
+    z_scale = max(0.35, min(2.5, (span + 1.0 / 16.0) / max(float(rest_len), 0.05)))
+    return (
+        _translation(float(p0[0]), float(p0[1]), float(p0[2]))
+        @ _rotation_xyz(pitch, yaw, 0.0)
+        @ _scale(1.0, 1.0, z_scale)
+    )
+
+
 def _rotation_y(yaw):
     c, s = math.cos(yaw), math.sin(yaw)
     matrix = np.eye(4, dtype=np.float32)
@@ -139,7 +164,7 @@ def _body_matrix(position, yaw, body_pitch=0.0):
 
 
 class LuaBoxModel:
-    """Parts are boxes in pixel space. ``pose`` is still, swing, -swing, or look."""
+    """Parts are boxes in pixel space. ``pose`` is still, swing, -swing, look, wave, hold, or cocoon."""
 
     def __init__(self, parts, texture_size):
         self.parts = parts
@@ -153,29 +178,89 @@ class LuaBoxModel:
             built.append((np.asarray(scale, dtype=np.float32), np.asarray(indices, dtype=np.uint32)))
         self._built = built
 
-    def posed_vertices(self, position, yaw, time, speed, pitch=0.0, body_pitch=0.0):
+    def posed_vertices(
+        self,
+        position,
+        yaw,
+        time,
+        speed,
+        pitch=0.0,
+        body_pitch=0.0,
+        holding=False,
+        swallowed=False,
+        ground_at=None,
+        tail_path=None,
+    ):
         if speed < 0.05:
             swing = 0.0
         else:
             swing = math.sin(time * 10.0) * min(1.0, speed * 1.6) * 0.7
+        walk = min(1.0, max(0.0, float(speed) * 1.4))
         body = _body_matrix(position, yaw, body_pitch)
         chunks = []
         index_chunks = []
         base = 0
+        local_by_name = {}
+        wave_i = 0
+        path = tail_path
+        if path is None and any((part.get("pose") or "still") == "wave" for part in self.parts):
+            from server.silkin import default_tail_joints
+
+            reaches = tuple(
+                max(0.2, abs(float(part["box"][5]) - float(part["box"][2])) / 16.0)
+                for part in self.parts
+                if (part.get("pose") or "still") == "wave"
+            )
+            path = default_tail_joints(position, yaw, time, speed, ground_at, reaches)
         for part, (vertices, indices) in zip(self.parts, self._built):
             if len(vertices) == 0:
                 continue
             role = part.get("pose") or "still"
+            if role == "wave" and path is not None and wave_i + 1 < len(path):
+                rest_len = max(0.2, abs(float(part["box"][5]) - float(part["box"][2])) / 16.0)
+                px, py, pz = (float(v) / 16.0 for v in part["pivot"])
+                world = _aim_link(path[wave_i], path[wave_i + 1], rest_len) @ _translation(-px, -py, -pz)
+                local_by_name[str(part.get("name") or "")] = world
+                transformed = _transform(vertices, world)
+                chunks.append(transformed)
+                index_chunks.append(indices + base)
+                base += transformed.shape[0] // 8
+                wave_i += 1
+                continue
+            part_pitch = 0.0
+            part_yaw = 0.0
+            part_roll = 0.0
             if role == "swing":
                 part_pitch = swing
             elif role == "-swing":
                 part_pitch = -swing
             elif role == "look":
                 part_pitch = pitch
-            else:
-                part_pitch = 0.0
+            elif role == "hold":
+                name = str(part.get("name") or "")
+                phase = float(part.get("phase") or 0.0)
+                right = "_r" in name
+                tip = "_tip" in name
+                side = 1.0 if right else -1.0
+                if swallowed:
+                    part_pitch = (0.28 if not tip else 0.62) + 0.06 * math.sin(time * 2.4)
+                    part_yaw = (0.16 if not tip else 0.10) * side
+                    part_roll = (0.78 if not tip else 0.32) * side
+                elif holding:
+                    part_pitch = (0.80 if not tip else 0.70) + 0.06 * math.sin(time * 3.2)
+                    part_roll = (1.55 if not tip else 0.50) * side
+                    part_yaw = 0.60 * side
+                elif speed >= 0.05:
+                    part_pitch = math.sin(time * 10.0 + phase) * min(1.0, speed * 1.6) * 0.7
+            elif role == "cocoon":
+                if not holding or swallowed:
+                    continue
             px, py, pz = (float(v) / 16.0 for v in part["pivot"])
-            local = _translation(px, py, pz) @ _rotation_xyz(part_pitch, 0.0, 0.0) @ _translation(-px, -py, -pz)
+            local = _translation(px, py, pz) @ _rotation_xyz(part_pitch, part_yaw, part_roll) @ _translation(-px, -py, -pz)
+            parent = _part_parent(part)
+            if parent and parent in local_by_name:
+                local = local_by_name[parent] @ local
+            local_by_name[str(part.get("name") or "")] = local
             transformed = _transform(vertices, body @ local)
             chunks.append(transformed)
             index_chunks.append(indices + base)
@@ -183,6 +268,16 @@ class LuaBoxModel:
         if not chunks:
             return np.zeros(0, dtype=np.float32), np.zeros(0, dtype=np.uint32)
         return np.concatenate(chunks), np.concatenate(index_chunks)
+
+
+def _part_parent(part):
+    parent = str(part.get("parent") or "")
+    if parent:
+        return parent
+    name = str(part.get("name") or "")
+    if name.endswith("_tip"):
+        return name[: -len("_tip")]
+    return ""
 
 
 def _eval_molang(expr, time):

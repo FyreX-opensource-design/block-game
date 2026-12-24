@@ -1,0 +1,11 @@
+{
+  "id": "glowcap_planks",
+  "lang": "block.glowcap_planks",
+  "tab": "building",
+  "model": "block",
+  "block": "glowcap_planks",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

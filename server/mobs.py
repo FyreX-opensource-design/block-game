@@ -40,7 +40,7 @@ from server.lua import load_table
 
 _ID = re.compile(r"[a-z0-9_]+")
 _LIGHT_CHANNELS = ("sky", "red", "green", "blue", "uv", "infrared")
-_GOAL_TYPES = ("panic", "wander", "melee", "spider", "shoot", "eat_grass", "retaliate", "orb", "catch")
+_GOAL_TYPES = ("panic", "wander", "melee", "spider", "shoot", "eat_grass", "retaliate", "orb", "catch", "silkin", "silkin_crush", "silkin_nest")
 
 
 class LightBound:
@@ -73,6 +73,7 @@ class SpawnRule:
         time_of_day,
         light,
         dimensions=("overworld",),
+        max_count=None,
     ):
         self.group = group
         self.order = int(order)
@@ -88,6 +89,7 @@ class SpawnRule:
         self.time_of_day = time_of_day
         self.light = light
         self.dimensions = frozenset(dimensions or ("overworld",))
+        self.max_count = None if max_count is None else int(max_count)
 
     def allows_dimension(self, dimension):
         return str(dimension or "overworld") in self.dimensions
@@ -256,9 +258,16 @@ def _parse_parts(raw, source, roots):
                 raise ValueError(f"{source}: part {name} uv.{face} must be four numbers")
             faces[str(face)] = tuple(float(v) for v in rect)
         pose = str(part.get("pose") or "still")
-        if pose not in ("still", "swing", "-swing", "look"):
-            raise ValueError(f"{source}: part {name} pose must be still, swing, -swing, or look")
-        parts.append({"name": name, "pivot": tuple(float(v) for v in pivot[:3]), "box": tuple(float(v) for v in box), "uv": faces, "pose": pose})
+        if pose not in ("still", "swing", "-swing", "look", "wave", "hold", "cocoon"):
+            raise ValueError(f"{source}: part {name} pose must be still, swing, -swing, look, wave, hold, or cocoon")
+        rec = {"name": name, "pivot": tuple(float(v) for v in pivot[:3]), "box": tuple(float(v) for v in box), "uv": faces, "pose": pose}
+        if part.get("phase") is not None:
+            rec["phase"] = float(part["phase"])
+        if part.get("amp") is not None:
+            rec["amp"] = float(part["amp"])
+        if part.get("parent"):
+            rec["parent"] = str(part["parent"])
+        parts.append(rec)
     return parts
 
 
@@ -324,7 +333,7 @@ def _parse_goals(fields, source, roots):
         goals.append(
             {
                 "type": kind,
-                "priority": int(_number(goal.get("priority", index + 1), "priority", source)),
+                "priority": float(_number(goal.get("priority", index + 1), "priority", source)),
                 "speed": float(goal.get("speed", 2.2) or 2.2),
                 "damage": float(goal.get("damage", 3) or 3),
                 "reach": float(goal.get("reach", 1.5) or 1.5),
@@ -362,6 +371,7 @@ def _parse_spawn(fields, source, roots):
         raise ValueError(f"{source}: biome_weights must be an object")
     min_y = fields.get("min_y", fields.get("y_min"))
     max_y = fields.get("max_y", fields.get("y_max"))
+    cap = fields.get("max", fields.get("max_count"))
     return SpawnRule(
         group,
         _number(fields.get("order", 0), "order", source, 0),
@@ -377,6 +387,7 @@ def _parse_spawn(fields, source, roots):
         time_of_day,
         _light_bounds(fields.get("light"), source),
         dimensions,
+        None if cap is None else _number(cap, "max", source, 1),
     )
 
 
@@ -577,6 +588,9 @@ def build_goals(mob, definition):
         ZombieAttackGoal,
         OrbShootGoal,
         CatchGoal,
+        SilkinHuntGoal,
+        SilkinCrushGoal,
+        SilkinNestGoal,
     )
 
     selector = GoalSelector()
@@ -614,6 +628,12 @@ def build_goals(mob, definition):
             made = CatchGoal(mob, target_range=goal["range"], reach=goal["reach"], damage=goal["damage"])
         elif kind == "eat_grass":
             made = EatGrassGoal(mob)
+        elif kind == "silkin":
+            made = SilkinHuntGoal(mob, target_range=goal["range"], reach=goal["reach"], damage=goal["damage"])
+        elif kind == "silkin_crush":
+            made = SilkinCrushGoal(mob, target_range=goal["range"], reach=goal["reach"], damage=goal["damage"])
+        elif kind == "silkin_nest":
+            made = SilkinNestGoal(mob)
         else:
             continue
         selector.add_goal(goal["priority"], made)

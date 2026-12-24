@@ -1,0 +1,12 @@
+{
+  "id": "ink_shroom",
+  "lang": "block.ink_shroom",
+  "tab": "natural",
+  "model": "flat",
+  "block": "ink_shroom",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0,
+  "texture": "ink_shroom"
+}

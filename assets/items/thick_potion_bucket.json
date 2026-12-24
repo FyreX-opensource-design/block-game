@@ -1,0 +1,19 @@
+{
+  "id": "thick_potion_bucket",
+  "name": "Thick Potion Bucket",
+  "lang": "item.thick_potion_bucket",
+  "tab": [
+    "tools",
+    "potions"
+  ],
+  "model": "flat",
+  "texture": "thick_potion_bucket",
+  "max_stack": 1,
+  "left": "none",
+  "right": "use",
+  "durability": 0,
+  "mining_level": 0,
+  "mining_speed": 1,
+  "attack": 1,
+  "food": 0
+}

@@ -1,0 +1,17 @@
+{
+  "name": "mp_test_skylands",
+  "seed": 1337,
+  "created": 1798020799.469273,
+  "last_played": 1798020799.469273,
+  "player": null,
+  "gamemode": "survival",
+  "day_time": 16868.61234282571,
+  "spawn": [
+    19.5,
+    115.0,
+    -1.5
+  ],
+  "world_type": "default",
+  "night_skip": true,
+  "sleep_vote": 1.0
+}

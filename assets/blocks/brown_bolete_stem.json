@@ -1,0 +1,22 @@
+{
+  "id": "brown_bolete_stem",
+  "lang": "block.brown_bolete_stem",
+  "tab": [
+    "building",
+    "natural"
+  ],
+  "model": "cube",
+  "hardness": 2.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "loot_table": "blocks/brown_bolete_stem",
+  "sound": "wood",
+  "properties": {
+    "rotation": "axis"
+  },
+  "textures": {
+    "top": "brown_bolete_stem_top",
+    "side": "brown_bolete_stem_side",
+    "bottom": "brown_bolete_stem_top"
+  }
+}

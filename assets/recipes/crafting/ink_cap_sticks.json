@@ -1,0 +1,15 @@
+{
+  "id": "ink_cap_sticks",
+  "type": "crafting_shaped",
+  "pattern": [
+    "#",
+    "#"
+  ],
+  "key": {
+    "#": "ink_cap_planks"
+  },
+  "result": {
+    "item": "stick",
+    "count": 4
+  }
+}

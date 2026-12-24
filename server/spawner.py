@@ -40,6 +40,10 @@ class MobSpawner:
                 )
                 if min_dist > self.despawn_dist_chance and self._penned_livestock(entity, dt):
                     continue
+                from server.silkin import has_claimed_nest
+
+                if has_claimed_nest(entity):
+                    continue
                 if min_dist > self.despawn_dist_immediate:
                     entity.alive = False
                 elif min_dist > self.despawn_dist_chance:
@@ -153,49 +157,57 @@ class MobSpawner:
 
                     # 1. Hostile mobs: dark caves or the surface at night.
                     # Deserts raise their own skeleton, zombie, and spider.
+                    # Pick from the biome's full hostile list so a rare daytime
+                    # spawn (Silkin) does not take every leftover hostile slot.
+                    hostiles = self.hostile_mob_types(x, z)
                     ready = [
                         (mob_name, check)
-                        for mob_name, check in self.hostile_mob_types(x, z)
+                        for mob_name, check in hostiles
                         if check(x, y, z)
                     ]
+                    passive_ok = (not is_night) and self._can_spawn_at(x, y, z)
+                    prefer_passive = passive_ok and (not ready or random.random() < 0.72)
+                    if prefer_passive:
+                        from server.mobs import MOBS
+
+                        mob_type = self._passive_mob_type(x, z)
+                        if mob_type:
+                            span = MOBS[mob_type].spawn.group_size
+                            herd_size = random.randint(span[0], span[1])
+                            for _ in range(herd_size):
+                                if current_mobs >= self.max_mobs:
+                                    break
+                                hx = x + random.randint(-2, 2)
+                                hz = z + random.randint(-2, 2)
+                                hy = self._find_ground_near(hx, hz, near_y=y)
+                                if hy is not None and self._can_spawn_at(hx, hy, hz, mob_type):
+                                    self.world.spawn_mob(mob_type, pos=[hx + 0.5, hy + 1.0, hz + 0.5])
+                                    current_mobs += 1
+                                    spawned = True
+                            if spawned:
+                                break
                     if ready:
                         from server.biomes import biome_at
                         from server.mobs import MOBS
 
                         biome = biome_at(int(x), int(z), self.world.seed, self.world.biomes)
-                        weights = [MOBS[name].spawn.weight_for(biome.id) for name, _check in ready]
-                        mob_choice = random.choices([name for name, _check in ready], weights=weights, k=1)[0]
-                        check_fn = next(check for name, check in ready if name == mob_choice)
+                        mob_choice, check_fn = self._pick_hostile(hostiles, biome.id)
+                        if mob_choice is None or not check_fn(x, y, z):
+                            continue
+                        if self._spawn_cap_reached(mob_choice, x, z):
+                            continue
                         span = MOBS[mob_choice].spawn.group_size
                         group_size = random.randint(span[0], span[1])
                         for _ in range(group_size):
                             if current_mobs >= self.max_mobs:
                                 break
-                            hx = x + random.randint(-2, 2)
-                            hz = z + random.randint(-2, 2)
-                            hy = self._find_ground_near(hx, hz, near_y=y)
-                            if hy is not None and check_fn(hx, hy, hz):
-                                self.world.spawn_mob(mob_choice, pos=[hx + 0.5, hy + 1.0, hz + 0.5])
-                                current_mobs += 1
-                                spawned = True
-                        if spawned:
-                            break
-
-                    # 2. Passive mob spawn: valid on grassy surface in daylight
-                    elif not is_night and self._can_spawn_at(x, y, z):
-                        from server.mobs import MOBS
-
-                        mob_type = self._passive_mob_type(x, z)
-                        span = MOBS[mob_type].spawn.group_size
-                        herd_size = random.randint(span[0], span[1])
-                        for _ in range(herd_size):
-                            if current_mobs >= self.max_mobs:
+                            if self._spawn_cap_reached(mob_choice, x, z):
                                 break
                             hx = x + random.randint(-2, 2)
                             hz = z + random.randint(-2, 2)
                             hy = self._find_ground_near(hx, hz, near_y=y)
-                            if hy is not None and self._can_spawn_at(hx, hy, hz, mob_type):
-                                self.world.spawn_mob(mob_type, pos=[hx + 0.5, hy + 1.0, hz + 0.5])
+                            if hy is not None and check_fn(hx, hy, hz) and not self._spawn_cap_reached(mob_choice, hx, hz):
+                                self.world.spawn_mob(mob_choice, pos=[hx + 0.5, hy + 1.0, hz + 0.5])
                                 current_mobs += 1
                                 spawned = True
                         if spawned:
@@ -363,11 +375,47 @@ class MobSpawner:
             for mob in mobs_in_group("hostile", biome.id, dimension=getattr(self.world, "dimension", "overworld"))
         )
 
+    def _pick_hostile(self, hostiles, biome_id):
+        """Weighted pick from the biome list. Light checks happen after this."""
+        from server.mobs import MOBS
+
+        names = [name for name, _check in hostiles]
+        if not names:
+            return None, None
+        weights = [max(0.0, MOBS[name].spawn.weight_for(biome_id)) for name in names]
+        if sum(weights) <= 0.0:
+            return None, None
+        chosen = random.choices(names, weights=weights, k=1)[0]
+        check = next(check for name, check in hostiles if name == chosen)
+        return chosen, check
+
+    def _spawn_cap_reached(self, mob_type, x, z):
+        from server.mobs import MOBS
+
+        spec = MOBS.get(mob_type)
+        cap = getattr(getattr(spec, "spawn", None), "max_count", None)
+        if cap is None:
+            return False
+        radius = self.despawn_dist_immediate
+        seen = 0
+        for entity in self.world.entities:
+            if not getattr(entity, "alive", True):
+                continue
+            if str(getattr(entity, "mob_type", "") or "") != mob_type:
+                continue
+            if math.hypot(entity.pos[0] - x, entity.pos[2] - z) <= radius:
+                seen += 1
+                if seen >= cap:
+                    return True
+        return False
+
     def _passive_mob_type(self, x, z):
         from server.biomes import biome_at
 
         biome = biome_at(int(x), int(z), self.world.seed, self.world.biomes)
         kinds, weights = self.passive_mob_weights(biome.id)
+        if not kinds:
+            return None
         return random.choices(kinds, weights=weights, k=1)[0]
 
     def _can_spawn_at(self, x, y, z, mob_type=None):
@@ -375,14 +423,17 @@ class MobSpawner:
             return self.can_spawn_zombie_at(x, y, z)
         if mob_type in ("spider", "desert_spider"):
             return self.can_spawn_spider_at(x, y, z)
+        from server.biomes import biome_at
         from server.mobs import MOBS, mobs_in_group, spawn_allowed
 
         if mob_type:
             definition = MOBS.get(mob_type)
             return definition is not None and spawn_allowed(definition, self.world, x, y, z)
+        biome = biome_at(int(x), int(z), self.world.seed, getattr(self.world, "biomes", None))
+        biome_id = getattr(biome, "id", "") if biome is not None else ""
         return any(
             spawn_allowed(mob, self.world, x, y, z)
-            for mob in mobs_in_group("passive", "", dimension=getattr(self.world, "dimension", "overworld"))
+            for mob in mobs_in_group("passive", biome_id, dimension=getattr(self.world, "dimension", "overworld"))
         )
 
     def can_spawn_zombie_at(self, x, y, z, skylight=None, blocklight=None):

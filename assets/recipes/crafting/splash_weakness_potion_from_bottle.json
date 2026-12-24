@@ -1,0 +1,12 @@
+{
+  "id": "splash_weakness_potion_from_bottle",
+  "type": "crafting_shapeless",
+  "ingredients": [
+    "weakness_potion_bottle",
+    "sulfur"
+  ],
+  "result": {
+    "item": "splash_weakness_potion_bottle",
+    "count": 1
+  }
+}

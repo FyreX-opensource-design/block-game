@@ -1,0 +1,23 @@
+{
+  "id": "glow_mycelium",
+  "lang": "block.glow_mycelium",
+  "tab": "natural",
+  "model": "cube",
+  "soil": true,
+  "hardness": 0.6,
+  "tool": "shovel",
+  "mining_level": 0,
+  "loot_table": "blocks/glow_mycelium",
+  "sound": "grass",
+  "textures": {
+    "top": "glow_mycelium_top",
+    "side": "glow_mycelium_side",
+    "bottom": "holysoil"
+  },
+  "fluorescence": {
+    "texture": "glow_mycelium_glow",
+    "start": 2,
+    "full": 8,
+    "strength": 1
+  }
+}

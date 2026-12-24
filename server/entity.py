@@ -5,6 +5,7 @@ import uuid
 GRAVITY = 20.0
 TERMINAL_VELOCITY = -25.0
 DESPAWN_TIME = 300.0  # 5 minutes
+EQUIPMENT_DROP_CHANCE = 0.05
 
 
 def _has_collision_boxes(world):
@@ -13,6 +14,27 @@ def _has_collision_boxes(world):
 
 def _has_box_collision(world):
     return isinstance(getattr(world, "chunks", None), dict) and hasattr(world, "collides_box")
+
+
+def _column_sees_sky(world, x, y, z):
+    """True when nothing solid stands between this point and the sky."""
+    from server.world import WORLD_HEIGHT
+
+    top = int(WORLD_HEIGHT)
+    start = max(0, int(y))
+    chunks = getattr(world, "chunks", None)
+    solid = getattr(world, "is_solid", None)
+    chunk_key = getattr(world, "chunk_key", None)
+    for yy in range(start, top):
+        if isinstance(chunks, dict) and callable(chunk_key):
+            if chunk_key(x, yy, z) not in chunks:
+                continue
+        if solid is not None:
+            if solid(x, yy, z):
+                return False
+        elif world.get_block(x, yy, z) not in (None, "", "air"):
+            return False
+    return True
 
 
 class ItemEntity:
@@ -521,6 +543,8 @@ class Mob:
         self.max_health = float(max_health)
         self.hurt_time = 0.0
         self.fire_kind = ""
+        self.sun_burn = 0.0
+        self.sun_death = False
         self.panic_timer = 0.0
         self.panic_source = None
         self.desired_speed = 0.0
@@ -553,6 +577,22 @@ class Mob:
         self.fly_height = 1.6
         self.fly_target_y = None
         self.aggro = None
+        self.bound_time = 0.0
+        self.bound_kind = ""
+        self.carried_by = None
+        self.prey = None
+        self.relations = {}
+        self.appetite = 16.0
+        self.player_feed_rest = 0.0
+        self.nest_pos = None
+        self.arcana = None
+        self.max_arcana = None
+        from server.effects import EffectSet
+        from server.attributes import AttributeSet, empty_equipment
+
+        self.effects = EffectSet()
+        self.attributes = AttributeSet()
+        self.equipment = empty_equipment()
 
     @property
     def is_mob(self):
@@ -596,6 +636,8 @@ class Mob:
 
     def _apply_growth_size(self):
         scale = 0.5 if self.is_baby else 1.0
+        if getattr(self, "attributes", None) is not None and self.attributes.has("scale"):
+            scale *= self.attributes.get("scale", 1.0)
         self.radius = self.adult_radius * scale
         self.height = self.adult_height * scale
 
@@ -612,10 +654,162 @@ class Mob:
     def restore_breeding(self, data):
         self.age = float(data.get("age", 0.0) or 0.0)
         self.love_time = float(data.get("love", data.get("love_time", 0.0)) or 0.0)
+        self.restore_instance(data)
         self._apply_growth_size()
+
+    def restore_instance(self, data):
+        from server.attributes import AttributeSet, equipment_from_mapping
+
+        data = data or {}
+        self.attributes = AttributeSet.from_mapping(data.get("attributes"))
+        self.equipment = equipment_from_mapping(data.get("equipment"))
+        if self.attributes.values:
+            self.apply_attributes()
+        if data.get("max_health") is not None:
+            try:
+                self.max_health = float(data.get("max_health"))
+            except (TypeError, ValueError):
+                pass
+        if data.get("health") is not None:
+            try:
+                self.health = min(float(data.get("health")), self.max_health)
+            except (TypeError, ValueError):
+                pass
+        from server.arcana import restore_arcana
+
+        restore_arcana(self, data)
+        if isinstance(data.get("relations"), dict):
+            self.relations = {str(key): int(value) for key, value in data["relations"].items()}
+        if data.get("appetite") is not None:
+            try:
+                self.appetite = float(data.get("appetite"))
+            except (TypeError, ValueError):
+                pass
+        if data.get("player_feed_rest") is not None:
+            try:
+                self.player_feed_rest = max(0.0, float(data.get("player_feed_rest")))
+            except (TypeError, ValueError):
+                pass
+        nest = data.get("nest")
+        if isinstance(nest, (list, tuple)) and len(nest) >= 3:
+            self.nest_pos = [float(nest[0]), float(nest[1]), float(nest[2])]
+
+    def apply_attributes(self):
+        attrs = getattr(self, "attributes", None)
+        if attrs is None:
+            return
+        if attrs.has("max_health"):
+            full = abs(self.health - self.max_health) < 1e-6
+            self.max_health = max(1.0, attrs.get("max_health", self.max_health))
+            if full:
+                self.health = self.max_health
+            else:
+                self.health = min(self.health, self.max_health)
+        if attrs.has("walk_speed"):
+            self.walk_speed = max(0.05, attrs.get("walk_speed", self.walk_speed))
+        if attrs.has("run_speed"):
+            self.run_speed = max(0.05, attrs.get("run_speed", self.run_speed))
+        self._apply_growth_size()
+
+    def roll_instance(self):
+        """Give this UUID a small unique spread of stats and maybe a held item."""
+        import hashlib
+        import random
+
+        from server.attributes import AttributeSet
+        from server.stacks import make_stack
+
+        if getattr(self, "attributes", None) is None:
+            self.attributes = AttributeSet()
+        seed = int(hashlib.sha1(str(self.uuid).encode("utf-8")).hexdigest()[:8], 16)
+        rng = random.Random(seed)
+        self.attributes.set("max_health", round(self.max_health * rng.uniform(0.92, 1.10), 2))
+        self.attributes.set("walk_speed", round(self.walk_speed * rng.uniform(0.94, 1.06), 4))
+        self.attributes.set("run_speed", round(self.run_speed * rng.uniform(0.94, 1.06), 4))
+        self.attributes.set("scale", round(rng.uniform(0.96, 1.05), 4))
+        kind = str(self.mob_type)
+        if kind in ("skeleton", "desert_skeleton"):
+            self.equipment["mainhand"] = make_stack("wood_bow", 1)
+        elif kind in ("zombie", "desert_zombie"):
+            roll = rng.random()
+            if roll < 0.12:
+                self.equipment["mainhand"] = make_stack("iron_sword", 1)
+            elif roll < 0.28:
+                self.equipment["mainhand"] = make_stack("stone_sword", 1)
+        self.apply_attributes()
+
+    def ensure_instance(self):
+        attrs = getattr(self, "attributes", None)
+        if attrs is None or not attrs.values:
+            self.roll_instance()
+        else:
+            self.apply_attributes()
+
+    @property
+    def held_item(self):
+        from server.stacks import stack_id
+
+        gear = getattr(self, "equipment", None) or {}
+        return stack_id(gear.get("mainhand"))
+
+    @held_item.setter
+    def held_item(self, item_id):
+        from server.attributes import empty_equipment
+        from server.stacks import empty_stack, make_stack
+
+        if getattr(self, "equipment", None) is None:
+            self.equipment = empty_equipment()
+        if not item_id:
+            self.equipment["mainhand"] = empty_stack()
+        else:
+            self.equipment["mainhand"] = make_stack(str(item_id), 1)
+
+    def bind(self, duration, kind="silk"):
+        self.bound_time = max(float(getattr(self, "bound_time", 0.0) or 0.0), float(duration))
+        self.bound_kind = str(kind or "silk")
+        self.vel = [0.0, 0.0, 0.0]
+        self.desired_speed = 0.0
+
+    def is_bound(self):
+        return float(getattr(self, "bound_time", 0.0) or 0.0) > 0.0 or getattr(self, "carried_by", None) is not None
+
+    def _tick_bind(self, dt):
+        carrier = getattr(self, "carried_by", None)
+        if carrier is not None:
+            if not getattr(carrier, "alive", True) or getattr(carrier, "dead", False):
+                self.carried_by = None
+                self.bound_time = 0.0
+                self.bound_kind = ""
+            else:
+                from server.silkin import prey_hold_pos
+
+                self.pos = prey_hold_pos(carrier, getattr(self, "bound_kind", ""))
+                self.vel = [0.0, 0.0, 0.0]
+                self.desired_speed = 0.0
+                return True
+        remaining = float(getattr(self, "bound_time", 0.0) or 0.0)
+        if remaining > 0.0:
+            self.bound_time = max(0.0, remaining - max(0.0, float(dt)))
+            if self.bound_time <= 0.0:
+                self.bound_kind = ""
+            else:
+                self.vel = [0.0, 0.0, 0.0]
+                self.desired_speed = 0.0
+                return True
+        return False
 
     def in_panic(self):
         return self.panic_timer > 0
+
+    def set_health(self, value):
+        try:
+            value = float(value)
+        except (TypeError, ValueError):
+            value = self.max_health
+        self.health = max(0.0, min(float(self.max_health), value))
+        if self.health <= 0.0:
+            self.alive = False
+        return self.health
 
     def take_damage(self, amount, attacker=None, knockback_dir=None, world=None):
         if self.hurt_time > 0 or not self.alive:
@@ -656,7 +850,54 @@ class Mob:
 
         return True
 
+    def _undead_burns_in_sun(self):
+        from server.arcana import is_undead
+
+        return is_undead(self)
+
+    def _sun_exposed(self, world):
+        if world is None or getattr(world, "is_night", None) is None:
+            return False
+        if world.is_night():
+            return False
+        if hasattr(world, "get_sky_light_level") and world.get_sky_light_level() < 11.0:
+            return False
+        if self.in_water(world):
+            return False
+        from server.stacks import stack_id
+
+        head = (getattr(self, "equipment", None) or {}).get("head")
+        if stack_id(head):
+            return False
+        x = int(math.floor(self.pos[0]))
+        y = int(math.floor(self.pos[1] + self.height * 0.85))
+        z = int(math.floor(self.pos[2]))
+        return _column_sees_sky(world, x, y, z)
+
+    def _tick_sun_burn(self, dt, world):
+        """Zombies and skeletons catch fire in open daylight and leave no loot."""
+        if not self.alive or not self._undead_burns_in_sun():
+            self.sun_burn = 0.0
+            return
+        if not self._sun_exposed(world):
+            self.sun_burn = 0.0
+            return
+        self.fire_kind = "fire"
+        self.sun_burn = float(getattr(self, "sun_burn", 0.0) or 0.0) + max(0.0, float(dt))
+        if self.sun_burn < 1.0:
+            return
+        self.sun_burn -= 1.0
+        self.health = max(0.0, float(self.health) - 1.0)
+        self.hurt_time = max(float(self.hurt_time), 0.4)
+        if self.health > 0.0:
+            return
+        self.alive = False
+        self.sun_death = True
+        self.on_death(world=world, killer=None)
+
     def on_death(self, world=None, killer=None):
+        if getattr(self, "sun_death", False):
+            return
         if world is not None and self.loot_table:
             from server.loot import get_mob_drops
 
@@ -668,6 +909,28 @@ class Mob:
                         count=count,
                         pos=[self.pos[0], self.pos[1] + 0.3, self.pos[2]],
                     )
+        self._drop_equipment(world)
+
+    def _drop_equipment(self, world):
+        if world is None or not hasattr(world, "spawn_item"):
+            return
+        from server.stacks import stack_count, stack_id
+
+        chance = float(getattr(self, "equipment_drop_chance", EQUIPMENT_DROP_CHANCE))
+        gear = getattr(self, "equipment", None) or {}
+        rng = random.Random()
+        for stack in gear.values():
+            item_id = stack_id(stack)
+            count = stack_count(stack)
+            if not item_id or count <= 0:
+                continue
+            if chance < 1.0 and rng.random() >= chance:
+                continue
+            world.spawn_item(
+                item_id,
+                count=count,
+                pos=[self.pos[0], self.pos[1] + 0.3, self.pos[2]],
+            )
 
     def collides_blocks(self, px, py, pz, world=None):
         world = world if world is not None else getattr(self, "world", None)
@@ -898,6 +1161,10 @@ class Mob:
         if not getattr(self, "is_remote", False):
             self._tick_breeding(dt)
 
+        if self._tick_bind(dt):
+            self._tick_sun_burn(dt, world)
+            return
+
         if getattr(self, "is_remote", False):
             target_pos = getattr(self, "target_pos", None)
             if target_pos is not None:
@@ -936,6 +1203,25 @@ class Mob:
         # Tick AI goals
         if self.goals is not None:
             self.goals.tick(dt)
+        from server.silkin import regen_arcana
+
+        regen_arcana(self, dt)
+        if str(getattr(self, "mob_type", "") or "") == "silkin":
+            from server.silkin import claim_nest, update_tail
+
+            claim_nest(self, world)
+            update_tail(self, world)
+            appetite = float(getattr(self, "appetite", 16.0) or 0.0)
+            self.appetite = min(20.0, appetite + 0.15 * dt)
+            rest = float(getattr(self, "stash_rest", 0.0) or 0.0)
+            if rest > 0.0:
+                self.stash_rest = max(0.0, rest - dt)
+            fed_rest = float(getattr(self, "player_feed_rest", 0.0) or 0.0)
+            if fed_rest > 0.0:
+                self.player_feed_rest = max(0.0, fed_rest - dt)
+            cocoon_wait = float(getattr(self, "_cocoon_upgrade_wait", 0.0) or 0.0)
+            if cocoon_wait > 0.0:
+                self._cocoon_upgrade_wait = max(0.0, cocoon_wait - dt)
 
         # Smooth yaw turning towards target_yaw
         yaw_diff = (self.target_yaw - self.yaw + math.pi) % (2 * math.pi) - math.pi
@@ -1053,12 +1339,16 @@ class Mob:
             burn = get_damage_type("lava")
             self.take_damage(burn.damage if burn is not None else 4.0, world=world)
 
+        self._tick_sun_burn(dt, world)
+
         # Void despawn
         if self.pos[1] < -32.0:
             self.alive = False
 
     def to_dict(self):
-        return {
+        from server.attributes import equipment_to_mapping
+
+        data = {
             "type": self.mob_type,
             "id": self.id,
             "uuid": self.uuid,
@@ -1072,10 +1362,35 @@ class Mob:
             "age": round(self.age, 2),
             "love": round(self.love_time, 2),
         }
+        attrs = getattr(self, "attributes", None)
+        if attrs is not None and attrs.values:
+            data["attributes"] = attrs.to_mapping()
+        gear = equipment_to_mapping(getattr(self, "equipment", None))
+        if gear:
+            data["equipment"] = gear
+        if getattr(self, "max_arcana", None) is not None:
+            data["arcana"] = round(float(getattr(self, "arcana", 0.0) or 0.0), 2)
+            data["max_arcana"] = round(float(self.max_arcana), 2)
+        relations = getattr(self, "relations", None)
+        if relations:
+            data["relations"] = {str(key): int(value) for key, value in relations.items()}
+        if getattr(self, "appetite", None) is not None and str(self.mob_type) == "silkin":
+            data["appetite"] = round(float(self.appetite), 2)
+            fed_rest = float(getattr(self, "player_feed_rest", 0.0) or 0.0)
+            if fed_rest > 0.0:
+                data["player_feed_rest"] = round(fed_rest, 2)
+        nest = getattr(self, "nest_pos", None)
+        if nest:
+            data["nest"] = [round(float(v), 2) for v in nest[:3]]
+        if str(self.mob_type) == "silkin":
+            prey = getattr(self, "prey", None)
+            data["prey"] = str(getattr(prey, "uuid", "") or getattr(prey, "id", "") or "") if prey is not None else ""
+            data["prey_kind"] = str(getattr(prey, "bound_kind", "") or "") if prey is not None else ""
+        return data
 
     @classmethod
     def from_dict(cls, data):
-        mob_type = data.get("type", data.get("mob_type", "pig"))
+        mob_type = data.get("mob_type") or data.get("type", "pig")
         if mob_type == "pig":
             return Pig.from_dict(data)
         if mob_type == "cow":
@@ -1086,7 +1401,7 @@ class Mob:
             return Zombie.from_dict(data)
         if mob_type == "desert_zombie":
             return DesertZombie.from_dict(data)
-        if mob_type == "spider":
+        if mob_type in ("spider", "arcane_arachnid"):
             return Spider.from_dict(data)
         if mob_type == "desert_spider":
             return DesertSpider.from_dict(data)
@@ -1468,6 +1783,7 @@ class Zombie(Mob):
             uuid_val=data.get("uuid"),
         )
         zombie.hurt_time = float(data.get("hurt_time", 0.0))
+        zombie.restore_instance(data)
         return zombie
 
 
@@ -1744,6 +2060,15 @@ class Spider(Mob):
                     goal.target = attacker
         return res
 
+    def on_death(self, world=None, killer=None):
+        prey = getattr(self, "prey", None)
+        if prey is not None:
+            prey.carried_by = None
+            prey.bound_time = 0.0
+            prey.bound_kind = ""
+            self.prey = None
+        super().on_death(world=world, killer=killer)
+
     def to_dict(self):
         d = super().to_dict()
         d["climbing"] = self.climbing
@@ -1752,19 +2077,24 @@ class Spider(Mob):
 
     @classmethod
     def from_dict(cls, data):
-        spider = cls(
-            pos=data.get("pos"),
-            vel=data.get("vel"),
-            yaw=data.get("yaw", 0.0),
-            pitch=data.get("pitch", 0.0),
-            health=data.get("health", 16.0),
-            max_health=data.get("max_health", 16.0),
-            entity_id=data.get("id"),
-            uuid_val=data.get("uuid"),
-        )
+        kwargs = {
+            "pos": data.get("pos"),
+            "vel": data.get("vel"),
+            "yaw": data.get("yaw", 0.0),
+            "pitch": data.get("pitch", 0.0),
+            "health": data.get("health", 16.0),
+            "max_health": data.get("max_health", 16.0),
+            "entity_id": data.get("id"),
+            "uuid_val": data.get("uuid"),
+        }
+        if cls is Spider:
+            kwargs["mob_type"] = data.get("mob_type") or data.get("type", "spider")
+            kwargs["name"] = data.get("name", "Spider")
+        spider = cls(**kwargs)
         spider.hurt_time = float(data.get("hurt_time", 0.0))
         spider.climbing = bool(data.get("climbing", False))
         spider.on_ceiling = bool(data.get("on_ceiling", False))
+        spider.restore_instance(data)
         return spider
 
 
@@ -1874,6 +2204,7 @@ class Skeleton(Mob):
         )
         skeleton.hurt_time = float(data.get("hurt_time", 0.0))
         skeleton.bow_pull = float(data.get("bow_pull", 0.0) or 0.0)
+        skeleton.restore_instance(data)
         return skeleton
 
 
@@ -1922,6 +2253,8 @@ class ArrowEntity:
         entity_id=None,
         recoverable=True,
         knockback=5.5,
+        potion_id="",
+        splash_radius=3.0,
     ):
         if entity_id is None:
             self.id = ItemEntity._next_id
@@ -1941,6 +2274,8 @@ class ArrowEntity:
         self.owner = str(owner or "")
         self.recoverable = bool(recoverable)
         self.knockback = float(knockback)
+        self.potion_id = str(potion_id or "")
+        self.splash_radius = max(0.5, float(splash_radius or 3.0))
         self.age = float(age)
         self.lifetime = 8.0
         self.alive = True
@@ -1989,6 +2324,7 @@ class ArrowEntity:
             kind, target, point = hit
             self.pos[0], self.pos[1], self.pos[2] = point
             if kind == "block":
+                self._burst_potion(world)
                 self._drop(world)
                 self.alive = False
             elif kind == "mob":
@@ -2072,6 +2408,7 @@ class ArrowEntity:
         from server.ranged import apply_arrow_effects
 
         apply_arrow_effects(mob, self.effects, self.power, self.vel)
+        self._burst_potion(world)
         self.alive = False
 
     def _strike_player(self, player, world):
@@ -2094,10 +2431,21 @@ class ArrowEntity:
         from server.ranged import apply_arrow_effects
 
         apply_arrow_effects(player, self.effects, self.power, self.vel)
+        self._burst_potion(world)
         pending = getattr(world, "pending_hurts", None)
         if pending is not None:
             pending.append({"uuid": player.uuid, "vel": list(player.vel)})
         self.alive = False
+
+    def _burst_potion(self, world):
+        if not self.potion_id:
+            return
+        from server.potions import POTIONS, apply_splash
+
+        potion = POTIONS.get(self.potion_id)
+        if potion is None:
+            return
+        apply_splash(world, self.pos, potion)
 
     def _death_cause(self, world):
         name = ""
@@ -2228,37 +2576,32 @@ class AssetMob(Mob):
         apply_mob_asset(self)
 
     def take_damage(self, amount, attacker=None, knockback_dir=None, world=None):
+        from server.silkin import silkin_ignores_hit
+
+        if silkin_ignores_hit(self, attacker):
+            return False
         res = super().take_damage(amount, attacker=attacker, knockback_dir=knockback_dir, world=world)
         self.panic_timer = 0.0
         if attacker is not None and self.goals is not None:
             for _, goal in self.goals.goals:
                 if hasattr(goal, "target"):
                     goal.target = attacker
-        if res and self.mob_type == "arcane_arachnid" and attacker is not None and hasattr(attacker, "bind"):
-            attacker.bind(3.2, "venom")
-            world = world if world is not None else getattr(self, "world", None)
-            server = getattr(world, "server", None) if world is not None else None
-            if server is not None:
-                target_uuid = getattr(attacker, "uuid", None)
-                target_client = server.clients.get(target_uuid)
-                if target_client is not None:
-                    server._send_player_health(target_client, attacker)
         return res
 
     def on_death(self, world=None, killer=None):
         prey = getattr(self, "prey", None)
         if prey is not None:
             prey.carried_by = None
-            if getattr(prey, "bound_kind", "") == "silk":
-                prey.bound_time = 0.0
-                prey.bound_kind = ""
+            prey.bound_time = 0.0
+            prey.bound_kind = ""
             self.prey = None
         super().on_death(world=world, killer=killer)
 
     @classmethod
     def from_dict(cls, data):
+        mob_type_val = data.get("mob_type") or data.get("type", "mob")
         mob = cls(
-            data.get("type", data.get("mob_type")),
+            mob_type_val,
             pos=data.get("pos"),
             vel=data.get("vel"),
             yaw=data.get("yaw", 0.0),
@@ -2289,7 +2632,7 @@ def entity_from_dict(data):
         return Zombie.from_dict(data)
     elif etype == "desert_zombie" or data.get("mob_type") == "desert_zombie":
         return DesertZombie.from_dict(data)
-    elif etype == "spider" or data.get("mob_type") == "spider":
+    elif etype in ("spider", "arcane_arachnid") or data.get("mob_type") in ("spider", "arcane_arachnid"):
         return Spider.from_dict(data)
     elif etype == "desert_spider" or data.get("mob_type") == "desert_spider":
         return DesertSpider.from_dict(data)

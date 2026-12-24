@@ -36,6 +36,7 @@ class SkeletonTests(unittest.TestCase):
 
     def test_skeleton_draws_and_shoots_without_hitting_itself(self):
         world = _platform()
+        world.day_time = 18000.0
         skeleton = world.spawn_mob("skeleton", pos=[2.5, 81.0, 8.0])
         self.assertIsInstance(skeleton, Skeleton)
         self.assertEqual(skeleton.mob_type, "skeleton")
@@ -54,6 +55,7 @@ class SkeletonTests(unittest.TestCase):
         from client.app import Game
 
         world = _platform()
+        world.day_time = 18000.0
         world.spawn_mob("skeleton", pos=[2.5, 81.0, 8.0])
         player = Player(world)
         player.uuid = "target"

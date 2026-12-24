@@ -22,6 +22,8 @@ Skeletons draw a bow and shoot from about fourteen blocks. They drop bones, and 
 
 Spiders climb walls and ceilings. They only hunt when skylight and infrared are both low. They drop string, and sometimes an eye or a fang. Desert spiders keep to desert biomes.
 
+Silkins are forest snakes large enough to swallow a person, silk and all. They wrap prey, stash it in a silk nest, and feed on Arcana for a few minutes. A player is unwrapped afterward. Undead may not be so lucky. Their Arcana tastes dark. Hitting a Silkin is unwise: constriction crushes. Right-click to talk; hearts rise if you stay civil. They drop magenta silk.
+
 ---
 
 ## Lichenete

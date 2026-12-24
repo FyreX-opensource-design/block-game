@@ -1,0 +1,10 @@
+{
+  "id": "glow_shroom",
+  "block": "glow_shroom",
+  "chance": 0.12,
+  "surfaces": [
+    "glow_mycelium",
+    "holygrass",
+    "holysoil"
+  ]
+}

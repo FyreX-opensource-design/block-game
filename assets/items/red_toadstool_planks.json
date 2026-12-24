@@ -1,0 +1,11 @@
+{
+  "id": "red_toadstool_planks",
+  "lang": "block.red_toadstool_planks",
+  "tab": "building",
+  "model": "block",
+  "block": "red_toadstool_planks",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

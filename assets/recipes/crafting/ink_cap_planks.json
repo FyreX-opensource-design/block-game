@@ -1,0 +1,11 @@
+{
+  "id": "ink_cap_planks",
+  "type": "crafting_shapeless",
+  "ingredients": [
+    "ink_cap_stem"
+  ],
+  "result": {
+    "item": "ink_cap_planks",
+    "count": 4
+  }
+}

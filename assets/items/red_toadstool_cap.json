@@ -1,0 +1,11 @@
+{
+  "id": "red_toadstool_cap",
+  "lang": "block.red_toadstool_cap",
+  "tab": "natural",
+  "model": "block",
+  "block": "red_toadstool_cap",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

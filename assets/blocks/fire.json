@@ -12,5 +12,7 @@
   "light": {"r": 14, "g": 8, "b": 2, "uv": 0, "ir": 10},
   "properties": {"fire": "fire"},
   "animation": ["fire", "fire_2", "fire_3", "fire_4"],
+  "frame_rate": 0.4,
+  "render_kind": 1,
   "textures": {"cross": "fire"}
 }

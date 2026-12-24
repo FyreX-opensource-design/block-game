@@ -88,6 +88,8 @@ class LabelPool:
             color = spec.color
             if color and any(isinstance(v, float) for v in color):
                 color = tuple(int(v * 255 if v <= 1.0 else v) for v in color)
+            else:
+                color = tuple(int(v) for v in color) if color else (244, 240, 230, 255)
             label.color = color
             label.draw()
 
@@ -105,8 +107,10 @@ class Game(pyglet.window.Window):
         height=720,
         window_pos=None,
         connect=None,
+        _perf_ticks=0,
     ):
         self._smoke = smoke
+        self._perf_ticks = _perf_ticks
         caption = title or ("Block Game" if not username else f"Block Game - {username}")
         display = dict(
             width=width,
@@ -138,7 +142,6 @@ class Game(pyglet.window.Window):
         self.ctx.viewport = (0, 0, *self.get_framebuffer_size())
         atlas, size = build_atlas()
         item_atlas, item_size = build_item_atlas()
-        self.renderer = Renderer(self.ctx, atlas, size, item_atlas, item_size)
         self.catalog = WorldCatalog(saves_dir)
         self.profile_dir = profile_dir
         self.profile = load_profile(profile_dir)
@@ -149,10 +152,26 @@ class Game(pyglet.window.Window):
             self.profile["username"] = str(username)
         elif "username" not in self.profile:
             self.profile["username"] = "Player"
+        self.settings = load_settings(profile_dir)
         self.menu = MenuState()
         self.menu.username = self.profile.get("username", "Player")
         self.lock = threading.RLock()
-        self.settings = load_settings(profile_dir)
+        from pathlib import Path
+
+        from server.perf import FrameProfiler
+
+        log_dir = Path(self.profile_dir) if self.profile_dir else Path(".")
+        self.perf = FrameProfiler(log_path=log_dir / "perf.log")
+        self._perf_labels = LabelPool()
+        default_rate = float(self.settings.get("anim_frame_rate", 0.4))
+        # Each animated block defines its own frame_rate in JSON; fall back to default.
+        fire_block = BLOCKS.get("fire")
+        frame_rate = float(fire_block.anim_frame_rate) if getattr(fire_block, "anim_frame_rate", None) is not None else default_rate
+        blue_block = BLOCKS.get("blue_fire")
+        blue_frame_rate = float(blue_block.anim_frame_rate) if getattr(blue_block, "anim_frame_rate", None) is not None else default_rate
+        oak_block = BLOCKS.get("golden_oak_log")
+        golden_oak_frame_rate = float(oak_block.anim_frame_rate) if getattr(oak_block, "anim_frame_rate", None) is not None else default_rate
+        self.renderer = Renderer(self.ctx, atlas, size, item_atlas, item_size, frame_rate=frame_rate, blue_frame_rate=blue_frame_rate, golden_oak_log_frame_rate=golden_oak_frame_rate, profiler=self.perf)
         self.menu.web_ui_enabled = self.settings.get("web_ui_enabled", False)
         self.menu.web_ui_port = self.settings.get("web_ui_port", 5000)
         self.menu.arrow_key_camera = self.settings.get("arrow_key_camera", False)
@@ -224,6 +243,7 @@ class Game(pyglet.window.Window):
         self._meshed = 0
         self._total = (LOAD_RADIUS * 2 + 1) ** 2 * (VERTICAL_RADIUS * 2 + 1)
         self._status = ""
+        self._pending_net_events = []
         self._fresh_spawn = False
         self._autosave = 0.0
         self._text_ok = True
@@ -237,11 +257,17 @@ class Game(pyglet.window.Window):
         self._net_timer = 0.0
         self._closing = False
         self.chat = ChatState()
+        from client.talk import TalkState
+
+        self.talk = TalkState()
         self.command_handler = CommandHandler()
         self.vision_mode = 0
         self._ignore_next_char = None
         self._chat_labels = []
+        self._talk_labels = []
         self._nametag_labels = []
+        self._effect_hud_labels = []
+        self._arcana_hud_labels = []
         self._gamemode = "survival"
         self._mouse_held_left = False
         self._bow_drawing = False
@@ -271,6 +297,17 @@ class Game(pyglet.window.Window):
             self.info.gamemode = self._gamemode
 
     def tick(self, dt):
+        perf = getattr(self, "perf", None)
+        if perf is not None:
+            perf.begin("tick")
+        try:
+            self._tick(dt)
+        finally:
+            if perf is not None:
+                perf.end("tick")
+
+    def _tick(self, dt):
+        perf = getattr(self, "perf", None)
         if self.network_client is not None:
             self._network_tick(dt)
             if self.player is not None and self.player.hurt_time > 0:
@@ -284,13 +321,21 @@ class Game(pyglet.window.Window):
                 if now - getattr(other, "_last_move_time", 0) > 0.1:
                     other._move_speed = 0.0
                     other.vel = [0.0, 0.0, 0.0]
+            carrier = getattr(other, "carried_by", None)
+            if carrier is not None and getattr(carrier, "alive", True):
+                from server.silkin import prey_hold_pos
+
+                other.pos = prey_hold_pos(carrier, getattr(other, "bound_kind", ""))
         if self.mode == "loading":
             if self.network_client is None:
-                self._bootstrap_step()
+                if perf is not None:
+                    with perf.span("world_gen"):
+                        self._bootstrap_step()
+                else:
+                    self._bootstrap_step()
             elif self.world is not None:
-                for key in self.world.take_dirty(8):
-                    if key in self.world.chunks:
-                        self._upload(key)
+                self._upload_multiplayer_dirty(limit=8, budget=0.012)
+                self._finish_multiplayer_load()
             return
         if self.mode not in ("play", "inventory", "book") or not self.ready:
             return
@@ -298,9 +343,30 @@ class Game(pyglet.window.Window):
             self._apply_input()
             self._apply_arrow_look(min(dt, 0.05))
             prev_pos = list(self.player.pos)
-            self.player.update(min(dt, 0.05))
-            if self.network_client is None:
-                self._cross_local_dimension()
+            from server.silkin import player_in_cocoon
+
+            was_cocoon = player_in_cocoon(self.player)
+            tried_leave = was_cocoon and (self.player.input.jump or self.player.input.sneak)
+            if perf is not None:
+                with perf.span("travel"):
+                    self.player.update(min(dt, 0.05))
+                    if self.network_client is None:
+                        self._cross_local_dimension()
+            else:
+                self.player.update(min(dt, 0.05))
+                if self.network_client is None:
+                    self._cross_local_dimension()
+            if tried_leave and player_in_cocoon(self.player):
+                from server.silkin import cocoon_leave_hint
+
+                hint = cocoon_leave_hint(self.player, self.world)
+                if hint and hint != getattr(self, "_cocoon_hint", None):
+                    self._cocoon_hint = hint
+                    self.chat.add_message(hint, sender="")
+            elif not player_in_cocoon(self.player):
+                self._cocoon_hint = None
+            if self.network_client is not None and was_cocoon and not player_in_cocoon(self.player):
+                self.network_client.send_leave_cocoon()
             self._update_walk_sound(prev_pos)
             if self.network_client is None:
                 self._update_local_health(min(dt, 0.05))
@@ -315,14 +381,25 @@ class Game(pyglet.window.Window):
             pos = self.player.pos if self.player is not None else None
             t_mesh_start = time.perf_counter()
             max_chunks = 4 if self.mode == "play" else 8
-            dirty_batch = self.world.take_dirty(max_chunks, player_pos=pos)
-            for idx, key in enumerate(dirty_batch):
-                if key in self.world.chunks:
-                    self._upload(key)
-                if self.mode == "play" and (time.perf_counter() - t_mesh_start) >= 0.008:
-                    for unproc in dirty_batch[idx + 1:]:
-                        self.world.dirty.add(unproc)
-                    break
+            if perf is not None:
+                with perf.span("mesh"):
+                    dirty_batch = self.world.take_dirty(max_chunks, player_pos=pos)
+                    for idx, key in enumerate(dirty_batch):
+                        if key in self.world.chunks:
+                            self._upload(key)
+                        if self.mode == "play" and (time.perf_counter() - t_mesh_start) >= 0.008:
+                            for unproc in dirty_batch[idx + 1:]:
+                                self.world.dirty.add(unproc)
+                            break
+            else:
+                dirty_batch = self.world.take_dirty(max_chunks, player_pos=pos)
+                for idx, key in enumerate(dirty_batch):
+                    if key in self.world.chunks:
+                        self._upload(key)
+                    if self.mode == "play" and (time.perf_counter() - t_mesh_start) >= 0.008:
+                        for unproc in dirty_batch[idx + 1:]:
+                            self.world.dirty.add(unproc)
+                        break
 
         if self.world is not None:
             if self.player is not None and self.network_client is None and self.mode == "play":
@@ -330,6 +407,14 @@ class Game(pyglet.window.Window):
             if self.network_client is None:
                 overworld = getattr(self, "overworld", None) or self.world
                 overworld.advance_time(min(dt, 0.05))
+                from server.silkin import tick_cocoon_sleep
+
+                sleep_note = tick_cocoon_sleep(overworld)
+                if sleep_note and sleep_note != getattr(overworld, "_sleep_note", None):
+                    overworld._sleep_note = sleep_note
+                    self.chat.add_message(sleep_note, sender="")
+                elif sleep_note is None:
+                    overworld._sleep_note = None
                 sky = getattr(self, "skylands", None)
                 if sky is not None:
                     sky.day_time = overworld.day_time
@@ -337,10 +422,18 @@ class Game(pyglet.window.Window):
                     self.world.day_time = overworld.day_time
                 if self.weather_port is not None:
                     self.weather_port.poll(min(dt, 0.05))
-            self.world.update_entities(min(dt, 0.05))
+            if perf is not None:
+                with perf.span("entity_update"):
+                    self.world.update_entities(min(dt, 0.05))
+            else:
+                self.world.update_entities(min(dt, 0.05))
             if getattr(self, "particles", None) is not None:
                 step = min(dt, 0.05)
-                self.particles.emit_mob_effects(self.world.entities, step)
+                hosts = list(getattr(self.world, "entities", None) or [])
+                if self.player is not None:
+                    hosts.append(self.player)
+                hosts.extend(getattr(self, "other_players", {}).values())
+                self.particles.emit_mob_effects(hosts, step)
                 self.particles.update(step)
             if (
                 self.network_client is None
@@ -364,6 +457,8 @@ class Game(pyglet.window.Window):
                 self.world.update_crops(min(dt, 0.05))
                 self.world.update_lichen(min(dt, 0.05))
                 self.world.update_furnaces(min(dt, 0.05))
+                if hasattr(self.world, "update_brewing"):
+                    self.world.update_brewing(min(dt, 0.05))
             self._update_item_pickups(min(dt, 0.05))
 
         if self.gamemode == "survival" and self.mode == "play":
@@ -482,6 +577,18 @@ class Game(pyglet.window.Window):
         if not cause:
             cause = str(getattr(self.player, "death_cause", "") or "")
         had_spawn = self.player.get_spawn_point() is not None
+        dest_world = self.world
+        overworld = getattr(self, "overworld", None)
+        if (
+            getattr(self.world, "dimension", "overworld") == "skylands"
+            and overworld is not None
+            and getattr(overworld, "dimension", "overworld") == "overworld"
+            and hasattr(overworld, "get_spawn_point")
+        ):
+            dest_world = overworld
+        if dest_world is not None and dest_world is not self.world:
+            pos = self.player.respawn_position(world=dest_world)
+            self._switch_local_world(dest_world, pos)
         pos = self.player.respawn()
         self.eye = (pos[0], pos[1] + self.player.eye, pos[2])
         self.camera = self.eye
@@ -495,9 +602,20 @@ class Game(pyglet.window.Window):
         if self.network_client is None:
             return
 
-        events = self.network_client.poll_events()
-        for pkt in events:
+        perf = getattr(self, "perf", None)
+        events = list(getattr(self, "_pending_net_events", None) or [])
+        events.extend(self.network_client.poll_events())
+        self._pending_net_events = []
+        chunks_applied = 0
+        for index, pkt in enumerate(events):
             p_type = pkt.get("type")
+            if p_type == "chunk":
+                # A stalled frame can queue a whole view of chunks. Applying
+                # them all at once is the overworld-return freeze.
+                if chunks_applied >= 12:
+                    self._pending_net_events = events[index:]
+                    break
+                chunks_applied += 1
             if p_type == "disconnect":
                 reason = pkt.get("reason", "Server closed connection")
                 self._handle_server_disconnect(reason)
@@ -545,8 +663,12 @@ class Game(pyglet.window.Window):
                     self._transfer_hunger = None
                 self.eye = (pos[0], pos[1] + self.player.eye, pos[2])
                 self.camera = self.eye
-                self.ready = True
-                self.mode = "play"
+                # Chunk packets arrive after login. Stay on the loading screen
+                # and mesh them on the frame budget so the return trip does not
+                # freeze while the overworld streams in.
+                self.ready = False
+                self.mode = "loading"
+                self._status = f"Entering {pkt.get('dimension', 'world')}"
                 self.other_players.clear()
                 for p in pkt.get("players", []):
                     self._add_remote_player(p)
@@ -560,6 +682,7 @@ class Game(pyglet.window.Window):
                             e.target_yaw = float(e.yaw)
                             e.target_pitch = float(e.pitch)
                         self.world.entities.append(e)
+                        self._link_mob_prey(e, ed)
                 if not self._smoke:
                     self.set_exclusive_mouse(True)
             elif p_type == "dimension_transfer":
@@ -575,6 +698,13 @@ class Game(pyglet.window.Window):
             elif p_type == "health":
                 if self.player is not None:
                     self.player.max_health = float(pkt.get("max_health", self.player.max_health))
+                    if "health_boost" in pkt:
+                        self.player._net_health_boost = float(pkt.get("health_boost") or 0.0)
+                    if "arcana" in pkt:
+                        self.player.arcana = float(pkt.get("arcana") or 0.0)
+                    if "max_arcana" in pkt:
+                        self.player.max_arcana = float(pkt.get("max_arcana") or 0.0)
+                    self.player.sync_health_boost()
                     self.player.set_health(pkt.get("health", self.player.health))
                     if "hunger" in pkt:
                         self.player.hunger = float(pkt["hunger"])
@@ -597,6 +727,8 @@ class Game(pyglet.window.Window):
                         self.player.carried_by = carrier
                     if pkt.get("dead"):
                         self.player.dead = True
+                    if "effects" in pkt and getattr(self.player, "effects", None) is not None:
+                        self.player.effects.load_list(pkt.get("effects") or [])
             elif p_type == "gamemode":
                 self.gamemode = str(pkt.get("gamemode") or "survival").lower()
                 if self.player is not None:
@@ -625,6 +757,8 @@ class Game(pyglet.window.Window):
                         other.fire_kind = str(pkt.get("fire") or "")
                     other.bow_pull = max(0.0, min(1.0, float(pkt.get("pull", 0.0) or 0.0)))
                     other.nocked_arrow = str(pkt.get("nock", "") or "")
+                    self._apply_remote_bind(other, pkt)
+                    self._apply_remote_effects(other, pkt)
                     hspeed = math.hypot(other.vel[0], other.vel[2])
                     if dist > 0.02 and hspeed >= 0.1:
                         other._move_speed = dist / dt_move
@@ -649,9 +783,11 @@ class Game(pyglet.window.Window):
                         for k, v in sub_cells_data.items():
                             lx, ly, lz = map(int, k.split(","))
                             ch.sub_cells[(lx, ly, lz)] = SubCell.from_dict(v)
-                    self.world._remember(ch)
-                    self._upload((cx, cy, cz))
-                    self.world.dirty.discard((cx, cy, cz))
+                    if perf is not None:
+                        with perf.span("chunk_commit"):
+                            self.world._remember(ch)
+                    else:
+                        self.world._remember(ch)
             elif p_type == "block_change":
                 self._apply_remote_block_change(
                     pkt.get("x"), pkt.get("y"), pkt.get("z"), pkt.get("block"), pkt.get("sub_cell")
@@ -698,6 +834,7 @@ class Game(pyglet.window.Window):
                             mob.target_yaw = float(mob.yaw)
                             mob.target_pitch = float(mob.pitch)
                         self.world.entities.append(mob)
+                        self._link_mob_prey(mob, pkt)
             elif p_type == "mobs_update":
                 if self.world is not None:
                     by_id = {e.id: e for e in self.world.entities if getattr(e, "is_mob", False)}
@@ -724,6 +861,16 @@ class Game(pyglet.window.Window):
                                     mob._apply_growth_size()
                             if "love" in md:
                                 mob.love_time = float(md["love"] or 0.0)
+                            if ("equipment" in md or "attributes" in md) and hasattr(mob, "restore_instance"):
+                                from server.attributes import equipment_to_mapping
+
+                                extra = {}
+                                extra["equipment"] = md["equipment"] if "equipment" in md else equipment_to_mapping(getattr(mob, "equipment", None))
+                                extra["attributes"] = md["attributes"] if "attributes" in md else (
+                                    getattr(mob, "attributes", None).to_mapping() if getattr(mob, "attributes", None) else {}
+                                )
+                                mob.restore_instance(extra)
+                            self._link_mob_prey(mob, md)
                         else:
                             mob = entity_from_dict(md)
                             if getattr(mob, "is_mob", False):
@@ -732,6 +879,7 @@ class Game(pyglet.window.Window):
                                 mob.target_yaw = float(mob.yaw)
                                 mob.target_pitch = float(mob.pitch)
                             self.world.entities.append(mob)
+                            self._link_mob_prey(mob, md)
             elif p_type == "damage_mob":
                 if self.world is not None:
                     mid = pkt.get("id")
@@ -845,7 +993,13 @@ class Game(pyglet.window.Window):
                             and (self.inventory.furnace.x, self.inventory.furnace.y, self.inventory.furnace.z) == (fx, fy, fz)
                         ):
                             self.inventory.furnace = furnace
+            elif p_type == "talk":
+                self._open_talk(pkt)
             elif p_type == "chat":
+                if getattr(self.talk, "open", False) and pkt.get("sender") == "Silkin":
+                    self.talk.text = str(pkt.get("text") or "")
+                    if "hearts" in pkt:
+                        self.talk.apply({"text": pkt.get("text"), "hearts": pkt.get("hearts"), "options": pkt.get("options")})
                 self.chat.add_message(
                     pkt.get("text", ""),
                     sender=pkt.get("sender", ""),
@@ -869,6 +1023,7 @@ class Game(pyglet.window.Window):
             if self._net_timer >= 0.04:
                 self._net_timer = 0.0
                 held = selected_item_id(self.hotbar, self.selected)
+                inp = getattr(self.player, "input", None)
                 self.network_client.send_move(
                     self.player.pos,
                     self.player.vel,
@@ -877,6 +1032,8 @@ class Game(pyglet.window.Window):
                     held,
                     pull=float(getattr(self.player, "bow_pull", 0.0) or 0.0),
                     nock=str(getattr(self.player, "nocked_arrow", "") or ""),
+                    jump=bool(getattr(inp, "jump", False)),
+                    sneak=bool(getattr(inp, "sneak", False)),
                 )
 
     def _handle_server_disconnect(self, message="Connection lost"):
@@ -884,6 +1041,7 @@ class Game(pyglet.window.Window):
         if self.network_client is not None:
             self.network_client.disconnect()
             self.network_client = None
+        self._pending_net_events = []
         self.other_players.clear()
         self._drop_view()
         if not self._smoke:
@@ -915,8 +1073,66 @@ class Game(pyglet.window.Window):
         remote._move_speed = 0.0
         remote._last_move_time = time.monotonic()
         self.other_players[u] = remote
+        self._apply_remote_bind(remote, data)
+        self._apply_remote_effects(remote, data)
         if skin is not None:
             self.renderer.set_skin(skin, player_id=u)
+
+    def _apply_remote_bind(self, other, data):
+        if other is None or not isinstance(data, dict):
+            return
+        if "bound_time" in data:
+            other.bound_time = float(data.get("bound_time") or 0.0)
+        if "bound_kind" in data:
+            other.bound_kind = str(data.get("bound_kind") or "")
+        if "carried_by" not in data:
+            return
+        carrier_id = data.get("carried_by")
+        carrier = None
+        if carrier_id is not None and self.world is not None:
+            carrier = next((e for e in self.world.entities if e.id == carrier_id), None)
+        other.carried_by = carrier
+        if carrier is not None:
+            carrier.prey = other
+
+    def _apply_remote_effects(self, other, data):
+        if other is None or not isinstance(data, dict) or "effects" not in data:
+            return
+        effects = getattr(other, "effects", None)
+        if effects is not None and hasattr(effects, "load_list"):
+            effects.load_list(data.get("effects") or [])
+
+    def _link_mob_prey(self, mob, data):
+        if mob is None or not isinstance(data, dict) or "prey" not in data:
+            return
+        prey_key = str(data.get("prey") or "")
+        kind = str(data.get("prey_kind") or "")
+        prey = None
+        if prey_key and self.player is not None and str(getattr(self.player, "uuid", "")) == prey_key:
+            prey = self.player
+        elif prey_key and prey_key in getattr(self, "other_players", {}):
+            prey = self.other_players[prey_key]
+        elif prey_key and self.world is not None:
+            prey = next(
+                (
+                    entity
+                    for entity in self.world.entities
+                    if str(getattr(entity, "uuid", "")) == prey_key or str(getattr(entity, "id", "")) == prey_key
+                ),
+                None,
+            )
+        previous = getattr(mob, "prey", None)
+        if previous is not None and previous is not prey and getattr(previous, "carried_by", None) is mob:
+            if previous is not self.player:
+                previous.carried_by = None
+        mob.prey = prey
+        if prey is None:
+            return
+        if kind:
+            prey.bound_kind = kind
+        if prey is not self.player:
+            prey.carried_by = mob
+
 
     def _bootstrap_step(self):
         if self.player is None or self.world is None:
@@ -935,12 +1151,19 @@ class Game(pyglet.window.Window):
             built, _removed = self.world.sync(*self._center)
             if built is None:
                 self._gen_left = 0
+                gpu = getattr(self.renderer, "chunks", None) or {}
+                queued = set(self._mesh_queue)
+                for key in self.world.chunks:
+                    if key not in queued and key not in gpu:
+                        self._mesh_queue.append(key)
+                if self._mesh_queue and not self._meshed:
+                    self._total = len(self._mesh_queue)
             else:
                 self._mesh_queue.append(built)
                 self._generated += 1
                 self._gen_left -= 1
                 self._status = f"Generating terrain  {self._generated}/{self._total}"
-            return
+                return
         if self._mesh_queue:
             key = self._mesh_queue.pop(0)
             self._upload(key)
@@ -988,6 +1211,45 @@ class Game(pyglet.window.Window):
     def _upload(self, key):
         mesh = build_chunk_mesh(self.world, key[0], key[1], key[2])
         self.renderer.set_chunk(key, mesh, chunk_origin(key))
+
+    def _upload_multiplayer_dirty(self, limit, budget):
+        """Mesh queued multiplayer chunks without spending a whole frame on them."""
+        if self.world is None:
+            return
+        pos = self.player.pos if self.player is not None else None
+        started = time.perf_counter()
+        batch = self.world.take_dirty(limit, player_pos=pos)
+        for idx, key in enumerate(batch):
+            if key in self.world.chunks:
+                self._upload(key)
+            if (time.perf_counter() - started) >= budget:
+                for leftover in batch[idx + 1:]:
+                    self.world.dirty.add(leftover)
+                break
+
+    def _multiplayer_ground_ready(self):
+        """True once the chunks under the player have arrived and been meshed."""
+        if self.world is None or self.player is None:
+            return False
+        cx = math.floor(self.player.pos[0] / CHUNK_SIZE)
+        cy = min(SECTION_COUNT - 1, max(0, math.floor(self.player.pos[1] / CHUNK_SIZE)))
+        cz = math.floor(self.player.pos[2] / CHUNK_SIZE)
+        keys = [(cx, cy, cz)]
+        if cy > 0:
+            keys.append((cx, cy - 1, cz))
+        return all(key in self.world.chunks and key not in self.world.dirty for key in keys)
+
+    def _finish_multiplayer_load(self):
+        if self.mode != "loading" or self.network_client is None:
+            return
+        if not self._multiplayer_ground_ready():
+            loaded = len(self.world.chunks) if self.world is not None else 0
+            self._status = f"Loading terrain  {loaded}"
+            return
+        self.ready = True
+        self.mode = "play"
+        if not self._smoke:
+            self.set_exclusive_mouse(True)
 
     def _apply_remote_block_change(self, x, y, z, block, sub_cell=None):
         """Apply a block change from the server and rebuild affected meshes.
@@ -1157,14 +1419,17 @@ class Game(pyglet.window.Window):
 
     def _apply_input(self):
         inp = self.player.input
-        if self.chat.open or (self.player is not None and self.player.is_bound()):
+        if self.chat.open or getattr(self.talk, "open", False) or (self.player is not None and self.player.is_bound()):
+            from server.silkin import player_in_cocoon
+
+            cocooned = self.player is not None and player_in_cocoon(self.player)
             inp.forward = False
             inp.back = False
             inp.left = False
             inp.right = False
-            inp.jump = False
+            inp.jump = bool(cocooned and key.SPACE in self.keys)
             inp.sprint = False
-            inp.sneak = False
+            inp.sneak = bool(cocooned and (key.LSHIFT in self.keys or key.RSHIFT in self.keys or key.C in self.keys))
             inp.down = False
             return
         inp.forward = key.W in self.keys
@@ -1183,6 +1448,10 @@ class Game(pyglet.window.Window):
         if not getattr(self, "arrow_key_camera", False):
             return
         if self.player is None or getattr(self.chat, "open", False):
+            return
+        from server.silkin import player_in_cocoon
+
+        if player_in_cocoon(self.player):
             return
         speed = 2.0 * dt
         yaw = 0.0
@@ -1221,6 +1490,28 @@ class Game(pyglet.window.Window):
             self.target = self.world.raycast(*self.eye, *self.forward, reach)
         else:
             self.target = None
+
+    def _draw_structure_guides(self, vp):
+        from server.structure_markers import iter_structure_guides
+
+        held_id = stack_id(self.hotbar[self.selected]) if self.selected < len(self.hotbar) else ""
+        target = None
+        if self.target is not None:
+            target = (self.target["x"], self.target["y"], self.target["z"])
+        eye = self.player.pos if self.player is not None else (0, 0, 0)
+        for guide in iter_structure_guides(self.world, eye, target=target, held_id=held_id):
+            kind = guide[0]
+            if kind == "box":
+                _kind, box, mode, focused = guide
+                if mode == "load":
+                    color = (0.95, 0.4, 0.9, 1.0) if focused else (0.75, 0.3, 0.7, 0.85)
+                else:
+                    color = (0.35, 0.9, 1.0, 1.0) if focused else (0.25, 0.7, 0.85, 0.85)
+                self.renderer.draw_box_edges(vp, box, color, through_world=True)
+            elif kind == "arrow":
+                _kind, x, y, z, facing, focused = guide
+                color = (1.0, 0.85, 0.25, 1.0) if focused else (0.85, 0.65, 0.2, 0.85)
+                self.renderer.draw_direction_arrow(vp, x, y, z, facing, color)
 
     def _camera_from_view(self):
         if self.view_mode == VIEW_FIRST or self.player is None:
@@ -1456,7 +1747,8 @@ class Game(pyglet.window.Window):
                 self.sound_manager.start_breaking_sound(self._breaking_target_block, loop=True)
 
     def _break_block(self):
-        if self.player is not None and self.player.is_bound():
+        player = getattr(self, "player", None)
+        if player is not None and player.is_bound():
             return
         self._aim()
         hit = self.target
@@ -3257,7 +3549,11 @@ class Game(pyglet.window.Window):
             day_time=getattr(info, "day_time", 1000.0),
             spawn_point=getattr(info, "spawn", None),
             dimension="overworld",
+            world_type=getattr(info, "world_type", "default"),
         )
+        from server.storage import apply_world_rules
+
+        apply_world_rules(self.world, info)
         self.overworld = self.world
         self.skylands = None
         self._portal_armed = True
@@ -3298,6 +3594,9 @@ class Game(pyglet.window.Window):
                     self.player.saturation = float(saved["saturation"])
                 except (TypeError, ValueError):
                     pass
+            from server.arcana import restore_arcana
+
+            restore_arcana(self.player, saved)
             if self.player.health <= 0:
                 self.player.health = self.player.max_health
                 self.player.dead = False
@@ -3309,6 +3608,16 @@ class Game(pyglet.window.Window):
                     self.player.vel = [0.0, 0.0, 0.0]
                 except (TypeError, ValueError):
                     self.player.spawn_point = None
+            saved_home = saved.get("home")
+            if isinstance(saved_home, (list, tuple)) and len(saved_home) >= 3:
+                try:
+                    self.player.home_point = [float(saved_home[0]), float(saved_home[1]), float(saved_home[2])]
+                except (TypeError, ValueError):
+                    self.player.home_point = None
+            try:
+                self.player.silkin_feedings = int(saved.get("silkin_feedings", 0) or 0)
+            except (TypeError, ValueError):
+                self.player.silkin_feedings = 0
             self._fresh_spawn = False
         else:
             self.hotbar = empty_slots(HOTBAR_SLOTS)
@@ -3379,6 +3688,10 @@ class Game(pyglet.window.Window):
         self._status = "Crossing worlds"
         self._gen_left = None
         self._mesh_queue = []
+        # Block data is still in RAM, but GPU meshes were dropped.
+        if world is not None:
+            for key in world.chunks:
+                world.dirty.add(key)
 
     def _enter_local_skylands(self, keep_pos=False):
         sky = self._ensure_skylands()
@@ -3445,6 +3758,7 @@ class Game(pyglet.window.Window):
         if self.network_client is not None:
             self.network_client.disconnect()
             self.network_client = None
+        self._pending_net_events = []
         self.other_players.clear()
         for key in list(self.renderer.chunks):
             self.renderer.drop(key)
@@ -3502,11 +3816,15 @@ class Game(pyglet.window.Window):
             if self.inventory.held and not self.inventory.held_infinite
             else "",
             "spawn": list(self.player.spawn_point) if getattr(self.player, "spawn_point", None) else None,
+            "home": list(self.player.home_point) if getattr(self.player, "home_point", None) else None,
+            "silkin_feedings": int(getattr(self.player, "silkin_feedings", 0) or 0),
             "health": float(self.player.health),
             "max_health": float(self.player.max_health),
             "hunger": float(getattr(self.player, "hunger", 20.0)),
             "max_hunger": float(getattr(self.player, "max_hunger", 20.0)),
             "saturation": float(getattr(self.player, "saturation", 5.0)),
+            "arcana": float(getattr(self.player, "arcana", 0.0) or 0.0),
+            "max_arcana": float(getattr(self.player, "max_arcana", 0.0) or 0.0),
         }
         self.info.last_played = time.time()
         self.catalog.write(self.info)
@@ -3529,7 +3847,15 @@ class Game(pyglet.window.Window):
                 for reply_text, color in ctx.responses:
                     self.chat.add_message(reply_text, sender="", color=color)
             else:
+                from server.silkin import SILKIN_COLOR, nearby_talk_target, talk_state, try_chat
+
                 self.chat.add_message(line, sender=self.profile.get("username", "Player"))
+                reply = try_chat(self.world, self.player, line)
+                if reply:
+                    self.chat.add_message(reply, sender="Silkin", color=SILKIN_COLOR)
+                    target = nearby_talk_target(self.world, self.player)
+                    if target is not None and getattr(self.talk, "open", False):
+                        self.talk.apply(talk_state(target, self.player, reply))
 
     def _start_weather(self):
         weather_world = getattr(self, "overworld", None) or self.world
@@ -3639,8 +3965,6 @@ class Game(pyglet.window.Window):
 
     def _save_settings(self):
         save_settings(self.settings, getattr(self, "profile_dir", None))
-        if getattr(self, "player", None) is not None:
-            self.player.name = name
 
     def _open_server(self, address):
         self._drop_view()
@@ -3678,7 +4002,7 @@ class Game(pyglet.window.Window):
                 return
         else:
             seed = random.SystemRandom().randint(0, 2_147_483_647)
-        self._open_world(self.catalog.create(name, seed, gamemode=self.menu.gamemode))
+        self._open_world(self.catalog.create(name, seed, gamemode=self.menu.gamemode, world_type=getattr(self.menu, "world_type", "default")))
 
     def _run_action(self, action):
         if action in ("singleplayer", "multiplayer", "options", "quit"):
@@ -3782,6 +4106,7 @@ class Game(pyglet.window.Window):
             self.menu.name = ""
             self.menu.seed_text = ""
             self.menu.gamemode = "survival"
+            self.menu.world_type = "default"
             self.menu.focus = "name"
             self.menu.message = ""
         elif action == "back-worlds":
@@ -3883,9 +4208,26 @@ class Game(pyglet.window.Window):
         return rects, labels
 
     def on_draw(self):
+        perf = getattr(self, "perf", None)
+        if perf is not None:
+            perf.begin("draw")
+        try:
+            self._draw()
+        finally:
+            if perf is not None:
+                perf.end("draw")
+                perf.finish_frame()
+
+    def _draw(self):
         fw, fh = self.get_framebuffer_size()
         self.ctx.viewport = (0, 0, max(fw, 1), max(fh, 1))
-        day_time = float(getattr(self.world, "day_time", 1000.0)) if self.world is not None else 1000.0
+        overworld = getattr(self, "overworld", None)
+        if overworld is not None:
+            day_time = float(overworld.day_time)
+        elif self.world is not None:
+            day_time = float(getattr(self.world, "day_time", 1000.0))
+        else:
+            day_time = 1000.0
         sky_color = self.renderer.get_sky_color(day_time) if hasattr(self.renderer, "get_sky_color") else SKY
         self._aim()
         if self.world is not None and self.camera is not None:
@@ -3944,6 +4286,8 @@ class Game(pyglet.window.Window):
                 if self.gamemode == "survival" and self._breaking_block == target_key:
                     stage = min(9, max(0, int(self._break_progress * 10)))
                     self.renderer.draw_crack(vp, target_coords, stage, box=target_box)
+            if self.mode == "play" and self.world is not None and self.player is not None:
+                self._draw_structure_guides(vp)
             if self.mode in ("play", "pause", "inventory", "book", "options") and self.player is not None and self.ready:
                 if self.view_mode != VIEW_FIRST:
                     self.renderer.draw_player(
@@ -4003,9 +4347,21 @@ class Game(pyglet.window.Window):
                 and getattr(self.player, "fire_kind", "")
             ):
                 self.renderer.draw_fire_overlay(fw, fh, self.player.fire_kind, day_time)
+            if (
+                self.player is not None
+                and self.view_mode == VIEW_FIRST
+                and getattr(self.player, "is_bound", lambda: False)()
+            ):
+                from server.silkin import player_cocoon_wrapped
+
+                kind = getattr(self.player, "bound_kind", "")
+                if player_cocoon_wrapped(self.player):
+                    kind = "silkin_silk"
+                self.renderer.draw_bind_overlay(fw, fh, kind)
             if self.gamemode == "survival" and self.player is not None and self.player.hurt_time > 0:
                 self.renderer.draw_hurt_flash(fw, fh, min(1.0, self.player.hurt_time / 0.4))
             break_prog = self._break_progress if (self.gamemode == "survival" and self._breaking_block is not None) else 0.0
+            effect_rows = self.player.status_effects() if self.player is not None else []
             self.renderer.draw_hud(
                 fw,
                 fh,
@@ -4014,16 +4370,29 @@ class Game(pyglet.window.Window):
                 crosshair=True,
                 break_progress=break_prog,
                 health=self.player.health if (self.gamemode == "survival" and self.player is not None) else None,
-                max_health=self.player.max_health if self.player is not None else 20.0,
+                max_health=self.player.health_cap() if self.player is not None else 20.0,
+                health_boost=self.player.health_boost() if self.player is not None else 0.0,
                 hunger=self.player.hunger if (self.gamemode == "survival" and self.player is not None) else None,
                 max_hunger=self.player.max_hunger if self.player is not None else 20.0,
+                effects=effect_rows,
+                arcana=getattr(self.player, "arcana", None) if (self.gamemode == "survival" and self.player is not None) else None,
+                max_arcana=getattr(self.player, "max_arcana", None) if (self.gamemode == "survival" and self.player is not None) else None,
             )
+            self._effect_hud_labels = self._layout_effect_labels(effect_rows, fw, fh, scale)
+            self._arcana_hud_labels = self._layout_arcana_label(fw, fh, scale)
             chat_rects, self._chat_labels = self.chat.layout(self.width, self.height, scale)
             if chat_rects:
                 self.renderer.draw_rects(
                     fw,
                     fh,
                     [(r[0] * scale, r[1] * scale, r[2] * scale, r[3] * scale, r[4]) for r in chat_rects],
+                )
+            talk_rects, self._talk_labels = self.talk.layout(self.width, self.height, hover=self._talk_hover())
+            if talk_rects:
+                self.renderer.draw_rects(
+                    fw,
+                    fh,
+                    [(r[0] * scale, r[1] * scale, r[2] * scale, r[3] * scale, r[4]) for r in talk_rects],
                 )
         elif self.mode == "book":
             frame = self._book_frame()
@@ -4057,6 +4426,33 @@ class Game(pyglet.window.Window):
                 [(rect[0] * scale, rect[1] * scale, rect[2] * scale, rect[3] * scale, rect[4]) for rect in frame.rects],
             )
         self._draw_text(scale)
+        self._draw_perf_overlay()
+
+    def _draw_perf_overlay(self):
+        if not getattr(self, "perf", None) or not self.perf.enabled:
+            return
+        from client.menu import LabelSpec
+
+        pool = getattr(self, "_perf_labels", None)
+        if pool is None:
+            pool = LabelPool()
+            self._perf_labels = pool
+        specs = []
+        y = self.height - 72
+        for line in self.perf.lines():
+            specs.append(
+                LabelSpec(
+                    line,
+                    16,
+                    y,
+                    size=13,
+                    anchor_x="left",
+                    anchor_y="top",
+                    color=(255, 220, 70, 255),
+                )
+            )
+            y -= 16
+        pool.draw(specs)
 
     def _draw_pit_label(self):
         label = getattr(self, "pit_label", None)
@@ -4144,6 +4540,12 @@ class Game(pyglet.window.Window):
                     self.labels.draw(self._nametag_labels)
                 if self._chat_labels:
                     self.labels.draw(self._chat_labels)
+                if getattr(self, "_talk_labels", None):
+                    self.labels.draw(self._talk_labels)
+                if getattr(self, "_effect_hud_labels", None):
+                    self.labels.draw(self._effect_hud_labels)
+                if getattr(self, "_arcana_hud_labels", None):
+                    self.labels.draw(self._arcana_hud_labels)
                 self.readout.text = f"{px:.1f}   {py:.1f}   {pz:.1f}{biome_str}{name}\nHolding {held}"
                 self.readout.x = 16
                 self.readout.y = self.height - 16
@@ -4209,6 +4611,23 @@ class Game(pyglet.window.Window):
             if symbol == key.DOWN:
                 self.chat.history_next()
                 return
+            return
+
+        if symbol == key.F3 and self.mode in ("play", "inventory", "pause"):
+            if getattr(self, "perf", None) is None:
+                from pathlib import Path
+
+                from server.perf import FrameProfiler
+
+                log_dir = Path(getattr(self, "profile_dir", None) or ".")
+                self.perf = FrameProfiler(log_path=log_dir / "perf.log")
+            self.perf.enabled = not self.perf.enabled
+            if self.perf.enabled:
+                self.perf.log_hitches = True
+                where = self.perf.log_path.name if self.perf.log_path else "perf.log"
+                self.chat.add_message(f"Profiler on  (F3)  hitches -> {where}", sender="")
+            else:
+                self.chat.add_message("Profiler off", sender="")
             return
 
         if self.mode == "play":
@@ -4329,6 +4748,61 @@ class Game(pyglet.window.Window):
         if self.mode != "play":
             return
         self.keys.add(symbol)
+
+    def _layout_arcana_label(self, fw, fh, scale):
+        if self.gamemode != "survival" or self.player is None:
+            return []
+        arcana = getattr(self.player, "arcana", None)
+        cap = getattr(self.player, "max_arcana", None)
+        if arcana is None or cap is None:
+            return []
+        scale = max(float(scale), 0.001)
+        y = (28 + 50 + 10 + 18 + 8 + 4) / scale
+        return [
+            LabelSpec(
+                f"Arcana {float(arcana):.0f} / {float(cap):.0f}",
+                (fw / 2) / scale,
+                y,
+                size=12,
+                anchor_x="center",
+                anchor_y="bottom",
+                color=(214, 190, 245, 255),
+                bold=True,
+            )
+        ]
+
+    def _layout_effect_labels(self, effects, fw, fh, scale):
+        if not effects:
+            return []
+        size = 16
+        x = (16 + size + 6) / max(scale, 0.001)
+        y0 = (28 + 50 + 36) / max(scale, 0.001)
+        step = (size + 6) / max(scale, 0.001)
+        roman = ("I", "II", "III", "IV", "V", "VI", "VII", "VIII")
+        specs = []
+        for index, effect in enumerate(effects):
+            amp = int(effect.get("amplifier") or 0)
+            intensity = roman[min(max(amp, 0), 7)]
+            seconds = max(0, int(math.ceil(float(effect.get("duration") or 0.0))))
+            if seconds >= 60:
+                time_text = f"{seconds // 60}:{seconds % 60:02d}"
+            else:
+                time_text = f"{seconds}s"
+            name = effect.get("name") or str(effect.get("id") or "Effect")
+            text = f"{name} {intensity}  {time_text}"
+            specs.append(
+                LabelSpec(
+                    text,
+                    x,
+                    y0 + index * step + (size / 2) / max(scale, 0.001),
+                    size=12,
+                    anchor_x="left",
+                    anchor_y="center",
+                    color=(244, 240, 230, 255),
+                    bold=True,
+                )
+            )
+        return specs
 
     def _hotbar_counts(self, scale):
         slot = 50 / scale
@@ -4765,6 +5239,38 @@ class Game(pyglet.window.Window):
         if not self._smoke:
             self.set_exclusive_mouse(True)
 
+    def _talk_hover(self):
+        if not getattr(self.talk, "open", False):
+            return None
+        mouse_pos = getattr(self, "_mouse", None)
+        if not mouse_pos:
+            return None
+        return self.talk.hit(mouse_pos[0], mouse_pos[1])
+
+    def _open_talk(self, state):
+        self.talk.open_talk(state)
+        self.keys.clear()
+        if not self._smoke:
+            self.set_exclusive_mouse(False)
+
+    def _close_talk(self):
+        self.talk.close()
+        if self.player is not None:
+            self.player.talking_to = ""
+        if not self._smoke:
+            self.set_exclusive_mouse(True)
+
+    def _on_talk_click(self, x, y):
+        action = self.talk.hit(x, y)
+        if not action:
+            return
+        if action == "bye":
+            self._close_talk()
+            return
+        label = next((text for key, text in self.talk.options if key == action), "")
+        if label:
+            self._submit_chat(label)
+
     def _on_book_click(self, x, y):
         action = self.menu.hit_test(self._book_frame(), x, y)
         if action == "book:prev":
@@ -4810,7 +5316,19 @@ class Game(pyglet.window.Window):
                     self._toggle_fence_gate(hit["x"], hit["y"], hit["z"])
                     return
 
+            from server.structure_markers import is_marker_block
+
+            if is_marker_block(target_block):
+                from server.structure_commands import use_structure_block
+
+                message = use_structure_block(self.world, hit["x"], hit["y"], hit["z"], cycle=is_shift)
+                if message:
+                    self.chat.add_message(message, sender="")
+                return
+
             if not is_shift and self._handle_bush_harvest(hit):
+                return
+            if not is_shift and self._handle_cocoon_interaction(hit):
                 return
 
             if not is_shift and self.world is not None:
@@ -4886,6 +5404,9 @@ class Game(pyglet.window.Window):
                     return
 
         if self._handle_mortar(hit, modifiers):
+            return
+
+        if self._handle_bottle_use():
             return
 
         if self._handle_bucket_interaction():
@@ -4968,6 +5489,18 @@ class Game(pyglet.window.Window):
 
         if hasattr(hit_mob, "accepts_food") and hit_mob.accepts_food(held_id):
             return self._feed_mob(hit_mob, held_id)
+        from server.silkin import SILKIN_COLOR, begin_talk, is_silkin
+
+        if is_silkin(hit_mob):
+            if self.network_client is not None:
+                self.network_client.send_interact_mob(hit_mob.id, held_id)
+            else:
+                line = begin_talk(hit_mob, self.player)
+                if line:
+                    from server.silkin import talk_state
+
+                    self._open_talk(talk_state(hit_mob, self.player, line))
+            return True
         return False
 
     def _feed_mob(self, mob, item_id):
@@ -5007,6 +5540,24 @@ class Game(pyglet.window.Window):
         if not drops:
             return False
         self._upload_block_change(hit["x"], hit["y"], hit["z"])
+        return True
+
+    def _handle_cocoon_interaction(self, hit):
+        if hit is None or self.player is None or self.world is None:
+            return False
+        target = self.world.get_block(hit["x"], hit["y"], hit["z"])
+        from server.blocks import is_cocoon_bed
+
+        if not is_cocoon_bed(target):
+            return False
+        from server.silkin import enter_cocoon
+
+        enter_cocoon(self.player, self.world, hit["x"], hit["y"], hit["z"])
+        if self.network_client is not None:
+            self.network_client.send_use_cocoon(hit["x"], hit["y"], hit["z"])
+        self.chat.add_message("Spawn set. Jump or sneak to leave the cocoon.", sender="")
+        if getattr(self, "_persist_world", None) is not None and self.network_client is None:
+            self._persist_world()
         return True
 
     def _handle_block_hit_interaction(self, hit):
@@ -5308,6 +5859,67 @@ class Game(pyglet.window.Window):
             self.hotbar[self.selected] = make_stack(held_id, count - 1)
         return True
 
+    def _handle_bottle_use(self):
+        """Fill a glass bottle from a water source, drink a potion, or throw a splash bottle."""
+        if getattr(self, "player", None) is None or getattr(self, "world", None) is None:
+            return False
+        if self.selected >= len(self.hotbar):
+            return False
+        held_slot = self.hotbar[self.selected]
+        held_id = stack_id(held_slot)
+        if not held_id:
+            return False
+        from server.fluid import (
+            get_bottle_empty,
+            get_bottle_fluid,
+            get_filled_bottle,
+            is_empty_bottle,
+            is_filled_bottle,
+            is_splash_bottle,
+            get_fluid_type,
+            is_water_source,
+        )
+
+        if is_empty_bottle(held_id) and not is_splash_bottle(held_id):
+            fluid_hit = self.world.raycast(*self.eye, *self.forward, 6, fluids=True)
+            if fluid_hit is not None:
+                fx, fy, fz = fluid_hit["x"], fluid_hit["y"], fluid_hit["z"]
+                target_block = self.world.get_block(fx, fy, fz)
+                fluid_id = get_fluid_type(target_block)
+                if fluid_id and is_water_source(target_block):
+                    filled_id = get_filled_bottle(held_id, fluid_id)
+                    if filled_id:
+                        if self.gamemode != "creative":
+                            self._swap_held_for(filled_id)
+                        else:
+                            self.hotbar[self.selected] = make_stack(filled_id, 1)
+                        return True
+            return False
+        if is_filled_bottle(held_id):
+            from server.potions import throw_potion
+
+            if is_splash_bottle(held_id):
+                direction = look_direction(self.player.yaw, self.player.pitch)
+                origin = [
+                    self.player.pos[0] + direction[0] * 0.4,
+                    self.player.pos[1] + self.player.eye,
+                    self.player.pos[2] + direction[2] * 0.4,
+                ]
+                throw_potion(self.world, origin, direction, held_id, owner=str(getattr(self.player, "uuid", "") or ""))
+                if self.gamemode != "creative":
+                    self._swap_held_for(get_bottle_empty(held_id) or "splash_bottle")
+                return True
+            fluid_id = get_bottle_fluid(held_id)
+            empty_id = get_bottle_empty(held_id) or "glass_bottle"
+            if fluid_id:
+                self.player.drink_fluid(fluid_id)
+                if self.network_client is not None:
+                    self.network_client.send_drink(fluid_id)
+                if self.gamemode != "creative":
+                    self._swap_held_for(empty_id)
+                return True
+        return False
+
     def _handle_bucket_interaction(self):
         if getattr(self, "player", None) is None or getattr(self, "world", None) is None:
             return False
@@ -5326,7 +5938,19 @@ class Game(pyglet.window.Window):
             is_filled_bucket,
             is_water,
             is_water_source,
+            FLUIDS,
         )
+        sneak = bool(getattr(self.player.input, "sneak", False))
+        if sneak and is_filled_bucket(held_id):
+            fluid_id = get_bucket_fluid(held_id)
+            fluid_def = FLUIDS.get(fluid_id) if fluid_id else None
+            if fluid_def is not None and (fluid_def.effects or fluid_def.drink_clears or str(fluid_id).endswith("_potion")):
+                self.player.drink_fluid(fluid_id)
+                if self.network_client is not None:
+                    self.network_client.send_drink(fluid_id)
+                if self.gamemode != "creative":
+                    self._swap_held_for(get_bucket_empty(held_id) or "iron_bucket")
+                return True
 
         # 1. Picking up fluid with an empty bucket
         if is_empty_bucket(held_id):
@@ -5518,6 +6142,9 @@ class Game(pyglet.window.Window):
             if not self._smoke:
                 self.set_exclusive_mouse(True)
             return
+        if getattr(self.talk, "open", False):
+            self._close_talk()
+            return
         if self.mode == "book":
             self._close_book()
             return
@@ -5601,12 +6228,12 @@ class Game(pyglet.window.Window):
 
     def on_mouse_motion(self, x, y, dx, dy):
         self._mouse = (x, y)
-        if self.mode == "play" and not self.chat.open:
+        if self.mode == "play" and not self.chat.open and not getattr(self.talk, "open", False):
             self._look(dx, dy)
 
     def on_mouse_drag(self, x, y, dx, dy, buttons, modifiers):
         self._mouse = (x, y)
-        if self.mode == "play" and not self.chat.open:
+        if self.mode == "play" and not self.chat.open and not getattr(self.talk, "open", False):
             self._look(dx, dy)
         elif self.mode == "inventory":
             if (buttons & mouse.RIGHT) and self.inventory.held and self.inventory.held_count > 0:
@@ -5636,6 +6263,10 @@ class Game(pyglet.window.Window):
     def _look(self, dx, dy):
         if self.player is None:
             return
+        from server.silkin import player_in_cocoon
+
+        if player_in_cocoon(self.player):
+            return
         self.player.yaw -= dx * 0.0022
         self.player.pitch += dy * 0.0022
         self.player.pitch = max(-1.45, min(1.45, self.player.pitch))
@@ -5643,6 +6274,10 @@ class Game(pyglet.window.Window):
     def on_mouse_press(self, x, y, button, modifiers):
         self._mouse = (x, y)
         if self.chat.open:
+            return
+        if getattr(self.talk, "open", False):
+            if button == mouse.LEFT:
+                self._on_talk_click(x, y)
             return
         if self.mode == "book":
             if button == mouse.LEFT:
@@ -5871,6 +6506,30 @@ class Game(pyglet.window.Window):
         self.mode = "pause"
         self.on_draw()
         self._save_shot(fw, fh, "/tmp/blockgame-pause.png")
+        # Optionally run profiling ticks before closing
+        perf_ticks = getattr(self, "_perf_ticks", 0)
+        if perf_ticks > 0:
+            self.perf.enabled = True
+            self.perf.log_hitches = True
+            self.perf.log_all = False
+            self.perf.hitch_ms = 0.05  # Log everything for profiling analysis
+            self.mode = "play"  # Enable full tick path (travel, mesh, entity_update)
+            print(f"[perf] Running {perf_ticks} profiling ticks (hitch_ms={self.perf.hitch_ms})...")
+            for i in range(perf_ticks):
+                self.tick(1 / 60)
+                self.perf.finish_frame()
+                self.on_draw()
+                # Report entity counters before finish_frame
+                r = self.renderer
+                self.perf.note("entity_draw_count", getattr(r, "_entity_draw_count", 0))
+                self.perf.note("entity_buf_create_total", round(getattr(r, "_entity_buf_create_total", 0.0), 1))
+                self.perf.note("entity_vao_create_total", round(getattr(r, "_entity_vao_create_total", 0.0), 1))
+                self.perf.note("entity_render_total", round(getattr(r, "_entity_render_total", 0.0), 1))
+                self.perf.note("entity_release_total", round(getattr(r, "_entity_release_total", 0.0), 1))
+                self.perf.finish_frame()
+                if (i + 1) % 100 == 0:
+                    print(f"[perf]   Tick {i + 1}/{perf_ticks}")
+            print(f"[perf] Done. {len(self.perf.history)} frames logged.")
         self.flip()
         while glGetError():
             pass
@@ -5950,6 +6609,12 @@ def main(argv=None):
         default=0,
         help="Port for the weather server to connect to (0 picks one)",
     )
+    parser.add_argument(
+        "--perf",
+        type=int,
+        default=0,
+        help="Run N profiling ticks after smoke test (requires --smoke)",
+    )
 
     parsed = parser.parse_args(raw_args)
 
@@ -5975,6 +6640,7 @@ def main(argv=None):
         height=parsed.height,
         window_pos=window_pos,
         connect=connect_addr,
+        _perf_ticks=int(parsed.perf or 0),
     )
     game.weather_enabled = not parsed.no_weather and not parsed.smoke
     game.spawn_weather = game.weather_enabled and not parsed.no_spawn_weather

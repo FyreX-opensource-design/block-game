@@ -1,0 +1,15 @@
+{
+  "id": "magic",
+  "name": "Magic",
+  "kind": "magic",
+  "damage": 1.0,
+  "effect_modifiers": {
+    "poison": {
+      "duration": 1.0
+    },
+    "regeneration": {
+      "duration": 1.25
+    }
+  },
+  "message": "was slain by magic"
+}

@@ -1,0 +1,25 @@
+{
+  "id": "superflat",
+  "lang": "world_type.superflat",
+  "generator": "flat",
+  "caves": false,
+  "features": false,
+  "structures": false,
+  "decorations": false,
+  "trees": false,
+  "biome": "plains",
+  "layers": [
+    {
+      "block": "bedrock",
+      "height": 1
+    },
+    {
+      "block": "dirt",
+      "height": 2
+    },
+    {
+      "block": "grass",
+      "height": 1
+    }
+  ]
+}

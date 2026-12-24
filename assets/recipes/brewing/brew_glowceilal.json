@@ -1,0 +1,14 @@
+{
+  "id": "brew_glowceilal",
+  "type": "brewing",
+  "ingredient": "glow_shroom",
+  "fluid": "water",
+  "result_fluid": "glowceilal_potion",
+  "cauldrons": [
+    "#cauldrons"
+  ],
+  "fire": [
+    "*"
+  ],
+  "heat_time": 8.0
+}

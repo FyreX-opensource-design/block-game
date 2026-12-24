@@ -1,0 +1,9 @@
+{
+  "id": "brown_bolete_sapling",
+  "block": "brown_bolete_sapling",
+  "trees": [
+    "brown_bolete"
+  ],
+  "min_time": 900,
+  "max_time": 1800
+}

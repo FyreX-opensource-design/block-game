@@ -51,6 +51,10 @@ class SaplingTests(unittest.TestCase):
                 "bronze_pine_sapling",
                 "platinum_spruce_sapling",
                 "palladium_acacia_sapling",
+                "brown_bolete_sapling",
+                "red_toadstool_sapling",
+                "ink_cap_sapling",
+                "glowcap_sapling",
             },
         )
         self.assertEqual(saplings["redwood_sapling"].width, 2)

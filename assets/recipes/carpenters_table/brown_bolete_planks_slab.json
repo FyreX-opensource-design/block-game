@@ -1,0 +1,14 @@
+{
+  "id": "brown_bolete_planks_slab",
+  "type": "carpenters_table",
+  "pattern": [
+    "###"
+  ],
+  "key": {
+    "#": "brown_bolete_planks"
+  },
+  "result": {
+    "item": "brown_bolete_planks_slab",
+    "count": 6
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "id": "swiftness_meets_water",
+  "type": "fluid_meet",
+  "fluids": [
+    "swiftness_potion",
+    "water"
+  ],
+  "result": "water",
+  "source_result": "water"
+}

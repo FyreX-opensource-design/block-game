@@ -1,0 +1,14 @@
+{
+  "id": "brew_weakness",
+  "type": "brewing",
+  "ingredient": "rotten_flesh",
+  "fluid": "awkward_potion",
+  "result_fluid": "weakness_potion",
+  "cauldrons": [
+    "#cauldrons"
+  ],
+  "fire": [
+    "*"
+  ],
+  "heat_time": 8.0
+}

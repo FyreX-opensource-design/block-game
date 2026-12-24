@@ -1,0 +1,9 @@
+{
+  "id": "red_toadstool_sapling",
+  "block": "red_toadstool_sapling",
+  "trees": [
+    "red_toadstool"
+  ],
+  "min_time": 900,
+  "max_time": 1800
+}

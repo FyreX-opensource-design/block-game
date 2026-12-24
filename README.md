@@ -81,6 +81,7 @@ Comprehensive documentation is organized in the [`docs/`](file:///home/nathan/bl
   - Caves (`assets/caves/`)
   - Environmental Features (`assets/features/`)
   - Structures (`assets/structures/`)
+  - World Types (`assets/world_types/`)
   - Loot Tables (`assets/loot/`)
   - Ores (`assets/ores/`)
   - Fuels (`assets/fuels/`)

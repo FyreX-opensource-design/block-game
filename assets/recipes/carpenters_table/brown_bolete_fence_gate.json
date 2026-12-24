@@ -1,0 +1,16 @@
+{
+  "id": "brown_bolete_fence_gate",
+  "type": "carpenters_table",
+  "pattern": [
+    "S#S",
+    "S#S"
+  ],
+  "key": {
+    "#": "brown_bolete_planks",
+    "S": "#sticks"
+  },
+  "result": {
+    "item": "brown_bolete_fence_gate",
+    "count": 1
+  }
+}

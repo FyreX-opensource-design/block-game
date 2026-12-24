@@ -504,8 +504,8 @@ class TestSlabs(unittest.TestCase):
         import numpy as np
 
         identity = np.eye(4, dtype=np.float32)
-        full_mesh, _ = held_item_mesh("stone", identity)
-        slab_mesh, _ = held_item_mesh("stone_slab", identity)
+        ((full_mesh, colors1), kind1) = held_item_mesh("stone", identity)
+        ((slab_mesh, colors2), kind2) = held_item_mesh("stone_slab", identity)
 
         full_verts = full_mesh[0].reshape(-1, 8)
         slab_verts = slab_mesh[0].reshape(-1, 8)

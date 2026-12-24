@@ -1,0 +1,14 @@
+{
+  "id": "brew_awkward",
+  "type": "brewing",
+  "ingredient": "knapped_flint",
+  "fluid": "water",
+  "result_fluid": "awkward_potion",
+  "cauldrons": [
+    "#cauldrons"
+  ],
+  "fire": [
+    "*"
+  ],
+  "heat_time": 8.0
+}

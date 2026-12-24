@@ -1,0 +1,19 @@
+{
+  "id": "brown_bolete_planks_slab",
+  "lang": "block.brown_bolete_planks_slab",
+  "type": "slab",
+  "tab": [
+    "building"
+  ],
+  "model": "slab",
+  "hardness": 1.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "sound": "wood",
+  "loot_table": "blocks/brown_bolete_planks_slab",
+  "textures": {
+    "top": "brown_bolete_planks",
+    "side": "brown_bolete_planks",
+    "bottom": "brown_bolete_planks"
+  }
+}

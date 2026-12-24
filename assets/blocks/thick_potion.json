@@ -1,0 +1,22 @@
+{
+  "id": "thick_potion",
+  "lang": "block.thick_potion",
+  "model": "cube",
+  "render": "cutout",
+  "solid": false,
+  "opacity": 0.55,
+  "hardness": 100.0,
+  "tool": "none",
+  "mining_level": 0,
+  "properties": {
+    "fluid": "thick_potion",
+    "level": 8,
+    "potion": true
+  },
+  "textures": {
+    "top": "thick_potion",
+    "side": "thick_potion",
+    "bottom": "thick_potion"
+  },
+  "creative": false
+}

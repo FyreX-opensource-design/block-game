@@ -1,0 +1,27 @@
+{
+  "id": "cauldron",
+  "lang": "block.cauldron",
+  "tab": "machines",
+  "model": "cauldron",
+  "render": "cutout",
+  "light_opacity": 2,
+  "hardness": 3.5,
+  "tool": "pickaxe",
+  "mining_level": 1,
+  "sound": "stone",
+  "station": "cauldron",
+  "properties": {
+    "cauldron": true,
+    "heat_speed": 1.0,
+    "fluids": "*",
+    "tags": [
+      "cauldrons"
+    ]
+  },
+  "textures": {
+    "top": "cauldron_top",
+    "bottom": "cauldron_side",
+    "side": "cauldron_side",
+    "inside": "cauldron_side"
+  }
+}

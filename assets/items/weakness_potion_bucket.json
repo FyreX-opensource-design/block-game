@@ -1,0 +1,19 @@
+{
+  "id": "weakness_potion_bucket",
+  "name": "Weakness Potion Bucket",
+  "lang": "item.weakness_potion_bucket",
+  "tab": [
+    "tools",
+    "potions"
+  ],
+  "model": "flat",
+  "texture": "weakness_potion_bucket",
+  "max_stack": 1,
+  "left": "none",
+  "right": "use",
+  "durability": 0,
+  "mining_level": 0,
+  "mining_speed": 1,
+  "attack": 1,
+  "food": 0
+}

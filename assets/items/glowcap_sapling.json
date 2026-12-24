@@ -1,0 +1,14 @@
+{
+  "id": "glowcap_sapling",
+  "lang": "block.glowcap_sapling",
+  "tab": [
+    "natural"
+  ],
+  "model": "flat",
+  "block": "glowcap_sapling",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0,
+  "texture": "glowcap_sapling"
+}

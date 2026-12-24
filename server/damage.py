@@ -35,7 +35,7 @@ from server.blocks import ASSETS
 from server.lua import load_table
 
 DEFAULT_MAX_HEALTH = 20.0
-KINDS = ("fall", "suffocation", "starvation", "contact")
+KINDS = ("fall", "suffocation", "starvation", "contact", "combat", "magic", "poison")
 
 _BUILTIN = (
     {
@@ -183,6 +183,108 @@ DAMAGE_TYPES = {}
 
 def get_damage_type(damage_id):
     return DAMAGE_TYPES.get(str(damage_id or "").strip().lower())
+
+
+def scale_effect(effect_id, duration, amplifier, damage_type):
+    dtype = get_damage_type(damage_type)
+    if dtype is None:
+        return float(duration), max(0, int(amplifier))
+    table = getattr(dtype, "effect_modifiers", None) or {}
+    extra = table.get(str(effect_id or "").strip().lower()) if isinstance(table, dict) else None
+    if not isinstance(extra, dict):
+        return float(duration), max(0, int(amplifier))
+    duration = float(duration) * float(extra.get("duration", 1.0) or 1.0)
+    amplifier = int(amplifier) + int(extra.get("amplifier", 0) or 0)
+    return max(0.0, duration), max(0, amplifier)
+
+
+def damage_shares_for_item(item):
+    if item is None:
+        return ()
+    types = getattr(item, "damage_types", ()) or ()
+    cleaned = []
+    total = 0.0
+    for part in types:
+        if isinstance(part, (list, tuple)) and len(part) >= 2:
+            type_id, share = part[0], part[1]
+        else:
+            continue
+        try:
+            share = max(0.0, float(share))
+        except (TypeError, ValueError):
+            continue
+        if share <= 0 or not type_id:
+            continue
+        cleaned.append([str(type_id), share])
+        total += share
+    if total > 1.0:
+        cleaned = [(type_id, share / total) for type_id, share in cleaned]
+    elif cleaned:
+        cleaned = [(type_id, share) for type_id, share in cleaned]
+    if cleaned:
+        return tuple(cleaned)
+    dtype = str(getattr(item, "damage_type", "") or "").strip().lower()
+    if dtype:
+        return ((dtype, 1.0),)
+    tool = str(getattr(item, "tool", "") or "").lower()
+    mapped = {"sword": "slashing", "axe": "slashing", "pickaxe": "piercing", "hoe": "piercing", "shovel": "blunt"}
+    if tool in mapped:
+        return ((mapped[tool], 1.0),)
+    return ()
+
+
+def scaled_damage(amount, damage_type, target=None, attacker=None, item=None):
+    dtype = damage_type if hasattr(damage_type, "id") else get_damage_type(damage_type)
+    amount = float(amount)
+    if dtype is not None and getattr(target, "effects", None) is not None:
+        amount *= max(0.0, float(target.effects.damage_taken(dtype.id)))
+    if dtype is not None and getattr(attacker, "effects", None) is not None:
+        amount *= max(0.0, float(attacker.effects.damage_dealt(dtype.id)))
+    return amount, dtype
+
+
+def strike(target, amount, item=None, attacker=None):
+    shares = damage_shares_for_item(item)
+    if not shares:
+        shares = (("blunt", 1.0),)
+    dealt = 0.0
+    for dtype, share in shares:
+        scaled, _ = scaled_damage(float(amount) * share, dtype, target=target, attacker=attacker, item=item)
+        dealt += max(0.0, float(scaled))
+    if dealt <= 0 or target is None:
+        return 0.0
+    take = getattr(target, "take_damage", None)
+    if take is None:
+        return dealt
+    try:
+        take(dealt, attacker=attacker, world=getattr(target, "world", None))
+    except TypeError:
+        try:
+            take(dealt)
+        except TypeError:
+            take(dealt, attacker)
+    return dealt
+
+
+def apply_typed_damage(host, amount, damage_type, source=""):
+    if host is None:
+        return 0.0
+    try:
+        amount = float(amount)
+    except (TypeError, ValueError):
+        return 0.0
+    if amount <= 0:
+        return 0.0
+    take = getattr(host, "take_damage", None)
+    if take is None:
+        return 0.0
+    try:
+        return float(take(amount, damage_type) or 0.0)
+    except TypeError:
+        try:
+            return float(take(amount) or 0.0)
+        except TypeError:
+            return float(take(amount, attacker=None, world=getattr(host, "world", None)) or 0.0)
 
 
 def damage_types_for_kind(kind):

@@ -224,7 +224,12 @@ class MultiplayerServer:
             return
         existing = self.players_data.get(client.uuid) or {}
         player = self.world.players.get(client.uuid) if self.world is not None else None
-        spawn = getattr(player, "spawn_point", None) or existing.get("spawn")
+        if player is not None:
+            spawn = getattr(player, "spawn_point", None)
+            home = getattr(player, "home_point", None)
+        else:
+            spawn = existing.get("spawn")
+            home = existing.get("home")
         health = getattr(player, "health", None)
         if health is None:
             health = existing.get("health", DEFAULT_MAX_HEALTH)
@@ -244,11 +249,16 @@ class MultiplayerServer:
             "pitch": float(client.pitch),
             "held": str(client.held_item),
             "spawn": [float(v) for v in spawn] if spawn else None,
+            "home": [float(v) for v in home] if home else None,
+            "silkin_feedings": int(getattr(player, "silkin_feedings", existing.get("silkin_feedings", 0)) or 0) if player is not None else int(existing.get("silkin_feedings", 0) or 0),
+            "gamemode": str(getattr(player, "gamemode", existing.get("gamemode", self.gamemode) or "survival")).lower(),
             "health": float(health),
             "max_health": float(max_health),
             "hunger": float(hunger),
             "max_hunger": float(max_hunger),
             "saturation": float(saturation),
+            "arcana": float(getattr(player, "arcana", existing.get("arcana", 0.0)) or existing.get("arcana", 0.0) or 0.0) if player is not None else existing.get("arcana"),
+            "max_arcana": float(getattr(player, "max_arcana", existing.get("max_arcana", 0.0)) or existing.get("max_arcana", 0.0) or 0.0) if player is not None else existing.get("max_arcana"),
             "last_played": time.time(),
         }
         self.players_data[client.uuid] = data
@@ -286,6 +296,9 @@ class MultiplayerServer:
                 }
             )
         data["spawn"] = [float(v) for v in spawn] if spawn else None
+        player = self.world.players.get(uuid) if self.world is not None else None
+        home = getattr(player, "home_point", None) if player is not None else data.get("home")
+        data["home"] = [float(v) for v in home] if home else None
         self.players_data[uuid] = data
         path = self._player_file(uuid)
         if path:
@@ -334,7 +347,11 @@ class MultiplayerServer:
                 day_time=getattr(info, "day_time", 1000.0),
                 spawn_point=getattr(info, "spawn", None),
                 dimension=self.dimension,
+                world_type=getattr(info, "world_type", "default"),
             )
+            from server.storage import apply_world_rules
+
+            apply_world_rules(self.world, info)
             if self.dimension == "skylands":
                 self.world.clock_slave = True
             self._setup_world_callbacks(self.world)
@@ -478,7 +495,14 @@ class MultiplayerServer:
                             client.in_buffer.extend(data)
                             packets = parse_packets(client.in_buffer)
                             for pkt in packets:
-                                self._handle_packet(client, pkt)
+                                try:
+                                    self._handle_packet(client, pkt)
+                                except Exception:
+                                    import traceback
+
+                                    traceback.print_exc()
+                                    self._disconnect_client(client)
+                                    break
                     except OSError:
                         self._disconnect_client(client)
 
@@ -520,6 +544,16 @@ class MultiplayerServer:
                     self.pending_transfers.update(pending)
                     pending.clear()
             self.world.advance_time(0.02)
+            from server.silkin import tick_cocoon_sleep
+
+            sleep_note = tick_cocoon_sleep(self.world)
+            if sleep_note and sleep_note != getattr(self.world, "_sleep_note", None):
+                self.world._sleep_note = sleep_note
+                self.broadcast({"type": "chat", "sender": "", "text": sleep_note, "color": [255, 255, 85, 255]})
+                if sleep_note == "The night passes.":
+                    self.broadcast({"type": "time_update", "day_time": float(self.world.day_time)})
+            elif sleep_note is None:
+                self.world._sleep_note = None
             self._tick_weather(0.02)
             self._tick_skylands(0.02)
             self._check_dimension_crossings()
@@ -694,6 +728,9 @@ class MultiplayerServer:
                 "type": "health",
                 "health": float(player.health),
                 "max_health": float(player.max_health),
+                "health_boost": float(player.health_boost()) if hasattr(player, "health_boost") else 0.0,
+                "arcana": float(getattr(player, "arcana", 0.0) or 0.0),
+                "max_arcana": float(getattr(player, "max_arcana", 0.0) or 0.0),
                 "hunger": float(getattr(player, "hunger", 20.0)),
                 "max_hunger": float(getattr(player, "max_hunger", 20.0)),
                 "saturation": float(getattr(player, "saturation", 5.0)),
@@ -703,11 +740,53 @@ class MultiplayerServer:
                 "bound_time": float(getattr(player, "bound_time", 0.0) or 0.0),
                 "bound_kind": str(getattr(player, "bound_kind", "") or ""),
                 "carried_by": getattr(getattr(player, "carried_by", None), "id", None),
+                "effects": self._player_effect_rows(player),
             }
         )
 
+    def _player_effect_rows(self, player):
+        effects = getattr(player, "effects", None)
+        if effects is None or not hasattr(effects, "to_list"):
+            return []
+        return effects.to_list()
+
+    def _player_effect_key(self, player):
+        rows = self._player_effect_rows(player)
+        return tuple(sorted((str(row.get("id", "")), int(row.get("amplifier", 0) or 0)) for row in rows))
+
+    def _player_bind_fields(self, player):
+        return {
+            "bound_time": float(getattr(player, "bound_time", 0.0) or 0.0),
+            "bound_kind": str(getattr(player, "bound_kind", "") or ""),
+            "carried_by": getattr(getattr(player, "carried_by", None), "id", None),
+            "effects": self._player_effect_rows(player),
+        }
+
+    def broadcast_player_state(self, uuid):
+        """Tell the other clients where a player is, including a Silkin carry."""
+        client = self.clients.get(uuid)
+        player = self.world.players.get(uuid) if self.world is not None else None
+        if client is None or player is None:
+            return
+        msg = {
+            "type": "player_move",
+            "uuid": uuid,
+            "pos": list(player.pos),
+            "vel": list(getattr(player, "vel", None) or [0.0, 0.0, 0.0]),
+            "yaw": float(getattr(player, "yaw", getattr(client, "yaw", 0.0))),
+            "pitch": float(getattr(player, "pitch", getattr(client, "pitch", 0.0))),
+            "held": str(getattr(client, "held_item", "") or ""),
+            "pull": float(getattr(client, "bow_pull", 0.0) or 0.0),
+            "nock": str(getattr(client, "nocked_arrow", "") or ""),
+            "fire": str(getattr(player, "fire_kind", "") or ""),
+        }
+        msg.update(self._player_bind_fields(player))
+        self.broadcast(msg, exclude=uuid)
+
     def _respawn_client_player(self, client, player, cause=""):
         had_spawn = player.get_spawn_point() is not None
+        if self._try_respawn_from_skylands(client, player, cause, had_spawn):
+            return
         pos = player.respawn()
         client.pos = list(pos)
         client.vel = [0.0, 0.0, 0.0]
@@ -717,6 +796,51 @@ class MultiplayerServer:
         text = "You died" + (f": {cause}" if cause else "") + f". You respawned at {where}."
         client.send({"type": "chat", "sender": "", "text": text, "color": [255, 100, 100, 255]})
         self._save_player_data(client)
+
+    def _try_respawn_from_skylands(self, client, player, cause, had_spawn):
+        """Send a skylands death back to overworld spawn or the player's home."""
+        if getattr(self, "dimension", "overworld") != "skylands":
+            return False
+        master = getattr(self, "master_address", None)
+        clock = getattr(self, "clock_client", None)
+        if not master or clock is None:
+            return False
+        import secrets
+
+        from server.dimension_link import transfer_packet
+        from server.skylands import arrival_in_overworld
+
+        player.respawn()
+        pos = player.get_spawn_point()
+        if pos is None:
+            pos = getattr(clock, "overworld_spawn", None)
+        if pos is None:
+            pos = arrival_in_overworld(player.pos[0], player.pos[2])
+        pos = [float(pos[0]), float(pos[1]), float(pos[2])]
+        token = secrets.token_hex(8)
+        clock.send_arrival(
+            {
+                "type": "player_arrive",
+                "token": token,
+                "uuid": client.uuid,
+                "username": getattr(client, "username", ""),
+                "pos": pos,
+                "yaw": float(getattr(client, "yaw", 0.0) or 0.0),
+                "pitch": float(getattr(client, "pitch", 0.0) or 0.0),
+                "via": "respawn",
+                "health": float(player.health),
+            }
+        )
+        client.send(transfer_packet(master[0], master[1], token, pos, "overworld"))
+        client.transferring = True
+        client.pos = list(pos)
+        client.vel = [0.0, 0.0, 0.0]
+        self._send_player_health(client, player)
+        where = "your spawn point" if had_spawn else "the world spawn"
+        text = "You died" + (f": {cause}" if cause else "") + f". You respawned at {where}."
+        client.send({"type": "chat", "sender": "", "text": text, "color": [255, 100, 100, 255]})
+        self._save_player_data(client)
+        return True
 
     def _update_player_falling(self):
         """Re-check block support under every connected player.
@@ -766,6 +890,13 @@ class MultiplayerServer:
             except Exception:
                 in_water = False
             player.tick_bind(dt)
+            if getattr(player, "effects", None) is not None:
+                player.effects.tick(dt, host=player)
+                fluid_id = player.standing_fluid()
+                if fluid_id:
+                    from server.effects import apply_fluid_contact
+
+                    apply_fluid_contact(player, fluid_id, drink=False)
             if player.is_bound():
                 client.pos = list(player.pos)
                 client.vel = [0.0, 0.0, 0.0]
@@ -781,35 +912,36 @@ class MultiplayerServer:
                 self._respawn_client_player(client, player, cause)
                 client._last_synced_fire = str(getattr(player, "fire_kind", "") or "")
             fire_kind = str(getattr(player, "fire_kind", "") or "")
+            effect_key = self._player_effect_key(player)
             if not player.dead and (
                 events
                 or getattr(client, "_last_synced_health", None) != player.health
                 or getattr(client, "_last_synced_hunger", None) != player.hunger
                 or getattr(client, "_last_synced_fire", None) != fire_kind
                 or getattr(client, "_last_synced_bound", None) != float(getattr(player, "bound_time", 0.0) or 0.0)
+                or getattr(client, "_last_synced_effects", None) != effect_key
             ):
                 client._last_synced_health = player.health
                 client._last_synced_hunger = player.hunger
                 client._last_synced_fire = fire_kind
                 client._last_synced_bound = float(getattr(player, "bound_time", 0.0) or 0.0)
+                client._last_synced_effects = effect_key
                 self._send_player_health(client, player)
-            if getattr(client, "_last_broadcast_fire", "") != fire_kind:
+            bind_key = (
+                str(getattr(player, "bound_kind", "") or ""),
+                getattr(getattr(player, "carried_by", None), "id", None),
+            )
+            if (
+                player.is_bound()
+                or getattr(client, "_last_broadcast_bind", ("", None)) != bind_key
+                or getattr(client, "_last_broadcast_effects", None) != effect_key
+            ):
+                client._last_broadcast_bind = bind_key
+                client._last_broadcast_effects = effect_key
+                self.broadcast_player_state(uuid)
+            elif getattr(client, "_last_broadcast_fire", "") != fire_kind:
                 client._last_broadcast_fire = fire_kind
-                self.broadcast(
-                    {
-                        "type": "player_move",
-                        "uuid": uuid,
-                        "pos": list(player.pos),
-                        "vel": list(getattr(client, "vel", None) or [0.0, 0.0, 0.0]),
-                        "yaw": float(getattr(client, "yaw", 0.0)),
-                        "pitch": float(getattr(client, "pitch", 0.0)),
-                        "held": str(getattr(client, "held_item", "") or ""),
-                        "pull": float(getattr(client, "bow_pull", 0.0) or 0.0),
-                        "nock": str(getattr(client, "nocked_arrow", "") or ""),
-                        "fire": fire_kind,
-                    },
-                    exclude=uuid,
-                )
+                self.broadcast_player_state(uuid)
 
     def _tick_weather(self, dt):
         session = self.weather_session
@@ -889,6 +1021,42 @@ class MultiplayerServer:
             return self.skylands_session.take_arrival(token)
         return None
 
+    def _drain_link(self, client):
+        if client is None or not client.alive or getattr(client, "sock", None) is None:
+            return
+        try:
+            while True:
+                data = client.sock.recv(16384)
+                if not data:
+                    break
+                client.in_buffer.extend(data)
+        except (BlockingIOError, OSError):
+            pass
+        for packet in parse_packets(client.in_buffer):
+            self._handle_packet(client, packet)
+
+    def _pump_arrivals(self):
+        """Read dimension-link packets that may still be waiting during login."""
+        if self.clock_client is not None:
+            self.clock_client.pump(self.world)
+            pending = getattr(self.clock_client, "pending_arrivals", None)
+            if pending:
+                self.pending_transfers.update(pending)
+                pending.clear()
+        self._drain_link(self.skylands_client)
+
+    def _await_arrival(self, token, timeout=0.35):
+        token = str(token or "")
+        if not token:
+            return None
+        deadline = time.time() + float(timeout)
+        while True:
+            arrival = self._arrival_for(token)
+            if arrival is not None or time.time() >= deadline:
+                return arrival
+            self._pump_arrivals()
+            time.sleep(0.01)
+
     def _check_dimension_crossings(self):
         if self.world is None:
             return
@@ -913,6 +1081,7 @@ class MultiplayerServer:
                 in_portal = player_touches_portal(self.world, client.pos)
                 if not in_portal:
                     client.portal_armed = True
+                    client.safe_pos = list(client.pos)
                 use_portal = in_portal and getattr(client, "portal_armed", True)
                 if not use_portal and not crossed_skylands_floor(client.pos[1]):
                     continue
@@ -950,6 +1119,7 @@ class MultiplayerServer:
             in_portal = player_touches_portal(self.world, client.pos)
             if not in_portal:
                 client.portal_armed = True
+                client.safe_pos = list(client.pos)
             use_portal = in_portal and getattr(client, "portal_armed", True)
             if not use_portal and not crossed_overworld_ceiling(client.pos[1]):
                 continue
@@ -1002,6 +1172,10 @@ class MultiplayerServer:
                     port = int(packet.get("port") or 0)
                     if port:
                         self.skylands_session.address = (host, port)
+                if packet.get("type") == "time_set" and self.world is not None:
+                    self.broadcast({"type": "time_update", "day_time": float(self.world.day_time)})
+                    if self.world_info is not None:
+                        self.world_info.day_time = float(self.world.day_time)
                 for reply in self.skylands_session.take_outgoing():
                     client.send(reply)
             return
@@ -1014,6 +1188,9 @@ class MultiplayerServer:
             client.username = str(packet.get("username", "Player"))
             client.skin_rgba = decode_skin(packet.get("skin"))
 
+            # Load saved player data early so gamemode restoration can use it
+            saved = self._load_player_data(uuid)
+
             if client in self.pending_clients:
                 self.pending_clients.remove(client)
             self.clients[uuid] = client
@@ -1021,12 +1198,14 @@ class MultiplayerServer:
             # Register player in world
             player = Player(self.world)
             player.apply_identity(uuid, client.skin_rgba)
-            player.gamemode = str(getattr(self, "gamemode", "survival") or "survival").lower()
+            # Restore player's gamemode from saved data; fall back to world gamemode.
+            # A first visit has no player file, so saved is None.
+            saved_mode = saved.get("gamemode") if isinstance(saved, dict) else None
+            player.gamemode = str(saved_mode or self.gamemode or "survival").lower()
             self.world.register_player(player)
 
             # Determine spawn position: personal spawn point, then saved position,
             # then the world spawn point.
-            saved = self._load_player_data(uuid)
             personal = None
             if saved:
                 raw_spawn = saved.get("spawn")
@@ -1058,19 +1237,30 @@ class MultiplayerServer:
                 client.pos = [float(sp_x), float(max(sp_y, ground + 1.0)), float(sp_z)]
                 player.pos = list(client.pos)
 
-            arrival = self._arrival_for(packet.get("transfer"))
+            transfer = packet.get("transfer")
+            arrival = self._await_arrival(transfer) if transfer else None
             if arrival:
                 pos = [float(v) for v in arrival.get("pos", client.pos)]
                 if arrival.get("via") == "portal":
                     from server.skylands import resolve_portal_arrival
 
                     pos = resolve_portal_arrival(self.world, pos)
+                    client.portal_armed = False
                 client.pos = pos
                 client.yaw = float(arrival.get("yaw", client.yaw))
                 client.pitch = float(arrival.get("pitch", client.pitch))
                 player.pos = list(client.pos)
                 player.yaw = client.yaw
                 player.pitch = client.pitch
+            elif transfer:
+                # The player crossed before the link packet arrived. Keep them
+                # out of the portal so the return trip does not fire again.
+                from server.skylands import player_touches_portal, resolve_portal_arrival
+
+                if player_touches_portal(self.world, client.pos):
+                    client.pos = resolve_portal_arrival(self.world, client.pos)
+                    player.pos = list(client.pos)
+                client.portal_armed = False
 
             # Restore health; a saved fatal value means the player respawns.
             try:
@@ -1103,6 +1293,19 @@ class MultiplayerServer:
                     player.saturation = float(saved.get("saturation", 5.0))
                 except (TypeError, ValueError):
                     player.saturation = 5.0
+                from server.arcana import restore_arcana
+
+                restore_arcana(player, saved)
+                raw_home = saved.get("home")
+                if isinstance(raw_home, (list, tuple)) and len(raw_home) >= 3:
+                    try:
+                        player.home_point = [float(raw_home[0]), float(raw_home[1]), float(raw_home[2])]
+                    except (TypeError, ValueError):
+                        player.home_point = None
+                try:
+                    player.silkin_feedings = int(saved.get("silkin_feedings", 0) or 0)
+                except (TypeError, ValueError):
+                    player.silkin_feedings = 0
 
             player.reset_damage_state()
 
@@ -1110,17 +1313,19 @@ class MultiplayerServer:
             existing_players = []
             for other_uuid, other in self.clients.items():
                 if other_uuid != uuid and other.alive:
-                    existing_players.append(
-                        {
-                            "uuid": other.uuid,
-                            "username": other.username,
-                            "pos": list(other.pos),
-                            "yaw": other.yaw,
-                            "pitch": other.pitch,
-                            "skin": encode_skin(other.skin_rgba),
-                            "held": other.held_item,
-                        }
-                    )
+                    other_player = self.world.players.get(other_uuid) if self.world is not None else None
+                    entry = {
+                        "uuid": other.uuid,
+                        "username": other.username,
+                        "pos": list(other_player.pos) if other_player is not None else list(other.pos),
+                        "yaw": other.yaw,
+                        "pitch": other.pitch,
+                        "skin": encode_skin(other.skin_rgba),
+                        "held": other.held_item,
+                    }
+                    if other_player is not None:
+                        entry.update(self._player_bind_fields(other_player))
+                    existing_players.append(entry)
 
             # Send login_ack
             client.send(
@@ -1128,7 +1333,7 @@ class MultiplayerServer:
                     "type": "login_ack",
                     "uuid": uuid,
                     "seed": self.world.seed,
-                    "gamemode": self.gamemode,
+                    "gamemode": player.gamemode,
                     "pos": list(client.pos),
                     "yaw": client.yaw,
                     "pitch": client.pitch,
@@ -1156,6 +1361,7 @@ class MultiplayerServer:
                 "skin": encode_skin(client.skin_rgba),
                 "held": client.held_item,
             }
+            join_msg.update(self._player_bind_fields(player))
             self.broadcast(join_msg, exclude=uuid)
             self.broadcast(
                 {
@@ -1171,9 +1377,22 @@ class MultiplayerServer:
                 return
             bound_player = self.world.players.get(client.uuid) if self.world is not None else None
             if bound_player is not None and bound_player.is_bound():
+                from server.silkin import player_in_cocoon
+
+                if player_in_cocoon(bound_player) and (packet.get("jump") or packet.get("sneak")):
+                    from server.silkin import try_leave_cocoon
+
+                    try_leave_cocoon(bound_player, self.world)
+                    client.pos = list(bound_player.pos)
+                    client.vel = [0.0, 0.0, 0.0]
+                    client.send({"type": "teleport", "pos": list(bound_player.pos), "vel": [0.0, 0.0, 0.0]})
+                    self._send_player_health(client, bound_player)
+                    self.broadcast_player_state(client.uuid)
+                    return
                 client.pos = list(bound_player.pos)
                 client.vel = [0.0, 0.0, 0.0]
                 client.send({"type": "teleport", "pos": list(bound_player.pos), "vel": [0.0, 0.0, 0.0]})
+                self.broadcast_player_state(client.uuid)
                 return
             client.pos = list(packet.get("pos", client.pos))
             client.vel = list(packet.get("vel", client.vel))
@@ -1229,6 +1448,8 @@ class MultiplayerServer:
                 "nock": client.nocked_arrow,
                 "fire": str(getattr(player, "fire_kind", "") or "") if player is not None else "",
             }
+            if player is not None:
+                move_msg.update(self._player_bind_fields(player))
             self.broadcast(move_msg, exclude=client.uuid)
 
         elif p_type == "set_block":
@@ -1336,6 +1557,15 @@ class MultiplayerServer:
                     if always_edible or player.hunger < player.max_hunger:
                         player.eat(nutrition, getattr(item, "saturation", None))
                         self._send_player_health(client, player)
+
+        elif p_type == "drink":
+            actor = self.world.players.get(client.uuid) if self.world is not None else None
+            if actor is None or actor.is_bound() or actor.dead:
+                return
+            fluid_id = str(packet.get("fluid", "") or "")
+            if fluid_id and actor.drink_fluid(fluid_id):
+                self._send_player_health(client, actor)
+                self.broadcast_player_state(client.uuid)
 
         elif p_type == "furnace_open":
             fx = int(packet.get("x", 0))
@@ -1546,6 +1776,43 @@ class MultiplayerServer:
                                     attacker_name = getattr(client, "username", "Player")
                                     self._respawn_client_player(target_client, target_player, cause=f"slain by {attacker_name}")
 
+        elif p_type == "leave_cocoon":
+            actor = self.world.players.get(client.uuid) if self.world is not None else None
+            if actor is None:
+                return
+            from server.silkin import player_in_cocoon, try_leave_cocoon
+
+            if player_in_cocoon(actor) and try_leave_cocoon(actor, self.world):
+                client.pos = list(actor.pos)
+                client.vel = [0.0, 0.0, 0.0]
+                client.send({"type": "teleport", "pos": list(actor.pos), "vel": [0.0, 0.0, 0.0]})
+                self._send_player_health(client, actor)
+
+        elif p_type == "use_cocoon":
+            actor = self.world.players.get(client.uuid) if self.world is not None else None
+            if actor is None or actor.is_bound() or self.world is None:
+                return
+            raw = packet.get("pos") or [packet.get("x"), packet.get("y"), packet.get("z")]
+            try:
+                x, y, z = int(raw[0]), int(raw[1]), int(raw[2])
+            except (TypeError, ValueError, IndexError):
+                return
+            from server.blocks import is_cocoon_bed
+
+            if not is_cocoon_bed(self.world.get_block(x, y, z)):
+                return
+            dist = math.hypot(actor.pos[0] - (x + 0.5), actor.pos[2] - (z + 0.5))
+            if dist > 6.0 or abs(actor.pos[1] - y) > 4.0:
+                return
+            from server.silkin import enter_cocoon
+
+            enter_cocoon(actor, self.world, x, y, z)
+            client.pos = list(actor.pos)
+            client.vel = [0.0, 0.0, 0.0]
+            self.set_player_spawn(client.uuid, actor.get_spawn_point())
+            client.send({"type": "teleport", "pos": list(actor.pos), "vel": [0.0, 0.0, 0.0]})
+            self._send_player_health(client, actor)
+
         elif p_type == "interact_entity":
             actor = self.world.players.get(client.uuid) if self.world is not None else None
             if actor is not None and actor.is_bound():
@@ -1569,6 +1836,14 @@ class MultiplayerServer:
                                 self.broadcast({"type": "mobs_update", "mobs": [entity.to_dict()]})
                         if hasattr(entity, "feed") and entity.feed(item_id):
                             self.broadcast({"type": "mobs_update", "mobs": [entity.to_dict()]})
+                        from server.silkin import SILKIN_COLOR, begin_talk, is_silkin
+
+                        if is_silkin(entity):
+                            from server.silkin import talk_state
+
+                            line = begin_talk(entity, actor)
+                            if line:
+                                client.send({"type": "talk", **talk_state(entity, actor, line)})
 
         elif p_type == "chat":
             text = str(packet.get("message", "")).strip()
@@ -1600,6 +1875,23 @@ class MultiplayerServer:
                         "text": text,
                     }
                 )
+                from server.silkin import SILKIN_COLOR, try_chat
+
+                player = self.world.players.get(client.uuid) if self.world is not None else None
+                reply = try_chat(self.world, player, text) if player is not None else None
+                if reply:
+                    from server.silkin import nearby_talk_target, talk_state
+
+                    payload = {
+                        "type": "chat",
+                        "sender": "Silkin",
+                        "text": reply,
+                        "color": list(SILKIN_COLOR),
+                    }
+                    target = nearby_talk_target(self.world, player)
+                    if target is not None:
+                        payload.update(talk_state(target, player, reply))
+                    client.send(payload)
 
         elif p_type == "disconnect":
             self._disconnect_client(client)
@@ -1740,6 +2032,10 @@ class MultiplayerServer:
             if self.weather_client is client:
                 self.weather_client = None
             return
+        if getattr(client, "transferring", False):
+            safe = getattr(client, "safe_pos", None)
+            if safe is not None:
+                client.pos = list(safe)
         self._save_player_data(client)
         client.close()
         self.open_furnaces.pop(client.uuid, None)

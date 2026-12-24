@@ -53,6 +53,21 @@ def save_servers(servers, folder=None):
         pass
 
 
+def exit_with_parent():
+    """Ask the kernel to stop this process when the server that spawned it exits."""
+    import ctypes
+    import os
+    import signal
+
+    try:
+        libc = ctypes.CDLL(None)
+        libc.prctl(1, signal.SIGTERM)
+    except (AttributeError, OSError):
+        return
+    if os.getppid() == 1:
+        raise SystemExit(0)
+
+
 def parse_address(address, default_port=DEFAULT_PORT):
     raw = str(address or "").strip()
     if not raw:

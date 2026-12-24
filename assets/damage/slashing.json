@@ -1,0 +1,24 @@
+{
+  "id": "slashing",
+  "name": "Slashing",
+  "kind": "combat",
+  "damage": 1.0,
+  "weapons": [
+    "sword",
+    "axe"
+  ],
+  "priority": 2,
+  "vs": {
+    "blunt": 1.1,
+    "piercing": 1.25
+  },
+  "effect_modifiers": {
+    "poison": {
+      "duration": 0.75
+    },
+    "regeneration": {
+      "duration": 1.0
+    }
+  },
+  "message": "was cut down"
+}

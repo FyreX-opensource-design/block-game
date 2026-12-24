@@ -57,6 +57,11 @@ class SkylandsSession:
             port = int(packet.get("port") or 0)
             if port:
                 self.address = (host, port)
+        elif kind == "time_set":
+            try:
+                self.world.day_time = float(packet.get("day_time", self.world.day_time)) % 24000.0
+            except (TypeError, ValueError):
+                pass
         elif kind == "player_arrive":
             token = str(packet.get("token") or "")
             if token:

@@ -1,0 +1,23 @@
+{
+  "id": "ink_cap_fence",
+  "lang": "block.ink_cap_fence",
+  "tab": [
+    "building"
+  ],
+  "model": "fence_post",
+  "type": "fence",
+  "solid": true,
+  "hardness": 2.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "sound": "wood",
+  "loot_table": "blocks/ink_cap_fence",
+  "properties": {
+    "fence": true
+  },
+  "textures": {
+    "top": "ink_cap_planks",
+    "side": "ink_cap_planks",
+    "texture": "ink_cap_planks"
+  }
+}

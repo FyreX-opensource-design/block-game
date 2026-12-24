@@ -1,0 +1,11 @@
+{
+  "id": "glowcap_planks",
+  "type": "crafting_shapeless",
+  "ingredients": [
+    "glowcap_stem"
+  ],
+  "result": {
+    "item": "glowcap_planks",
+    "count": 4
+  }
+}

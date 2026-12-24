@@ -1,0 +1,19 @@
+{
+  "id": "splash_bottle",
+  "name": "Splash Bottle",
+  "lang": "item.splash_bottle",
+  "tab": [
+    "tools",
+    "potions"
+  ],
+  "model": "flat",
+  "texture": "splash_bottle",
+  "max_stack": 16,
+  "left": "none",
+  "right": "use",
+  "durability": 0,
+  "mining_level": 0,
+  "mining_speed": 1,
+  "attack": 0,
+  "food": 0
+}

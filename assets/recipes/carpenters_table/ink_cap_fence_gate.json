@@ -1,0 +1,16 @@
+{
+  "id": "ink_cap_fence_gate",
+  "type": "carpenters_table",
+  "pattern": [
+    "S#S",
+    "S#S"
+  ],
+  "key": {
+    "#": "ink_cap_planks",
+    "S": "#sticks"
+  },
+  "result": {
+    "item": "ink_cap_fence_gate",
+    "count": 1
+  }
+}

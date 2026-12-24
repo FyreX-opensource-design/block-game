@@ -1,0 +1,16 @@
+{
+  "id": "simple_dungeon",
+  "chance": 0.0035,
+  "surface": false,
+  "flatten": false,
+  "y_offset": -8,
+  "world_types": [
+    "default",
+    "superflat"
+  ],
+  "dimensions": [
+    "overworld"
+  ],
+  "seed_offset": 27149,
+  "start_template": "simple_middle"
+}

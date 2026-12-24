@@ -32,8 +32,14 @@ return {
     dimensions = { "skylands" },
     weight = 4,
     biomes = { "sky_meadow", "golden_grove", "silver_woods", "bronze_highlands", "platinum_peaks", "palladium_savanna" },
-    blocks = { "holygrass", "holysoil" },
+    blocks = { "holygrass", "holysoil", "holystone" },
     headroom = 3,
     group_size = { 1, 2 },
+    light = {
+      sky = { max = 7 },
+      green = { max = 7 },
+      blue = { max = 7 },
+      uv = { max = 7 },
+    },
   },
 }

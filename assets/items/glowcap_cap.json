@@ -1,0 +1,11 @@
+{
+  "id": "glowcap_cap",
+  "lang": "block.glowcap_cap",
+  "tab": "natural",
+  "model": "block",
+  "block": "glowcap_cap",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

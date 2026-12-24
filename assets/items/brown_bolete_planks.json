@@ -1,0 +1,11 @@
+{
+  "id": "brown_bolete_planks",
+  "lang": "block.brown_bolete_planks",
+  "tab": "building",
+  "model": "block",
+  "block": "brown_bolete_planks",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

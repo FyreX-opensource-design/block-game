@@ -1,0 +1,15 @@
+{
+  "id": "wither",
+  "name": "Wither",
+  "color": [
+    40,
+    30,
+    30
+  ],
+  "harmful": true,
+  "tick": {
+    "interval": 2.0,
+    "damage": 1,
+    "damage_type": "magic"
+  }
+}

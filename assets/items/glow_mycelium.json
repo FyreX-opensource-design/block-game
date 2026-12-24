@@ -1,0 +1,11 @@
+{
+  "id": "glow_mycelium",
+  "lang": "block.glow_mycelium",
+  "tab": "natural",
+  "model": "block",
+  "block": "glow_mycelium",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

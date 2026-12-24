@@ -1,0 +1,19 @@
+{
+  "id": "ink_cap_planks_stairs",
+  "lang": "block.ink_cap_planks_stairs",
+  "type": "stairs",
+  "tab": [
+    "building"
+  ],
+  "model": "stairs",
+  "hardness": 2.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "sound": "wood",
+  "loot_table": "blocks/ink_cap_planks_stairs",
+  "textures": {
+    "top": "ink_cap_planks",
+    "side": "ink_cap_planks",
+    "bottom": "ink_cap_planks"
+  }
+}

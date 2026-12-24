@@ -1,0 +1,11 @@
+{
+  "id": "ink_cap_planks",
+  "lang": "block.ink_cap_planks",
+  "tab": "building",
+  "model": "block",
+  "block": "ink_cap_planks",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

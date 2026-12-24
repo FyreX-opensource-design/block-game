@@ -69,6 +69,11 @@ class TestSurvivalFeatures(unittest.TestCase):
         frame = menu._create(800, 600)
         actions = [hit.action for hit in frame.hits]
         self.assertIn("toggle-gamemode", actions)
+        self.assertIn("toggle-world-type", actions)
+        menu.apply("toggle-world-type")
+        self.assertEqual(menu.world_type, "superflat")
+        menu.apply("toggle-world-type")
+        self.assertEqual(menu.world_type, "default")
 
     def test_block_attributes(self):
         stone = BLOCKS.get("stone")

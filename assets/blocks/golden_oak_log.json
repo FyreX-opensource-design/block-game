@@ -14,6 +14,15 @@
   "properties": {
     "rotation": "axis"
   },
+  "animation": [
+    "golden_oak_log_side",
+    "golden_oak_log_side_1",
+    "golden_oak_log_side_2",
+    "golden_oak_log_side_3",
+    "golden_oak_log_side_4"
+  ],
+  "frame_rate": 0.3,
+  "render_kind": 6,
   "textures": {
     "top": "golden_oak_log_top",
     "side": "golden_oak_log_side",

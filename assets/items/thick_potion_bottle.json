@@ -1,0 +1,18 @@
+{
+  "id": "thick_potion_bottle",
+  "name": "Thick Potion",
+  "lang": "item.thick_potion_bottle",
+  "tab": [
+    "potions"
+  ],
+  "model": "flat",
+  "texture": "thick_potion_bottle",
+  "max_stack": 16,
+  "left": "none",
+  "right": "use",
+  "durability": 0,
+  "mining_level": 0,
+  "mining_speed": 1,
+  "attack": 0,
+  "food": 0
+}

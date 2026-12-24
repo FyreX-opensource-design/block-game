@@ -1,0 +1,12 @@
+{
+  "id": "milk_cure",
+  "name": "Milk",
+  "color": [
+    250,
+    250,
+    245
+  ],
+  "beneficial": true,
+  "instant": true,
+  "clears": true
+}

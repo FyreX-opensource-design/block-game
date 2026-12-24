@@ -20,9 +20,20 @@ def look_at(eye, target, up=(0.0, 1.0, 0.0)):
     target = np.asarray(target, dtype=np.float64)
     up = np.asarray(up, dtype=np.float64)
     forward = target - eye
-    forward /= np.linalg.norm(forward)
+    length = float(np.linalg.norm(forward))
+    if length < 1e-8:
+        forward = np.array([0.0, 0.0, -1.0], dtype=np.float64)
+    else:
+        forward = forward / length
     right = np.cross(forward, up)
-    right /= np.linalg.norm(right)
+    right_len = float(np.linalg.norm(right))
+    if right_len < 1e-8:
+        fallback = np.array([0.0, 1.0, 0.0], dtype=np.float64)
+        if abs(float(forward[1])) > 0.9:
+            fallback = np.array([1.0, 0.0, 0.0], dtype=np.float64)
+        right = np.cross(forward, fallback)
+        right_len = float(np.linalg.norm(right))
+    right = right / max(right_len, 1e-8)
     true_up = np.cross(right, forward)
     matrix = np.eye(4, dtype=np.float32)
     matrix[0, 0:3] = right

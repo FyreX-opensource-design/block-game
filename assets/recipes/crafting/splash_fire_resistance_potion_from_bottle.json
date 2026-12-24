@@ -1,0 +1,12 @@
+{
+  "id": "splash_fire_resistance_potion_from_bottle",
+  "type": "crafting_shapeless",
+  "ingredients": [
+    "fire_resistance_potion_bottle",
+    "sulfur"
+  ],
+  "result": {
+    "item": "splash_fire_resistance_potion_bottle",
+    "count": 1
+  }
+}

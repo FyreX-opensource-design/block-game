@@ -306,7 +306,7 @@ class TestWalls(unittest.TestCase):
 
     def test_held_wall_model(self):
         matrix = np.eye(4, dtype=np.float32)
-        mesh, kind = held_item_mesh("cobble_wall", matrix)
+        ((mesh, colors), kind) = held_item_mesh("cobble_wall", matrix)
         self.assertEqual(kind, "block")
         verts, indices = mesh
         self.assertGreater(len(verts), 0)

@@ -1,0 +1,14 @@
+{
+  "id": "strange",
+  "name": "Strange Potion",
+  "fluid": "strange_potion",
+  "color": [
+    48,
+    138,
+    132
+  ],
+  "duration": 0,
+  "amplifier": 0,
+  "splash": true,
+  "effects": []
+}

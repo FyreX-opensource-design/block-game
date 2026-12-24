@@ -1,6 +1,7 @@
 import math
 
 from server.damage import DEFAULT_MAX_HEALTH, get_damage_type
+from server.effects import EffectSet
 
 GRAVITY = 28.0
 JUMP = 8.5
@@ -66,8 +67,11 @@ class Player:
         self.held_item = ""
         self.skin = None
         self.gamemode = None
-        # Personal spawn point set with /spawnpoint; used on join and /home.
+        # Bed/cocoon spawn. /home uses home_point, a personal warp.
         self.spawn_point = None
+        self.home_point = None
+        self.silkin_feedings = 0
+        self.cocoon_pos = None
         # Survival health. Damage types live in assets/damage (see server.damage).
         self.max_health = float(DEFAULT_MAX_HEALTH)
         self.health = float(DEFAULT_MAX_HEALTH)
@@ -90,6 +94,10 @@ class Player:
         self.bound_time = 0.0
         self.bound_kind = ""
         self.carried_by = None
+        self.talking_to = ""
+        self.arcana = None
+        self.max_arcana = None
+        self.effects = EffectSet()
 
     @property
     def effective_gamemode(self):
@@ -143,6 +151,18 @@ class Player:
     def clear_spawn_point(self):
         self.spawn_point = None
 
+    def set_home_point(self, x, y, z):
+        self.home_point = [float(x), float(y), float(z)]
+        return list(self.home_point)
+
+    def get_home_point(self):
+        if not self.home_point:
+            return None
+        return [float(v) for v in self.home_point]
+
+    def clear_home_point(self):
+        self.home_point = None
+
     # ------------------------------------------------------------------
     # Health and environmental damage
     # ------------------------------------------------------------------
@@ -160,12 +180,35 @@ class Player:
             return 0.0
         return max(0.0, min(1.0, float(self.health) / float(self.max_health)))
 
+    def health_boost(self):
+        boost = 0.0
+        if getattr(self, "effects", None) is not None:
+            boost = max(0.0, float(self.effects.modifier("max_health") or 0.0))
+        synced = max(0.0, float(getattr(self, "_net_health_boost", 0.0) or 0.0))
+        return max(boost, synced)
+
+    def health_cap(self):
+        return float(self.max_health) + self.health_boost()
+
+    def sync_health_boost(self):
+        """Grant Health Boost hearts when the effect starts, and drop them when it ends."""
+        boost = self.health_boost()
+        previous = float(getattr(self, "_health_boost_seen", 0.0) or 0.0)
+        if boost > previous:
+            self.health = min(self.health_cap(), float(self.health) + (boost - previous))
+        elif boost < previous:
+            self.health = min(float(self.health), self.health_cap())
+            self.dead = self.health <= 0.0
+        self._health_boost_seen = boost
+        return boost
+
     def set_health(self, value):
         try:
             value = float(value)
         except (TypeError, ValueError):
             value = self.max_health
-        self.health = max(0.0, min(float(self.max_health), value))
+        cap = self.health_cap()
+        self.health = max(0.0, min(cap, value))
         self.dead = self.health <= 0.0
         return self.health
 
@@ -241,6 +284,7 @@ class Player:
     def bind(self, duration, kind="venom"):
         self.bound_time = max(float(self.bound_time), float(duration))
         self.bound_kind = str(kind or "venom")
+        self.vel = [0.0, 0.0, 0.0]
 
     def is_bound(self):
         return float(getattr(self, "bound_time", 0.0) or 0.0) > 0.0 or self.carried_by is not None
@@ -250,16 +294,93 @@ class Player:
         if carrier is not None:
             if not getattr(carrier, "alive", True) or getattr(carrier, "dead", False):
                 self.carried_by = None
-                if self.bound_kind == "silk":
+                if self.bound_kind in ("silk", "silkin_silk", "swallowed", "constrict"):
                     self.bound_time = 0.0
                     self.bound_kind = ""
             else:
-                self.pos = [carrier.pos[0], carrier.pos[1] + 0.35, carrier.pos[2]]
+                from server.silkin import prey_hold_pos
+
+                self.pos = prey_hold_pos(carrier, self.bound_kind)
                 self.vel = [0.0, 0.0, 0.0]
         if self.bound_time > 0.0:
             self.bound_time = max(0.0, self.bound_time - max(0.0, float(dt)))
             if self.bound_time <= 0.0 and self.carried_by is None:
                 self.bound_kind = ""
+
+    def standing_fluid(self):
+        if self.world is None:
+            return ""
+        from server.fluid import get_fluid_type
+
+        x = math.floor(self.pos[0])
+        y = math.floor(self.pos[1] + 0.05)
+        z = math.floor(self.pos[2])
+        return get_fluid_type(self.world.get_block(x, y, z)) or ""
+
+    def drink_fluid(self, fluid_id):
+        """Apply a fluid's drink/contact effects once (bucket or bottle sip)."""
+        from server.potions import apply_potion_from_fluid
+        from server.effects import apply_fluid_contact
+
+        if apply_potion_from_fluid(self, fluid_id, splash=False):
+            return True
+        return apply_fluid_contact(self, fluid_id, drink=True)
+
+    def _apply_standing_fluid_effects(self):
+        from server.effects import apply_fluid_contact
+
+        apply_fluid_contact(self, self.standing_fluid(), drink=False)
+
+    def status_effects(self):
+        """Active potion effects plus binds, for the HUD."""
+        from server.effects import EFFECTS
+
+        rows = []
+        effects = getattr(self, "effects", None)
+        if effects is not None:
+            for inst in effects:
+                spec = EFFECTS.get(inst.id)
+                name = spec.name if spec is not None else inst.id.replace("_", " ").title()
+                color = spec.color if spec is not None else (180, 180, 180)
+                rows.append(
+                    {
+                        "id": inst.id,
+                        "name": name,
+                        "duration": float(inst.duration),
+                        "amplifier": int(inst.amplifier),
+                        "color": tuple(int(c) for c in color[:3]),
+                        "beneficial": bool(spec.beneficial) if spec is not None else True,
+                    }
+                )
+        if self.is_bound():
+            kind = self.bound_kind or "bound"
+            names = {
+                "silk": "Silk Wrap",
+                "silkin_silk": "Silkin Silk",
+                "venom": "Venom Bind",
+                "swallowed": "Swallowed",
+                "constrict": "Constriction",
+                "cocoon_bed": "Cocoon",
+            }
+            colors = {
+                "silk": (196, 48, 168),
+                "silkin_silk": (196, 176, 128),
+                "venom": (86, 168, 42),
+                "swallowed": (92, 28, 48),
+                "constrict": (148, 48, 48),
+                "cocoon_bed": (214, 196, 168),
+            }
+            rows.append(
+                {
+                    "id": kind,
+                    "name": names.get(kind, kind.replace("_", " ").title()),
+                    "duration": float(self.bound_time or 0.0),
+                    "amplifier": 0,
+                    "color": colors.get(kind, (200, 200, 200)),
+                    "beneficial": False,
+                }
+            )
+        return rows
 
     def _touching_water(self):
         """Water puts a body out. Lava is a fluid too, and it does not."""
@@ -317,7 +438,12 @@ class Player:
         if not block_id or block_id == AIR:
             return False
         block = BLOCKS.get(block_id)
-        return block is not None and bool(getattr(block, "solid", False))
+        if block is None or not bool(getattr(block, "solid", False)):
+            return False
+        props = getattr(block, "properties", None) or {}
+        if props.get("leaf"):
+            return False
+        return True
 
     def is_touching_cactus(self, margin=0.08):
         """Return True when player bounding box touches or intersects a cactus block."""
@@ -350,6 +476,11 @@ class Player:
             return 0.0
         if amount <= 0:
             return 0.0
+        if getattr(self, "effects", None) is not None and damage_type is not None:
+            dtype_id = getattr(damage_type, "id", damage_type)
+            amount *= max(0.0, float(self.effects.damage_taken(dtype_id)))
+            if amount <= 0:
+                return 0.0
         before = self.health
         self.health = max(0.0, self.health - amount)
         self.hurt_time = 0.4
@@ -366,6 +497,11 @@ class Player:
         """
         events = []
         self.hurt_time = max(0.0, self.hurt_time - max(0.0, float(dt)))
+        from server.silkin import regen_arcana, tick_cocoon_rest
+
+        regen_arcana(self, dt)
+        self.sync_health_boost()
+        tick_cocoon_rest(self, dt)
         if not self.survival or self.dead:
             self.reset_damage_state()
             return events
@@ -459,11 +595,27 @@ class Player:
             self._lava_timer = 0.0
 
         # Natural health regeneration when well-fed (hunger >= 18)
-        if self.hunger >= 18.0 and self.health < self.max_health:
+        boost = 0.0
+        if getattr(self, "effects", None) is not None:
+            boost = max(0.0, float(self.effects.modifier("max_health") or 0.0))
+        cap = float(self.max_health) + boost
+        blessed = (
+            int(getattr(self, "silkin_feedings", 0) or 0) >= 2
+            and self.hunger > 15.0
+            and getattr(self, "effects", None) is not None
+            and self.effects.has("health_boost")
+        )
+        regen_need = 15.0 if blessed else 18.0
+        regen_wait = 2.0 if blessed else 4.0
+        from server.silkin import player_in_cocoon
+
+        if player_in_cocoon(self):
+            self._regen_timer = 0.0
+        elif self.hunger >= regen_need and self.health < cap:
             self._regen_timer += max(0.0, float(dt))
-            if self._regen_timer >= 4.0:
+            if self._regen_timer >= regen_wait:
                 self._regen_timer = 0.0
-                self.set_health(self.health + 1.0)
+                self.set_health(min(cap, self.health + 1.0))
                 self.add_exhaustion(3.0)
         else:
             self._regen_timer = 0.0
@@ -486,12 +638,16 @@ class Player:
 
         return events
 
-    def respawn_position(self):
-        """Where this player should reappear after dying."""
+    def respawn_position(self, world=None):
+        """Where this player should reappear after dying.
+
+        A bed or cocoon spawn wins. Otherwise use ``world`` (the overworld when
+        dying in the skylands) or the player's current world.
+        """
         spawn = self.get_spawn_point()
         if spawn is not None:
             return spawn
-        world = self.world
+        world = world if world is not None else self.world
         if world is not None and hasattr(world, "get_spawn_point"):
             try:
                 x, y, z = world.get_spawn_point()
@@ -517,6 +673,8 @@ class Player:
         self.bound_time = 0.0
         self.bound_kind = ""
         self.carried_by = None
+        if getattr(self, "effects", None) is not None:
+            self.effects.clear()
         self.reset_damage_state()
         return list(self.pos)
 
@@ -714,20 +872,50 @@ class Player:
     def update(self, dt):
         inp = self.input
         self.tick_bind(dt)
+        if getattr(self, "effects", None) is not None:
+            self.effects.tick(dt, host=self)
+            fluid_id = self.standing_fluid()
+            if fluid_id:
+                from server.effects import apply_fluid_contact
+
+                apply_fluid_contact(self, fluid_id, drink=False)
+        speed_scale = 1.0
+        jump_scale = 1.0
+        gravity_scale = 1.0
+        if getattr(self, "effects", None) is not None:
+            speed_scale = max(0.15, 1.0 + self.effects.modifier("speed"))
+            jump_scale = max(0.4, 1.0 + self.effects.modifier("jump"))
+            gravity_scale = max(0.15, 1.0 + self.effects.modifier("gravity"))
         if self.is_bound():
-            inp.forward = False
-            inp.back = False
-            inp.left = False
-            inp.right = False
-            inp.jump = False
-            inp.sprint = False
-            inp.sneak = False
-            inp.down = False
+            from server.silkin import COCOON_BED, leave_cocoon
+
+            if str(getattr(self, "bound_kind", "") or "") == COCOON_BED and (inp.jump or inp.sneak):
+                from server.silkin import try_leave_cocoon
+
+                try_leave_cocoon(self)
+            else:
+                inp.forward = False
+                inp.back = False
+                inp.left = False
+                inp.right = False
+                inp.jump = False
+                inp.sprint = False
+                inp.sneak = False
+                inp.down = False
+            if str(getattr(self, "bound_kind", "") or "") == COCOON_BED:
+                from server.silkin import hold_cocoon_pose
+
+                self.vel = [0.0, 0.0, 0.0]
+                hold_cocoon_pose(self)
+                return
             if self.carried_by is not None:
+                from server.silkin import prey_hold_pos
+
                 carrier = self.carried_by
-                self.pos = [carrier.pos[0], carrier.pos[1] + 0.35, carrier.pos[2]]
+                self.pos = prey_hold_pos(carrier, self.bound_kind)
                 self.vel = [0.0, 0.0, 0.0]
                 return
+            self.vel = [0.0, 0.0, 0.0]
         sneaking = bool(getattr(inp, "sneak", False))
         self.eye = SNEAK_EYE if sneaking else EYE
         if sneaking:
@@ -747,7 +935,7 @@ class Player:
         in_water = self.in_water()
 
         if in_water:
-            speed = (SNEAK if sneaking else (SPRINT if inp.sprint else WALK)) * 0.65
+            speed = (SNEAK if sneaking else (SPRINT if inp.sprint else WALK)) * 0.65 * speed_scale
             self.vel[0] = (rx * ix + fx * iz) * speed
             self.vel[2] = (rz * ix + fz * iz) * speed
 
@@ -820,18 +1008,19 @@ class Player:
                 speed = SNEAK
             else:
                 speed = SPRINT if inp.sprint else WALK
+            speed *= speed_scale
             self.vel[0] = (rx * ix + fx * iz) * speed
             self.vel[2] = (rz * ix + fz * iz) * speed
 
             jumping = inp.jump and self.on_ground
             if jumping:
-                self.vel[1] = JUMP
+                self.vel[1] = JUMP * jump_scale
                 self.on_ground = False
                 if self.survival:
                     self.add_exhaustion(0.2 if inp.sprint else 0.05)
             elif self.on_ground and self.vel[1] < 0:
                 self.vel[1] = 0.0
-            self.vel[1] -= GRAVITY * dt
+            self.vel[1] -= GRAVITY * gravity_scale * dt
             if self.vel[1] < -40:
                 self.vel[1] = -40
 
@@ -859,9 +1048,10 @@ class Player:
             if self.on_ground and self.vel[1] < 0:
                 self.vel[1] = 0.0
 
-        from server.collision import separate_from_bodies
+        if not self.is_bound():
+            from server.collision import separate_from_bodies
 
-        separate_from_bodies(self, self.world)
+            separate_from_bodies(self, self.world)
 
         if self.on_ground and self.world is not None:
             by = math.floor(self.pos[1] - 0.05)

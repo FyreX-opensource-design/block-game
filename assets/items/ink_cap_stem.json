@@ -1,0 +1,14 @@
+{
+  "id": "ink_cap_stem",
+  "lang": "block.ink_cap_stem",
+  "tab": [
+    "building",
+    "natural"
+  ],
+  "model": "block",
+  "block": "ink_cap_stem",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

@@ -1,0 +1,19 @@
+{
+  "id": "brown_bolete_planks_stairs",
+  "lang": "block.brown_bolete_planks_stairs",
+  "type": "stairs",
+  "tab": [
+    "building"
+  ],
+  "model": "stairs",
+  "hardness": 2.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "sound": "wood",
+  "loot_table": "blocks/brown_bolete_planks_stairs",
+  "textures": {
+    "top": "brown_bolete_planks",
+    "side": "brown_bolete_planks",
+    "bottom": "brown_bolete_planks"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "id": "ink_cap_planks_vertical_slab",
+  "type": "carpenters_table",
+  "pattern": [
+    "#",
+    "#",
+    "#"
+  ],
+  "key": {
+    "#": "ink_cap_planks_slab"
+  },
+  "result": {
+    "item": "ink_cap_planks_vertical_slab",
+    "count": 3
+  }
+}

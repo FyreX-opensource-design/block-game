@@ -1,0 +1,29 @@
+{
+  "id": "campfire",
+  "lang": "block.campfire",
+  "tab": "machines",
+  "model": "campfire",
+  "render": "cutout",
+  "hardness": 2.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "sound": "wood",
+  "station": "campfire",
+  "light_opacity": 0,
+  "properties": {
+    "campfire": true,
+    "rotation": "horizontal",
+    "tags": [
+      "campfires"
+    ]
+  },
+  "textures": {
+    "ash": "campfire_top",
+    "log": "oak_log_side",
+    "log_top": "oak_log_top",
+    "top": "campfire_top",
+    "side": "campfire_side",
+    "front": "campfire_front",
+    "bottom": "campfire_side"
+  }
+}

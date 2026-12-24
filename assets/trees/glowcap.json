@@ -1,0 +1,17 @@
+{
+  "id": "glowcap",
+  "shape": "mushroom",
+  "trunk": "glowcap_stem",
+  "leaves": "glowcap_cap",
+  "trunk_min": 4,
+  "trunk_extra": 2,
+  "extra_threshold": 0.45,
+  "radius": 3,
+  "leaf_down": 1,
+  "leaf_up": 1,
+  "valid_blocks": [
+    "glow_mycelium",
+    "holygrass",
+    "holysoil"
+  ]
+}

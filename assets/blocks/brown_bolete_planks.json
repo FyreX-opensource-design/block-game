@@ -1,0 +1,16 @@
+{
+  "id": "brown_bolete_planks",
+  "lang": "block.brown_bolete_planks",
+  "tab": "building",
+  "model": "cube",
+  "hardness": 2.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "loot_table": "blocks/brown_bolete_planks",
+  "sound": "wood",
+  "textures": {
+    "top": "brown_bolete_planks",
+    "side": "brown_bolete_planks",
+    "bottom": "brown_bolete_planks"
+  }
+}

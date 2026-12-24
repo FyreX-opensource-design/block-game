@@ -598,6 +598,25 @@ Structures stamp a fixed set of blocks into the world during chunk generation. F
 }
 ```
 
+World-gen stamps skip `structure_void`. Air still clears the cell. Templates saved from a structure block can also live in the world folder (`structures/<id>.json`) and are loaded from there first, then from `assets/structures`.
+
+### In-game structure tools
+
+How to use them in creative is in `docs/FEATURES.md` (section 15). The blocks are `structure_block`, `jigsaw`, `data_block`, and `structure_void`. Saved templates store `blocks` plus `markers` (jigsaw names, facings, pools, and data-block loot or mob). Jigsaw pools are JSON in `assets/template_pools/` or the world `template_pools/` folder:
+
+```json
+{
+  "id": "rooms",
+  "elements": [
+    { "structure": "room_wing", "weight": 1 }
+  ]
+}
+```
+
+### World types (`assets/world_types/`)
+
+Each JSON file is a selectable world generator. `id` is the type id. `generator` is `noise` or `flat`. Optional flags: `caves`, `features`, `structures`, `decorations`, `trees`. Flat types list `layers` as `{ "block": "dirt", "height": 2 }`. Superflat is bedrock, two dirt, and grass. The create-world screen cycles types in `default`, `superflat`, then any extra files.
+
 ---
 
 ## 10. Loot Tables (`assets/loot/`)

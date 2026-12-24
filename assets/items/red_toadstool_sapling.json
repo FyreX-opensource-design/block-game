@@ -1,0 +1,14 @@
+{
+  "id": "red_toadstool_sapling",
+  "lang": "block.red_toadstool_sapling",
+  "tab": [
+    "natural"
+  ],
+  "model": "flat",
+  "block": "red_toadstool_sapling",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0,
+  "texture": "red_toadstool_sapling"
+}

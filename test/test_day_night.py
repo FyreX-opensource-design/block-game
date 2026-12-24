@@ -102,6 +102,23 @@ class TestDayNightCycle(unittest.TestCase):
         cmd.execute(ctx, "/time set 4500")
         self.assertEqual(w.day_time, 4500.0)
 
+    def test_time_command_sets_overworld_clock_from_skylands(self):
+        cmd = CommandHandler()
+        overworld = World(seed=123, day_time=1000.0, caves=[], load_entities=False)
+        sky = World(seed=123, day_time=1000.0, dimension="skylands", caves=[], load_entities=False)
+        sky.clock_slave = True
+        ctx = CommandContext(sender="Player", world=sky)
+        ctx.app = MagicMock()
+        ctx.app.overworld = overworld
+        ctx.app.skylands = sky
+        ctx.app.world = sky
+        ctx.app._persist_world = MagicMock()
+
+        cmd.execute(ctx, "/time set night")
+        self.assertEqual(overworld.day_time, 13000.0)
+        self.assertEqual(sky.day_time, 13000.0)
+        ctx.app._persist_world.assert_called()
+
     def test_sun_and_moon_textures_exist(self):
         sun_path = ASSETS / "textures" / "sun.png"
         moon_path = ASSETS / "textures" / "moon.png"

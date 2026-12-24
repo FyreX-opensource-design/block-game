@@ -302,10 +302,9 @@ def pit_contents_text(pit):
         lines.append(f"{_item_name(stack_id(pit.input))} ×{stack_count(pit.input)}")
     if pit.fire_kind:
         lines.append("Firing")
-    elif (
-        pit.fiber_total >= PIT_RULES.fiber_count
-        and pit.logs >= PIT_RULES.log_count
-        and stack_count(pit.input) > 0
+    elif pit_is_packed(pit) and any(
+        find_pit_recipe(stack_id(pit.input), pit.log_id, kind) is not None
+        for kind in FIRE_TYPES
     ):
         lines.append("Ready to light")
     return "\n".join(lines)

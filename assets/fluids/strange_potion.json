@@ -1,0 +1,11 @@
+{
+  "id": "strange_potion",
+  "block": "strange_potion",
+  "flow_distance": 5,
+  "speed": 0.8,
+  "dropoff_distance": 2,
+  "infinite_source": false,
+  "push_strength": 0.4,
+  "effects": [],
+  "contact_duration": 4.0
+}

@@ -1,0 +1,16 @@
+{
+  "id": "wood_cauldron",
+  "type": "crafting_shaped",
+  "pattern": [
+    "P P",
+    "P P",
+    "PPP"
+  ],
+  "key": {
+    "P": "planks"
+  },
+  "result": {
+    "item": "wood_cauldron",
+    "count": 1
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "id": "glowcap_fence",
+  "lang": "block.glowcap_fence",
+  "tab": [
+    "building"
+  ],
+  "model": "fence_post",
+  "type": "fence",
+  "solid": true,
+  "hardness": 2.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "sound": "wood",
+  "loot_table": "blocks/glowcap_fence",
+  "properties": {
+    "fence": true
+  },
+  "textures": {
+    "top": "glowcap_planks",
+    "side": "glowcap_planks",
+    "texture": "glowcap_planks"
+  }
+}

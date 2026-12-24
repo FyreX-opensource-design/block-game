@@ -1,0 +1,17 @@
+{
+  "id": "mycelium",
+  "lang": "block.mycelium",
+  "tab": "natural",
+  "model": "cube",
+  "soil": true,
+  "hardness": 0.6,
+  "tool": "shovel",
+  "mining_level": 0,
+  "loot_table": "blocks/mycelium",
+  "sound": "grass",
+  "textures": {
+    "top": "mycelium_top",
+    "side": "mycelium_side",
+    "bottom": "dirt"
+  }
+}

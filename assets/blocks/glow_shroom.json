@@ -1,0 +1,32 @@
+{
+  "id": "glow_shroom",
+  "lang": "block.glow_shroom",
+  "tab": "natural",
+  "model": "cross",
+  "render": "cutout",
+  "solid": false,
+  "hardness": 0.0,
+  "tool": "none",
+  "mining_level": 0,
+  "loot_table": "blocks/glow_shroom",
+  "fluid_breakable": true,
+  "plant": true,
+  "requires_soil": true,
+  "sound": "grass",
+  "textures": {
+    "cross": "glow_shroom"
+  },
+  "light": {
+    "r": 2,
+    "g": 8,
+    "b": 7,
+    "uv": 10,
+    "ir": 0
+  },
+  "fluorescence": {
+    "texture": "glow_shroom_glow",
+    "start": 1,
+    "full": 5,
+    "strength": 1
+  }
+}

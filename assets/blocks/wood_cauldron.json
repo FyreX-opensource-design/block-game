@@ -1,0 +1,31 @@
+{
+  "id": "wood_cauldron",
+  "lang": "block.wood_cauldron",
+  "tab": "machines",
+  "model": "cauldron",
+  "render": "cutout",
+  "light_opacity": 2,
+  "hardness": 2.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "sound": "wood",
+  "station": "cauldron",
+  "properties": {
+    "cauldron": true,
+    "heat_speed": 0.7,
+    "fluids": [
+      "water",
+      "milk",
+      "#potions"
+    ],
+    "tags": [
+      "cauldrons"
+    ]
+  },
+  "textures": {
+    "top": "wood_cauldron_top",
+    "bottom": "wood_cauldron_side",
+    "side": "wood_cauldron_side",
+    "inside": "wood_cauldron_side"
+  }
+}

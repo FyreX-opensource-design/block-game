@@ -67,6 +67,17 @@ class ClockClient:
         self.out.append(packet)
         self._send()
 
+    def send_time_set(self, day_time):
+        """Ask the overworld master to take a new day clock."""
+        self.day_time = float(day_time) % 24000.0
+        now = time.time()
+        if self.clock.synced:
+            self.day_at = self.clock.master_now(now)
+        else:
+            self.day_at = now
+        self.out.append({"type": "time_set", "day_time": self.day_time})
+        self._send()
+
     def _on_packet(self, packet):
         kind = packet.get("type")
         if kind == "skylands_welcome":
@@ -148,6 +159,7 @@ def spawn_skylands_process(world_address, port=25567, saves_dir=None, world_name
         cmd.extend(["--saves-dir", str(saves_dir)])
     if seed is not None:
         cmd.extend(["--seed", str(int(seed))])
+    cmd.append("--exit-with-parent")
     return subprocess.Popen(cmd, cwd=str(root))
 
 
@@ -162,7 +174,15 @@ def serve(world_address, host, port, saves_dir, world_name, gamemode, seed=None)
         saves_dir=saves_dir,
         dimension=DIMENSION,
     )
-    server.start()
+    try:
+        server.start()
+    except OSError as exc:
+        import errno
+
+        if exc.errno == errno.EADDRINUSE:
+            print(f"Skylands port {port} is already in use.")
+            return 1
+        raise
     listen_host = host if host not in ("0.0.0.0", "") else "127.0.0.1"
     print(f"Skylands server running on port {server.actual_port}")
     print(f"  Following main world {master_host}:{master_port} as the PTP master clock.")
@@ -177,6 +197,7 @@ def serve(world_address, host, port, saves_dir, world_name, gamemode, seed=None)
                 except OSError:
                     time.sleep(0.5)
                     continue
+            _eject_fallen_players(server, clock, master_host, master_port)
             time.sleep(0.2)
     except KeyboardInterrupt:
         pass
@@ -184,6 +205,7 @@ def serve(world_address, host, port, saves_dir, world_name, gamemode, seed=None)
         if clock is not None:
             clock.close()
         server.stop()
+    return 0
 
 
 def _eject_fallen_players(server, clock, master_host, master_port):
@@ -197,7 +219,7 @@ def _eject_fallen_players(server, clock, master_host, master_port):
         if not crossed_skylands_floor(client.pos[1]):
             continue
         token = secrets.token_hex(8)
-        pos = arrival_in_overworld(client.pos[0], client.pos[2])
+        pos = arrival_in_overworld(client.pos[0], client.pos[2], world=server.world)
         clock.send_arrival(
             {
                 "type": "player_arrive",
@@ -223,9 +245,13 @@ def main(argv=None):
     parser.add_argument("--saves-dir", default=None, help="Custom world storage directory")
     parser.add_argument("--gamemode", default="survival", choices=["survival", "creative"])
     parser.add_argument("--seed", type=int, default=None, help="World seed; defaults to the main world seed from the clock welcome")
+    parser.add_argument("--exit-with-parent", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
-    serve(args.world, args.host, args.port, args.saves_dir, args.name, args.gamemode, seed=args.seed)
-    return 0
+    if args.exit_with_parent:
+        from server.servers import exit_with_parent
+
+        exit_with_parent()
+    return serve(args.world, args.host, args.port, args.saves_dir, args.name, args.gamemode, seed=args.seed)
 
 
 if __name__ == "__main__":

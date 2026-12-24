@@ -26,6 +26,9 @@ class ChatStateTests(unittest.TestCase):
         self.assertEqual(msg2.formatted_text, "World Seed: 42")
         self.assertEqual(msg2.color, SYSTEM_COLOR)
 
+        msg3 = ChatMessage("Hello from a Silkin", sender="Silkin", color=[232, 176, 220, 255])
+        self.assertEqual(msg3.color, (232, 176, 220, 255))
+
     def test_chat_state_add_message_and_pruning(self):
         state = ChatState()
         for i in range(120):
@@ -277,6 +280,18 @@ class CommandHandlerTests(unittest.TestCase):
         self.assertTrue(handled)
         self.assertTrue(any("Usage: /gamemode" in r[0] for r in ctx.responses))
 
+    def test_arcana_command_refills_the_meter(self):
+        from server.arcana import bind_creature
+
+        self.player.apply_identity("player-one", None)
+        bind_creature(self.player, self.world)
+        self.player.arcana = 3.0
+        ctx = CommandContext(player=self.player, world=self.world)
+        handled = self.handler.execute(ctx, "/arcana")
+        self.assertTrue(handled)
+        self.assertEqual(self.player.arcana, self.player.max_arcana)
+        self.assertTrue(any("Arcana refilled" in r[0] for r in ctx.responses))
+
     def test_spawnpoint_command_sets_current_position(self):
         ctx = CommandContext(player=self.player, world=self.world)
         handled = self.handler.execute(ctx, "/spawnpoint")
@@ -290,11 +305,12 @@ class CommandHandlerTests(unittest.TestCase):
         self.assertTrue(handled)
         self.assertEqual(self.player.get_spawn_point(), [100.0, 70.0, -50.0])
 
-    def test_sethome_alias(self):
+    def test_sethome_sets_a_warp_point(self):
         ctx = CommandContext(player=self.player, world=self.world)
         handled = self.handler.execute(ctx, "/sethome 12 34 56")
         self.assertTrue(handled)
-        self.assertEqual(self.player.get_spawn_point(), [12.0, 34.0, 56.0])
+        self.assertEqual(self.player.get_home_point(), [12.0, 34.0, 56.0])
+        self.assertIsNone(self.player.get_spawn_point())
 
     def test_spawnpoint_clear(self):
         self.player.set_spawn_point(1.0, 2.0, 3.0)
@@ -304,26 +320,50 @@ class CommandHandlerTests(unittest.TestCase):
         self.assertIsNone(self.player.get_spawn_point())
         self.assertTrue(any("cleared" in r[0].lower() for r in ctx.responses))
 
-    def test_home_command_teleports_to_spawn_point(self):
-        self.player.set_spawn_point(200.0, 80.0, 300.0)
+    def test_home_command_teleports_to_warp_point(self):
+        self.player.set_home_point(200.0, 80.0, 300.0)
+        self.player.set_spawn_point(1.0, 2.0, 3.0)
         ctx = CommandContext(player=self.player, world=self.world)
         handled = self.handler.execute(ctx, "/home")
         self.assertTrue(handled)
         self.assertEqual(self.player.pos, [200.0, 80.0, 300.0])
         self.assertEqual(self.player.vel, [0.0, 0.0, 0.0])
+        self.assertEqual(self.player.get_spawn_point(), [1.0, 2.0, 3.0])
 
-    def test_home_command_requires_spawn_point(self):
+    def test_home_command_requires_warp_point(self):
         ctx = CommandContext(player=self.player, world=self.world)
         handled = self.handler.execute(ctx, "/home")
         self.assertTrue(handled)
-        self.assertTrue(any("No personal spawn point set" in r[0] for r in ctx.responses))
+        self.assertTrue(any("No personal warp point set" in r[0] for r in ctx.responses))
 
-    def test_delhome_clears_spawn_point(self):
-        self.player.set_spawn_point(1.0, 2.0, 3.0)
+    def test_delhome_clears_warp_point(self):
+        self.player.set_home_point(1.0, 2.0, 3.0)
+        self.player.set_spawn_point(4.0, 5.0, 6.0)
         ctx = CommandContext(player=self.player, world=self.world)
         handled = self.handler.execute(ctx, "/delhome")
         self.assertTrue(handled)
-        self.assertIsNone(self.player.get_spawn_point())
+        self.assertIsNone(self.player.get_home_point())
+        self.assertEqual(self.player.get_spawn_point(), [4.0, 5.0, 6.0])
+
+    def test_perf_command_reports_when_the_profiler_is_missing(self):
+        ctx = CommandContext(player=self.player, world=self.world)
+        handled = self.handler.execute(ctx, "/perf")
+        self.assertTrue(handled)
+        self.assertTrue(any("local game client" in r[0] for r in ctx.responses))
+
+    def test_perf_command_toggles_a_local_profiler(self):
+        from server.perf import FrameProfiler
+
+        class _App:
+            perf = FrameProfiler()
+
+        ctx = CommandContext(player=self.player, world=self.world)
+        ctx.app = _App()
+        self.handler.execute(ctx, "/perf on")
+        self.assertTrue(ctx.app.perf.enabled)
+        ctx.responses.clear()
+        self.handler.execute(ctx, "/perf")
+        self.assertTrue(any("fps" in r[0] or "idle" in r[0].lower() or "Profiler" in r[0] for r in ctx.responses))
 
     def test_spawnpoint_rejects_non_numeric(self):
         ctx = CommandContext(player=self.player, world=self.world)

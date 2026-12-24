@@ -18,6 +18,7 @@ from server.blocks import (
     get_block_ctm_uv,
     get_glass_ctm_uv,
     get_offset_info,
+    face_uses_block_animation,
     get_stair_elements,
     has_half_offset_top,
     is_face_glass,
@@ -26,6 +27,7 @@ from server.blocks import (
     is_stairs,
     is_sub_cell,
     is_vertical_slab_offset,
+    resolve_render_kind,
 )
 from server.noise import hash2, hash2_grid
 
@@ -1067,6 +1069,12 @@ def _build_chunk_mesh_inner(world, cx, cy, cz):
                     face_color = grass_grid[zz, xx]
                     colors[cursor : cursor + span] = np.repeat(face_color, 4, axis=0)
 
+            # Blocks with render_kind use shader animation (r > 1.5 triggers animated branch).
+            # Animate only faces whose UVs sit on the first animation frame.
+            rk = resolve_render_kind(block)
+            if rk is not None and rk > 0 and face_uses_block_animation(block, block.face_uvs[normal_i]):
+                colors[cursor : cursor + span] = np.tile(np.array([2.0, float(rk), 0.0], dtype=np.float32), (span, 1))
+
             quads = np.arange(count, dtype=np.uint32) * 4 + np.uint32(cursor)
             slot = indices[face_i * 6 : (face_i + count) * 6].reshape(count, 6)
             slot[:, 0] = quads
@@ -1220,6 +1228,9 @@ def _build_chunk_mesh_inner(world, cx, cy, cz):
                     pt_color = tuple(grass_grid[int(z), int(x)])
                 else:
                     pt_color = (1.0, 1.0, 1.0)
+                rk = resolve_render_kind(block)
+                if rk is not None and rk > 0 and not fire_id and face_uses_block_animation(block, uvs):
+                    pt_color = (2.0, float(rk), 0.0)
                 pt_fluor = _packed_fluorescence(block)
 
                 el_translucent = (
@@ -1341,6 +1352,16 @@ def _build_chunk_mesh_inner(world, cx, cy, cz):
                             uvs = _map_uv(rect, base_spec)
                         else:
                             uvs = ctm_blk.palette_face_uvs[p_idx][normal_i]
+                    else:
+                        # Non-CTM, non-palette element path (e.g. animated blocks like torch).
+                        # Remap from the stored UV spec when the element has one.
+                        # Variants that only copied atlas UVs keep those mapped faces.
+                        el_rects = element.get("texture_rects") or {}
+                        specs = element.get("face_uv_specs") or {}
+                        rect = el_rects.get(normal_i)
+                        spec = specs.get(normal_i)
+                        if rect is not None and spec is not None:
+                            uvs = _map_uv(rect, spec)
                     emit_list.append((element, uvs))
 
                 for emit_el, emit_uvs in emit_list:

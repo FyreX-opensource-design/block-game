@@ -1,0 +1,15 @@
+{
+  "id": "silkin_cocoon",
+  "lang": "block.silkin_cocoon",
+  "tab": "natural",
+  "model": "block",
+  "block": "silkin_cocoon",
+  "max_stack": 16,
+  "left": "break",
+  "right": "place",
+  "durability": 0,
+  "mining_level": 0,
+  "mining_speed": 1,
+  "attack": 1,
+  "food": 0
+}

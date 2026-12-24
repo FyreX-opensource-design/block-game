@@ -79,6 +79,7 @@ class MenuState:
         self.name = ""
         self.seed_text = ""
         self.gamemode = "survival"
+        self.world_type = "default"
         self.username = "Player"
         self.server_name = ""
         self.server_address = ""
@@ -137,6 +138,11 @@ class MenuState:
             return None
         if action == "toggle-gamemode":
             self.gamemode = "creative" if self.gamemode == "survival" else "survival"
+            return None
+        if action == "toggle-world-type":
+            from server.world_types import next_world_type_id
+
+            self.world_type = next_world_type_id(self.world_type)
             return None
         if action == "options":
             self._prev_screen = self.screen
@@ -250,8 +256,11 @@ class MenuState:
                 frame.hit(row_x, row_y, row_w, row_h, action)
                 frame.label(info.name, row_x + 16, row_y + 36, 20, "left", "center")
                 mode_str = getattr(info, "gamemode", "survival").capitalize()
+                from server.world_types import world_type_label
+
+                type_str = world_type_label(getattr(info, "world_type", "default"))
                 frame.label(
-                    f"{mode_str}    Seed {info.seed}    {format_played(info.last_played)}",
+                    f"{mode_str}    {type_str}    Seed {info.seed}    {format_played(info.last_played)}",
                     row_x + 16,
                     row_y + 16,
                     13,
@@ -371,7 +380,9 @@ class MenuState:
 
     def _create(self, width, height):
         frame = Frame()
-        x, y, w, h = self._panel(frame, width, height, 520, 480)
+        x, y, w, h = self._panel(frame, width, height, 520, 560)
+        from server.world_types import world_type_label
+
         frame.label("New World", x + w / 2, y + h - 52, 32, "center", "center")
         field_x = x + 48
         field_w = w - 96
@@ -381,6 +392,16 @@ class MenuState:
         self._field(frame, field_x, y + h - 252, field_w, 44, "seed", self.seed_text, "Random if empty")
         frame.label("Game Mode", field_x, y + h - 284, 15, "left", "center", MUTED)
         frame.button(field_x, y + h - 340, field_w, 44, f"Game Mode: {self.gamemode.capitalize()}", "toggle-gamemode", self.hover)
+        frame.label("World Type", field_x, y + h - 372, 15, "left", "center", MUTED)
+        frame.button(
+            field_x,
+            y + h - 428,
+            field_w,
+            44,
+            f"World Type: {world_type_label(self.world_type)}",
+            "toggle-world-type",
+            self.hover,
+        )
         if self.message:
             frame.label(self.message, x + w / 2, y + 104, 15, "center", "center", (232, 164, 120, 255))
         self._row_buttons(

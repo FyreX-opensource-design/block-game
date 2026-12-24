@@ -1,0 +1,18 @@
+{
+  "id": "harming",
+  "name": "Harming Potion",
+  "fluid": "harming_potion",
+  "color": [
+    130,
+    20,
+    40
+  ],
+  "duration": 0,
+  "amplifier": 0,
+  "splash": true,
+  "effects": [],
+  "hit": {
+    "damage": 6,
+    "type": "magic"
+  }
+}

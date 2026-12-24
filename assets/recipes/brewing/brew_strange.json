@@ -1,0 +1,14 @@
+{
+  "id": "brew_strange",
+  "type": "brewing",
+  "ingredient": "ink_shroom",
+  "fluid": "water",
+  "result_fluid": "strange_potion",
+  "cauldrons": [
+    "#cauldrons"
+  ],
+  "fire": [
+    "*"
+  ],
+  "heat_time": 8.0
+}

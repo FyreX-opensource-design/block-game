@@ -1,0 +1,16 @@
+{
+  "id": "ink_cap_planks",
+  "lang": "block.ink_cap_planks",
+  "tab": "building",
+  "model": "cube",
+  "hardness": 2.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "loot_table": "blocks/ink_cap_planks",
+  "sound": "wood",
+  "textures": {
+    "top": "ink_cap_planks",
+    "side": "ink_cap_planks",
+    "bottom": "ink_cap_planks"
+  }
+}

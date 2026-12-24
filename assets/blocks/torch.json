@@ -16,6 +16,7 @@
   },
   "textures": {
     "torch": "torch"
-  }
+  },
+  "render_kind": 7
 }
 

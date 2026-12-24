@@ -1,0 +1,16 @@
+{
+  "id": "obsidian",
+  "lang": "block.obsidian",
+  "tab": "building",
+  "model": "cube",
+  "hardness": 10.0,
+  "tool": "pickaxe",
+  "mining_level": 3,
+  "loot_table": "blocks/obsidian",
+  "sound": "stone",
+  "textures": {
+    "top": "obsidian",
+    "side": "obsidian",
+    "bottom": "obsidian"
+  }
+}

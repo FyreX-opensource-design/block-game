@@ -1,0 +1,16 @@
+{
+  "id": "blue_obsidian",
+  "lang": "block.blue_obsidian",
+  "tab": "building",
+  "model": "cube",
+  "hardness": 10.0,
+  "tool": "pickaxe",
+  "mining_level": 3,
+  "loot_table": "blocks/blue_obsidian",
+  "sound": "stone",
+  "textures": {
+    "top": "blue_obsidian",
+    "side": "blue_obsidian",
+    "bottom": "blue_obsidian"
+  }
+}

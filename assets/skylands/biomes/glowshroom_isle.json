@@ -1,0 +1,36 @@
+{
+  "id": "glowshroom_isle",
+  "name": "Glowshroom Isle",
+  "variant_of": "sky_meadow",
+  "variant_noise": {
+    "scale": 0.014,
+    "octaves": 2,
+    "seed_offset": 7741,
+    "offset": [
+      12.4,
+      -9.8
+    ],
+    "threshold": 0.68,
+    "above": true
+  },
+  "surface": "glow_mycelium",
+  "soil": "holysoil",
+  "soil_depth": 3,
+  "scale": 0.006,
+  "octaves": 2,
+  "seed_offset": 190,
+  "ceiling": 0.18,
+  "tree_chance": 0.04,
+  "trees": [
+    "glowcap"
+  ],
+  "decorations": [
+    {
+      "feature": "glow_shroom",
+      "chance": 0.22
+    }
+  ],
+  "grass_color": "#6ee0c8",
+  "foliage_color": "#9a6ad0",
+  "rainfall": 0.8
+}

@@ -1,0 +1,22 @@
+{
+  "id": "silkin_cocoon",
+  "lang": "block.silkin_cocoon",
+  "tab": "natural",
+  "type": "bed",
+  "model": "cocoon_bed",
+  "hardness": 0.8,
+  "tool": "shears",
+  "mining_level": 0,
+  "solid": true,
+  "loot_table": "blocks/silkin_cocoon",
+  "properties": {
+    "bed": true,
+    "half": "foot",
+    "facing": "south"
+  },
+  "textures": {
+    "top": "silkin_cocoon",
+    "side": "silkin_cocoon",
+    "bottom": "silkin_cocoon"
+  }
+}

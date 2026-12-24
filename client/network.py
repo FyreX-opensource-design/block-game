@@ -56,7 +56,7 @@ class NetworkClient:
             self.disconnect()
             return False
 
-    def send_move(self, pos, vel, yaw, pitch, held_item="", pull=0.0, nock=""):
+    def send_move(self, pos, vel, yaw, pitch, held_item="", pull=0.0, nock="", jump=False, sneak=False):
         if not self.connected:
             return
         packet = {
@@ -68,6 +68,8 @@ class NetworkClient:
             "held": str(held_item or ""),
             "pull": max(0.0, min(1.0, float(pull or 0.0))),
             "nock": str(nock or ""),
+            "jump": bool(jump),
+            "sneak": bool(sneak),
         }
         self._enqueue(packet)
 
@@ -138,6 +140,12 @@ class NetworkClient:
         }
         self._enqueue(packet)
 
+    def send_drink(self, fluid_id):
+        """Ask the server to apply a drink so other players can see the effect."""
+        if not self.connected:
+            return
+        self._enqueue({"type": "drink", "fluid": str(fluid_id or "")})
+
     def send_shoot(self, direction, power, bow_id, arrow_id):
         """Ask the server to spawn an arrow. Ammo is spent on the client."""
         if not self.connected:
@@ -183,6 +191,16 @@ class NetworkClient:
             "item": str(item_id or ""),
         }
         self._enqueue(packet)
+
+    def send_use_cocoon(self, x, y, z):
+        if not self.connected:
+            return
+        self._enqueue({"type": "use_cocoon", "pos": [int(x), int(y), int(z)]})
+
+    def send_leave_cocoon(self):
+        if not self.connected:
+            return
+        self._enqueue({"type": "leave_cocoon"})
 
     def send_furnace_open(self, x, y, z):
         """Notify the server that this player opened a furnace."""

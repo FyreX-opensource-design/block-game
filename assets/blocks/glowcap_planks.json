@@ -1,0 +1,22 @@
+{
+  "id": "glowcap_planks",
+  "lang": "block.glowcap_planks",
+  "tab": "building",
+  "model": "cube",
+  "hardness": 2.0,
+  "tool": "axe",
+  "mining_level": 0,
+  "loot_table": "blocks/glowcap_planks",
+  "sound": "wood",
+  "textures": {
+    "top": "glowcap_planks",
+    "side": "glowcap_planks",
+    "bottom": "glowcap_planks"
+  },
+  "fluorescence": {
+    "texture": "glowcap_planks_glow",
+    "start": 4,
+    "full": 12,
+    "strength": 0.5
+  }
+}

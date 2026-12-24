@@ -25,6 +25,14 @@
     "platinum_spruce_leaves",
     "platinum_spruce_leaves_persistent",
     "palladium_acacia_leaves",
-    "palladium_acacia_leaves_persistent"
+    "palladium_acacia_leaves_persistent",
+    "brown_bolete_cap",
+    "brown_bolete_cap_persistent",
+    "red_toadstool_cap",
+    "red_toadstool_cap_persistent",
+    "ink_cap_cap",
+    "ink_cap_cap_persistent",
+    "glowcap_cap",
+    "glowcap_cap_persistent"
   ]
 }

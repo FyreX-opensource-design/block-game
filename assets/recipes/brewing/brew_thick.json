@@ -1,0 +1,14 @@
+{
+  "id": "brew_thick",
+  "type": "brewing",
+  "ingredient": "red_shroom",
+  "fluid": "water",
+  "result_fluid": "thick_potion",
+  "cauldrons": [
+    "#cauldrons"
+  ],
+  "fire": [
+    "*"
+  ],
+  "heat_time": 8.0
+}

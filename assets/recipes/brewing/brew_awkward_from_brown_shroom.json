@@ -1,0 +1,14 @@
+{
+  "id": "brew_awkward_from_brown_shroom",
+  "type": "brewing",
+  "ingredient": "brown_shroom",
+  "fluid": "water",
+  "result_fluid": "awkward_potion",
+  "cauldrons": [
+    "#cauldrons"
+  ],
+  "fire": [
+    "*"
+  ],
+  "heat_time": 8.0
+}

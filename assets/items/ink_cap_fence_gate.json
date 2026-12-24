@@ -1,0 +1,13 @@
+{
+  "id": "ink_cap_fence_gate",
+  "lang": "block.ink_cap_fence_gate",
+  "tab": [
+    "building"
+  ],
+  "model": "block",
+  "block": "ink_cap_fence_gate",
+  "max_stack": 64,
+  "left": "break",
+  "right": "place",
+  "durability": 0
+}

@@ -83,7 +83,7 @@ def display_path(path):
 
 
 class WorldInfo:
-    def __init__(self, world_id, name, seed, created, last_played, player=None, gamemode="survival", day_time=1000.0, spawn=None):
+    def __init__(self, world_id, name, seed, created, last_played, player=None, gamemode="survival", day_time=1000.0, spawn=None, world_type="default", night_skip=True, sleep_vote=1.0):
         self.id = world_id
         self.name = name
         self.seed = int(seed)
@@ -93,6 +93,12 @@ class WorldInfo:
         self.gamemode = str(gamemode or "survival").lower()
         self.day_time = float(day_time)
         self.spawn = spawn
+        self.world_type = str(world_type or "default")
+        self.night_skip = bool(night_skip)
+        try:
+            self.sleep_vote = max(0.0, min(1.0, float(sleep_vote)))
+        except (TypeError, ValueError):
+            self.sleep_vote = 1.0
 
     def to_dict(self):
         return {
@@ -104,7 +110,20 @@ class WorldInfo:
             "gamemode": self.gamemode,
             "day_time": self.day_time,
             "spawn": self.spawn,
+            "world_type": self.world_type,
+            "night_skip": self.night_skip,
+            "sleep_vote": self.sleep_vote,
         }
+
+
+def apply_world_rules(world, info):
+    if world is None or info is None:
+        return
+    world.night_skip = bool(getattr(info, "night_skip", True))
+    try:
+        world.sleep_vote = max(0.0, min(1.0, float(getattr(info, "sleep_vote", 1.0))))
+    except (TypeError, ValueError):
+        world.sleep_vote = 1.0
 
 
 def _palette_and_local(data):
@@ -358,12 +377,15 @@ class WorldCatalog:
             gamemode=str(data.get("gamemode", "survival")),
             day_time=float(data.get("day_time", 1000.0)),
             spawn=data.get("spawn"),
+            world_type=str(data.get("world_type", "default")),
+            night_skip=bool(data.get("night_skip", True)),
+            sleep_vote=data.get("sleep_vote", 1.0),
         )
 
-    def create(self, name, seed, gamemode="survival"):
+    def create(self, name, seed, gamemode="survival", world_type="default"):
         world_id = self._allocate_id(name)
         now = time.time()
-        info = WorldInfo(world_id, name.strip(), int(seed), now, now, None, gamemode=gamemode, day_time=1000.0)
+        info = WorldInfo(world_id, name.strip(), int(seed), now, now, None, gamemode=gamemode, day_time=1000.0, world_type=world_type)
         folder = self.root / world_id
         folder.mkdir(parents=True)
         self.write(info)

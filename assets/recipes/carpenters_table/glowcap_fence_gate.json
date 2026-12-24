@@ -1,0 +1,16 @@
+{
+  "id": "glowcap_fence_gate",
+  "type": "carpenters_table",
+  "pattern": [
+    "S#S",
+    "S#S"
+  ],
+  "key": {
+    "#": "glowcap_planks",
+    "S": "#sticks"
+  },
+  "result": {
+    "item": "glowcap_fence_gate",
+    "count": 1
+  }
+}

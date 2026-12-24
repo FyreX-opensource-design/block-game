@@ -69,6 +69,17 @@ class ArrowCameraTest(unittest.TestCase):
         yaw, pitch = self._apply(app, [key.LEFT, key.UP])
         self.assertEqual((yaw, pitch), (0.0, 0.0))
 
+    def test_save_settings_does_not_crash_with_a_player(self):
+        with tempfile.TemporaryDirectory() as folder:
+            game = Game(smoke=True, saves_dir=folder, profile_dir=folder)
+            try:
+                game.player = DummyPlayer()
+                game.settings["arrow_key_camera"] = True
+                game._save_settings()
+                self.assertTrue(load_settings(folder)["arrow_key_camera"])
+            finally:
+                game.close()
+
     def test_setting_persists(self):
         with tempfile.TemporaryDirectory() as folder:
             settings = load_settings(folder)

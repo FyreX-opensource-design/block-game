@@ -70,11 +70,21 @@ def island_column(x, z, seed):
     return int(top[0, 0]), int(thickness[0, 0])
 
 
+_ISLAND_TOP_CACHE = {}
+_ISLAND_TOP_CACHE_LIMIT = 16384
+
+
 def island_top(x, z, seed):
+    key = (int(x), int(z), int(seed))
+    cached = _ISLAND_TOP_CACHE.get(key)
+    if cached is not None:
+        return cached
     column = island_column(x, z, seed)
-    if column is None:
-        return 0
-    return column[0]
+    value = 0 if column is None else column[0]
+    if len(_ISLAND_TOP_CACHE) >= _ISLAND_TOP_CACHE_LIMIT:
+        _ISLAND_TOP_CACHE.clear()
+    _ISLAND_TOP_CACHE[key] = value
+    return value
 
 
 def generate_skylands_chunk(world, cx, cy, cz, remember=True):
@@ -103,9 +113,19 @@ def generate_skylands_chunk(world, cx, cy, cz, remember=True):
     filled = land & (ys <= top) & (ys >= bottom) & (ys > 0)
     surface = filled & (ys == np.floor(top))
     soil = filled & ~surface & (ys >= top - soil_depth.reshape(1, CHUNK_SIZE, CHUNK_SIZE))
+    surface_ids = np.array(
+        [block_index(getattr(biome, "surface", None)) or holygrass for biome in catalog],
+        dtype=data.dtype,
+    )
+    soil_ids = np.array(
+        [block_index(getattr(biome, "soil", None)) or holysoil for biome in catalog],
+        dtype=data.dtype,
+    )
+    surf_map = surface_ids[biome_indices]
+    soil_map = soil_ids[biome_indices]
     data[filled] = holystone
-    data[soil] = holysoil
-    data[surface] = holygrass
+    data[soil] = np.broadcast_to(soil_map.reshape(1, CHUNK_SIZE, CHUNK_SIZE), data.shape)[soil]
+    data[surface] = np.broadcast_to(surf_map.reshape(1, CHUNK_SIZE, CHUNK_SIZE), data.shape)[surface]
     world._place_ores(data, x0, y0, z0)
 
     margin = TREE_MARGIN
@@ -189,8 +209,20 @@ def find_skylands_spawn(world, origin_x=0, origin_z=0):
     return ox, oz, ISLAND_FLOOR + 20
 
 
-def arrival_in_overworld(x, z):
-    return [float(x), float(WORLD_HEIGHT - 2), float(z)]
+def arrival_in_overworld(x, z, world=None):
+    """Return the overworld arrival position for a player falling through the skylands floor.
+
+    If *world* is provided, the position is adjusted so it does not land on a portal block.
+    """
+    y = float(WORLD_HEIGHT - 2)
+    # Try the nominal column first; if a portal block is at this height, shift sideways.
+    if world is not None:
+        px, pz = int(math.floor(float(x))), int(math.floor(float(z)))
+        for dx in range(-4, 5):
+            test_block = world.get_block(px + dx, int(y), pz)
+            if test_block != PORTAL_BLOCK:
+                return [float(px + dx) + 0.5, y, float(pz) + 0.5]
+    return [float(x), y, float(z)]
 
 
 def arrival_in_skylands(world, x, z):
@@ -253,16 +285,7 @@ def _portal_framed(world, x, y, z):
     return False
 
 
-def find_portal_near(world, x, z, around_y=None, radius=6):
-    """Return the nearest portal block around a column, or None."""
-    if world is None:
-        return None
-    ox, oz = int(math.floor(float(x))), int(math.floor(float(z)))
-    if around_y is None:
-        around_y = world.get_spawn_point()[1]
-    oy = int(around_y)
-    y0 = 1
-    y1 = WORLD_HEIGHT - 2
+def _find_portal_in_band(world, ox, oz, oy, radius, y0, y1):
     for r in range(0, int(radius) + 1):
         for dz in range(-r, r + 1):
             for dx in range(-r, r + 1):
@@ -274,6 +297,24 @@ def find_portal_near(world, x, z, around_y=None, radius=6):
                     if world.get_block(px, py, pz) == PORTAL_BLOCK:
                         return (px, py, pz)
     return None
+
+
+def find_portal_near(world, x, z, around_y=None, radius=6):
+    """Return the nearest portal block around a column, or None."""
+    if world is None:
+        return None
+    ox, oz = int(math.floor(float(x))), int(math.floor(float(z)))
+    if around_y is None:
+        around_y = world.get_spawn_point()[1]
+    oy = int(around_y)
+    # Search near the expected height first. A full-height scan loads every
+    # chunk section and stalls the return trip.
+    y0 = max(1, oy - 32)
+    y1 = min(WORLD_HEIGHT - 2, oy + 32)
+    found = _find_portal_in_band(world, ox, oz, oy, radius, y0, y1)
+    if found is not None:
+        return found
+    return _find_portal_in_band(world, ox, oz, oy, radius, 1, WORLD_HEIGHT - 2)
 
 
 def clear_testing_spawn_portal(world, radius=6):
@@ -303,9 +344,76 @@ def clear_testing_spawn_portal(world, radius=6):
     return removed
 
 
-def portal_arrival_beside(portal):
-    x, y, z = portal
-    return [float(x) - 0.5, float(y), float(z) + 0.5]
+def _portal_opening(world, portal):
+    """Return axis, opening span, and plane for the portal that contains *portal*."""
+    px, py, pz = (int(portal[0]), int(portal[1]), int(portal[2]))
+    along_x = world.get_block(px - 1, py, pz) == PORTAL_BLOCK or world.get_block(px + 1, py, pz) == PORTAL_BLOCK
+    axis = "x" if along_x else "z"
+    step = (1, 0) if axis == "x" else (0, 1)
+    lo = hi = 0
+    while world.get_block(px - step[0] * (lo + 1), py, pz - step[1] * (lo + 1)) == PORTAL_BLOCK:
+        lo += 1
+    while world.get_block(px + step[0] * (hi + 1), py, pz + step[1] * (hi + 1)) == PORTAL_BLOCK:
+        hi += 1
+    return axis, lo, hi
+
+
+def _stand_clear_of_portal(world, pos):
+    if player_touches_portal(world, pos):
+        return False
+    x, y, z = int(math.floor(pos[0])), int(math.floor(pos[1])), int(math.floor(pos[2]))
+    if world.get_block(x, y, z) == PORTAL_BLOCK or world.is_solid(x, y, z):
+        return False
+    if world.get_block(x, y + 1, z) == PORTAL_BLOCK or world.is_solid(x, y + 1, z):
+        return False
+    return True
+
+
+def portal_arrival_beside(portal, world=None):
+    """Stand outside the portal opening, clear of the portal blocks."""
+    px, py, pz = (int(portal[0]), int(portal[1]), int(portal[2]))
+    if world is None:
+        return [float(px) - 1.5, float(py), float(pz) + 0.5]
+    _load_portal_chunks(world, px, py, pz)
+    for dx, dz in ((-2, 0), (2, 0), (0, -2), (0, 2)):
+        _load_portal_chunks(world, px + dx, py, pz + dz)
+    axis, lo, hi = _portal_opening(world, (px, py, pz))
+    if axis == "x":
+        mid = float(px - lo + px + hi + 1) * 0.5
+        candidates = (
+            [mid, float(py), float(pz) - 0.5],
+            [mid, float(py), float(pz) + 1.5],
+        )
+    else:
+        mid = float(pz - lo + pz + hi + 1) * 0.5
+        candidates = (
+            [float(px) - 0.5, float(py), mid],
+            [float(px) + 1.5, float(py), mid],
+        )
+    grounded = []
+    open_sides = []
+    for candidate in candidates:
+        if not _stand_clear_of_portal(world, candidate):
+            continue
+        open_sides.append(candidate)
+        gx = int(math.floor(candidate[0]))
+        gz = int(math.floor(candidate[2]))
+        if world.is_solid(gx, py - 1, gz):
+            grounded.append(candidate)
+    if grounded:
+        return grounded[0]
+    if open_sides:
+        return open_sides[0]
+    # Last resort: step farther out from the portal plane until the body is clear.
+    for dist in range(1, 8):
+        for candidate in candidates:
+            if axis == "x":
+                shifted = [candidate[0], candidate[1], candidate[2] + (-dist if candidate[2] < pz else dist)]
+            else:
+                shifted = [candidate[0] + (-dist if candidate[0] < px else dist), candidate[1], candidate[2]]
+            if _stand_clear_of_portal(world, shifted):
+                return shifted
+    return [float(px) - 1.5, float(py), float(pz) + 0.5]
 
 
 def portal_arrival_in_overworld(world, x=None, z=None):
@@ -315,9 +423,13 @@ def portal_arrival_in_overworld(world, x=None, z=None):
     portal = find_portal_near(world, px, pz, around_y=spawn[1])
     if portal is None and (x is not None or z is not None):
         portal = find_portal_near(world, spawn[0], spawn[2], around_y=spawn[1], radius=8)
+    if portal is None and (x is not None or z is not None):
+        from server.portal import ensure_return_portal
+
+        portal = ensure_return_portal(world, px, pz, around_y=spawn[1])
     if portal is None:
         return [float(spawn[0]), float(spawn[1]), float(spawn[2])]
-    return portal_arrival_beside(portal)
+    return portal_arrival_beside(portal, world=world)
 
 
 def portal_arrival_in_skylands(world, x=None, z=None):
@@ -327,9 +439,14 @@ def portal_arrival_in_skylands(world, x=None, z=None):
     portal = find_portal_near(world, px, pz, around_y=spawn[1])
     if portal is None and (x is not None or z is not None):
         portal = find_portal_near(world, spawn[0], spawn[2], around_y=spawn[1], radius=8)
+    if portal is None and (x is not None or z is not None):
+        from server.portal import ensure_return_portal
+
+        hint = arrival_in_skylands(world, px, pz)
+        portal = ensure_return_portal(world, hint[0], hint[2], around_y=hint[1])
     if portal is None:
         return arrival_in_skylands(world, px, pz)
-    return portal_arrival_beside(portal)
+    return portal_arrival_beside(portal, world=world)
 
 
 def resolve_portal_arrival(world, pos):
